@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NotificationsBell, NotificationsPanel } from "../app/components/NotificationsPanel";
 import { NotificationCloudRedirect } from "../app/components/NotificationCloudRedirect";
@@ -34,10 +34,20 @@ describe("notification navigation", () => {
       { ...base, id: "2", type: "follow", entityType: "user", entityId: "person", title: "Perfil", body: "Novo seguidor", actor },
       { ...base, id: "3", type: "direct_message", entityType: "conversation", entityId: "conv-1", title: "Mensagem", body: "Olá", actor },
     ] }) }));
-    render(<NotificationsPanel onClose={vi.fn()} />);
+    const onClose = vi.fn();
+    render(<NotificationsPanel onClose={onClose} />);
+    const drawer = await screen.findByTestId("notifications-drawer");
+    expect(drawer).toHaveClass("left-0", "notifications-drawer-enter");
     expect(await screen.findByRole("link", { name: "Novo comentário" })).toHaveAttribute("href", "/cloud/cloud-1/notification?message=msg-1");
     expect(screen.getByRole("link", { name: "Novo seguidor" })).toHaveAttribute("href", "/users/ana");
     expect(screen.getByRole("link", { name: "Olá" })).toHaveAttribute("href", "/messages?conversation=conv-1");
+
+    fireEvent.click(screen.getByRole("tab", { name: "Seguidores" }));
+    expect(screen.getByRole("link", { name: "Novo seguidor" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Novo comentário" })).toBeNull();
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it.each([["active", "/cloud/cloud-1?join=1&message=msg-1"], ["ended", "/cloud/cloud-1/conversation?from=read"], ["archived", "/cloud/cloud-1/conversation?from=read"]])("opens a %s cloud at the right destination", async (status, href) => {

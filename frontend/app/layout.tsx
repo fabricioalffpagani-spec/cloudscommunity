@@ -12,9 +12,12 @@ import { PwaInstallPrompt } from "./components/PwaInstallPrompt";
 import { NativeNotificationPermission } from "./components/NativeNotificationPermission";
 import { MobileLaunchScreen } from "./components/MobileLaunchScreen";
 import { PresenceConnection } from "./components/PresenceConnection";
+import { DesktopCoreNavigation } from "./components/HomeSidePanels";
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"),
+  metadataBase: new URL(
+    process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000",
+  ),
   title: "Clouds Community",
   description: "Clouds Community.",
   icons: {
@@ -22,7 +25,9 @@ export const metadata: Metadata = {
       { url: "/pwa-192x192.png", sizes: "192x192", type: "image/png" },
       { url: "/pwa-512x512.png", sizes: "512x512", type: "image/png" },
     ],
-    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+    apple: [
+      { url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
+    ],
   },
 };
 
@@ -44,7 +49,11 @@ export default function RootLayout({
       <head>
         <meta charSet="utf-8" />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link
+          rel="preconnect"
+          href="https://fonts.gstatic.com"
+          crossOrigin="anonymous"
+        />
         <link
           href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;0,9..40,800&family=Space+Grotesk:wght@700&family=Inter:wght@400;500;600;700&display=swap"
           rel="stylesheet"
@@ -57,12 +66,14 @@ export default function RootLayout({
           <AccessibilityProvider>
             <MobileLaunchScreen />
             <ScrollbarStyles />
-            {children}
+            <DesktopCoreNavigation>{children}</DesktopCoreNavigation>
             <MiniCloudDock />
             <PwaInstallPrompt />
             <NativeNotificationPermission />
             <InvitePopupLoader />
-            <Suspense fallback={null}><MobileNavigationTutorial /></Suspense>
+            <Suspense fallback={null}>
+              <MobileNavigationTutorial />
+            </Suspense>
           </AccessibilityProvider>
         </SessionUserProvider>
       </body>

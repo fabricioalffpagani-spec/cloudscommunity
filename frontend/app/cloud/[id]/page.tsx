@@ -16,7 +16,7 @@ export default async function CloudPage({ params, searchParams }: CloudPageProps
   const visibility = sp.visibility ? decodeURIComponent(sp.visibility) : undefined;
 
   return (
-    <div className="fixed inset-0 flex flex-col text-white bg-[#030208]">
+    <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-[#030208] text-white">
       <CloudChat
         cloudId={cloudId}
         title={title}

@@ -14,7 +14,7 @@ import {
   type RefObject,
 } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { replaceFeedPosition, useFeedPosition } from "./lib/feed-position";
+import { useFeedPosition } from "./lib/feed-position";
 import { cacheFeed, getCachedFeed } from "./lib/feed-cache";
 import { requestCloudFeed } from "./lib/cloud-feed-request";
 import { cloudRemainingSeconds } from "./lib/cloud-countdown";
@@ -30,10 +30,13 @@ const CloudChat = dynamic(() => import("./cloud/[id]/CloudChat"), {
   ),
 });
 import { HeaderBrand } from "./components/HeaderBrand";
+import {
+  DesktopFeedComposer,
+  DesktopFeedHeader,
+} from "./components/HomeSidePanels";
 import { FlameIcon } from "./components/FlameIcon";
 import { NotificationsBell } from "./components/NotificationsPanel";
 import { AudioWaveformPlayer } from "./components/AudioWaveformPlayer";
-import { MessagesNavLink } from "./components/MessagesNavLink";
 import {
   MobileAppNav,
   useMobileFeedTabSwipe,
@@ -925,9 +928,9 @@ function CloudCard({
   const [reminderSet, setReminderSet] = useState(() =>
     Boolean(
       currentUser?.id &&
-      cloud.participantProfiles?.some(
-        (participant) => participant.id === currentUser.id,
-      ),
+        cloud.participantProfiles?.some(
+          (participant) => participant.id === currentUser.id,
+        ),
     ),
   );
   const [authPromptOpen, setAuthPromptOpen] = useState(false);
@@ -3617,7 +3620,6 @@ function DesktopCloudFeed({
   const siteOrigin = useSiteOrigin();
   const [activeIndex, setActiveIndex] = useState(0);
   const feedRef = useRef<HTMLDivElement | null>(null);
-  const wheelLockedRef = useRef(false);
   const syncPosition = useFeedPosition({
     cloudIds: clouds.map((cloud) => cloud.id),
     feedRef,
@@ -3626,7 +3628,13 @@ function DesktopCloudFeed({
     order,
     onActiveIndex: setActiveIndex,
     navigationTargetRef,
+    useWindowScroll: true,
   });
+
+  useEffect(() => {
+    window.addEventListener("scroll", syncPosition, { passive: true });
+    return () => window.removeEventListener("scroll", syncPosition);
+  }, [syncPosition]);
 
   useEffect(() => {
     if (!optionsCloudId) return;
@@ -3662,16 +3670,6 @@ function DesktopCloudFeed({
     );
   };
 
-  const handleDesktopWheel = (event: React.WheelEvent<HTMLDivElement>) => {
-    if (Math.abs(event.deltaY) < 20 || wheelLockedRef.current) return;
-    event.preventDefault();
-    wheelLockedRef.current = true;
-    navigateFeed(event.deltaY > 0 ? 1 : -1);
-    window.setTimeout(() => {
-      wheelLockedRef.current = false;
-    }, 520);
-  };
-
   if (clouds.length === 0)
     return (
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-5 text-center">
@@ -3697,7 +3695,6 @@ function DesktopCloudFeed({
         role="region"
         aria-label="Clouds ativas"
         onScroll={syncPosition}
-        onWheel={handleDesktopWheel}
         onKeyDown={handleDesktopKeyDown}
         className="desktop-cloud-feed cloud-feed-scroller h-full px-8 outline-none"
       >
@@ -3708,13 +3705,13 @@ function DesktopCloudFeed({
           );
           const isScheduled = Boolean(
             cloud.scheduledAt &&
-            new Date(cloud.scheduledAt).getTime() > Date.now(),
+              new Date(cloud.scheduledAt).getTime() > Date.now(),
           );
           return (
             <article
               key={cloud.id}
               data-cloud-page
-              className="relative mx-auto flex h-full min-h-full w-full max-w-[1100px] snap-start flex-col"
+              className="relative mx-auto flex w-full flex-col"
             >
               <div className="talk-card-header flex items-center justify-between gap-6 px-12 pb-7 pt-10">
                 <div className="flex min-w-0 items-center gap-5">
@@ -3923,9 +3920,9 @@ function DesktopCloudFeed({
                       scheduledAt={cloud.scheduledAt}
                       initiallyReminded={Boolean(
                         currentUserId &&
-                        cloud.participantProfiles?.some(
-                          (participant) => participant.id === currentUserId,
-                        ),
+                          cloud.participantProfiles?.some(
+                            (participant) => participant.id === currentUserId,
+                          ),
                       )}
                     />
                   ) : (
@@ -3938,6 +3935,15 @@ function DesktopCloudFeed({
                 <span className="talk-card-countdown shrink-0 rounded-full bg-white/[0.07] px-6 py-3 text-[22px] font-bold tabular-nums text-white">
                   {formatCountdown(getTopicCountdown(cloud))}
                 </span>
+                {!isScheduled && (
+                  <button
+                    type="button"
+                    onClick={() => onEnter(cloud)}
+                    className="rounded-full bg-[#9333EA] px-6 py-2 text-sm font-semibold text-white hover:bg-[#A855F7]"
+                  >
+                    Entrar
+                  </button>
+                )}
               </div>
             </article>
           );
@@ -4059,7 +4065,7 @@ function MobileCloudFeed({
     <div
       ref={feedRef}
       onScroll={syncPosition}
-      className="mobile-cloud-feed cloud-feed-scroller"
+      className="mobile-cloud-feed cloud-feed-scroller px-3.5 pb-[calc(88px+env(safe-area-inset-bottom))] pt-3"
     >
       {clouds.map((cloud) => {
         const remaining = getTopicCountdown(cloud);
@@ -4102,7 +4108,7 @@ function MobileCloudFeed({
             ref={(element) => {
               cloudRefs.current[cloud.id] = element;
             }}
-            className="relative flex min-h-full snap-start flex-col bg-transparent px-6 pb-3 pt-6"
+            className="relative mb-3.5 flex flex-col rounded-[18px] border border-white/[0.09] bg-[#100828]/80"
           >
             {shareTarget?.id === cloud.id && (
               <ShareModal
@@ -4112,11 +4118,11 @@ function MobileCloudFeed({
                 onClose={() => setShareTarget(null)}
               />
             )}
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center justify-between gap-2 px-4 pb-2.5 pt-4">
               <Link
                 href={`/users/${encodeURIComponent(cloud.authorId ?? profile.handle)}`}
                 aria-label={`Ver perfil de ${profile.name}`}
-                className="flex min-w-0 flex-1 items-center gap-2"
+                className="flex min-w-0 flex-1 items-center gap-2.5"
               >
                 <UserAvatar
                   user={{
@@ -4125,13 +4131,13 @@ function MobileCloudFeed({
                     displayName: profile.name,
                     avatarUrl: profile.avatar,
                   }}
-                  size={36}
+                  size={40}
                 />
                 <div className="min-w-0">
-                  <p className="truncate text-[16px] font-bold leading-[1.25]">
+                  <p className="truncate text-[15px] font-semibold leading-[1.25] text-white">
                     {profile.name}
                   </p>
-                  <p className="mt-0.5 truncate text-[12px] leading-[1.25] text-white/65">
+                  <p className="mt-0.5 truncate text-[12px] leading-[1.25] text-white/55">
                     @{profile.handle}
                   </p>
                 </div>
@@ -4283,7 +4289,7 @@ function MobileCloudFeed({
 
                 titleTapRef.current = { cloudId: cloud.id, at: now };
               }}
-              className="flex flex-1 items-center justify-center px-5 text-center touch-pan-y select-none"
+              className="w-full px-4 pb-3.5 pt-1 text-left touch-pan-y select-none"
               style={{ touchAction: "pan-y" }}
               aria-label={
                 isScheduled
@@ -4293,58 +4299,70 @@ function MobileCloudFeed({
             >
               <span
                 lang="pt-BR"
-                className={`cloud-feed-title block break-words hyphens-auto font-display font-bold text-white ${cloud.title.length > 68 ? "text-[43px] leading-[1.17] tracking-[-.035em]" : "text-[52px] leading-[1.13] tracking-[-.045em]"}`}
+                className="cloud-feed-title block break-words hyphens-auto font-display text-[20px] font-bold leading-[1.3] tracking-tight text-white"
               >
                 {cloud.title}
               </span>
             </button>
-            <span
-              className="absolute bottom-6 right-6 rounded-full bg-white/[0.07] px-3 py-1.5 text-[14px] font-bold tabular-nums text-white"
-              aria-label={`${formatCountdown(remaining)} restantes`}
-            >
-              {isScheduled
-                ? formatCountdown(parseDurationSeconds(cloud.duration))
-                : formatCountdown(remaining)}
-            </span>
-            {!isScheduled && (
-              <div className="absolute bottom-6 left-6 max-w-[65%]">
-                <ConnectedParticipants
-                  participants={cloud.participantProfiles ?? []}
-                  ids={connectionIds}
-                />
+            <div className="flex items-center justify-between gap-3 border-t border-white/[0.07] px-4 py-3">
+              <div className="min-w-0 flex-1">
+                {!isScheduled ? (
+                  <ConnectedParticipants
+                    participants={cloud.participantProfiles ?? []}
+                    ids={connectionIds}
+                  />
+                ) : (
+                  <div className="flex items-center gap-2">
+                    <div className="relative">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPremiereId((current) =>
+                            current === cloud.id ? null : cloud.id,
+                          )
+                        }
+                        aria-label="Ver data de estreia"
+                        className="rounded-full bg-[#9333EA]/20 p-2 text-[#D8B4FE]"
+                      >
+                        <CalendarIcon s={16} />
+                      </button>
+                      {premiereId === cloud.id && (
+                        <span className="absolute bottom-11 left-0 z-20 w-52 rounded-xl border border-[#A855F7]/40 bg-[#171325] px-3 py-2 text-xs leading-relaxed text-white shadow-xl">
+                          {premiereLabel}
+                        </span>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={activateReminder}
+                      aria-label="Avisar-me na estreia"
+                      className={`rounded-full p-2 ${remindedIds.has(cloud.id) ? "bg-[#9333EA] text-white" : "bg-[#9333EA]/20 text-[#D8B4FE]"}`}
+                    >
+                      <BellIcon s={16} />
+                    </button>
+                  </div>
+                )}
               </div>
-            )}
-            {isScheduled && (
-              <div className="absolute bottom-5 left-6 flex items-center gap-2">
-                <div className="relative">
+              <div className="flex shrink-0 items-center gap-2">
+                <span
+                  className="rounded-full bg-white/[0.07] px-3 py-1.5 text-[13px] font-bold tabular-nums text-white"
+                  aria-label={`${formatCountdown(remaining)} restantes`}
+                >
+                  {isScheduled
+                    ? formatCountdown(parseDurationSeconds(cloud.duration))
+                    : formatCountdown(remaining)}
+                </span>
+                {!isScheduled && (
                   <button
                     type="button"
-                    onClick={() =>
-                      setPremiereId((current) =>
-                        current === cloud.id ? null : cloud.id,
-                      )
-                    }
-                    aria-label="Ver data de estreia"
-                    className="rounded-full bg-[#9333EA]/20 p-2 text-[#D8B4FE]"
+                    onClick={() => onEnter(cloud)}
+                    className="rounded-full bg-[#9333EA] px-4 py-1.5 text-[13px] font-semibold text-white transition hover:bg-[#A855F7]"
                   >
-                    <CalendarIcon s={18} />
+                    Entrar
                   </button>
-                  {premiereId === cloud.id && (
-                    <span className="absolute bottom-11 left-0 z-20 w-52 rounded-xl border border-[#A855F7]/40 bg-[#171325] px-3 py-2 text-xs leading-relaxed text-white shadow-xl">
-                      {premiereLabel}
-                    </span>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  onClick={activateReminder}
-                  aria-label="Avisar-me na estreia"
-                  className={`rounded-full p-2 ${remindedIds.has(cloud.id) ? "bg-[#9333EA] text-white" : "bg-[#9333EA]/20 text-[#D8B4FE]"}`}
-                >
-                  <BellIcon s={18} />
-                </button>
+                )}
               </div>
-            )}
+            </div>
           </article>
         );
       })}
@@ -4600,7 +4618,6 @@ function PageContent() {
 
   const enterConversation = (cloud: Cloud) => {
     navigationTargetRef.current = cloud.id;
-    replaceFeedPosition(cloud.id, cloudScope, feedOrder);
     const params = new URLSearchParams({
       title: cloud.title,
       duration: cloud.duration,
@@ -4942,16 +4959,30 @@ function PageContent() {
       document.removeEventListener("pointerdown", closeOnOutsidePointerDown);
   }, [scheduledDateOpen]);
 
-  // Aguarda hidratação para evitar flash do feed antes de um possível redirect.
-  if (!hydrated) return null;
+  // Preserve o espaço do feed enquanto a primeira consulta termina.
+  if (!hydrated)
+    return (
+      <div className="home-page-shell min-h-screen text-white">
+        <div className="home-desktop-layout">
+          <main className="home-desktop-center">
+            <DesktopFeedHeader
+              active="live"
+              scope={cloudScope}
+              onScopeChange={changeCloudScope}
+              onSearch={() => setModal("search")}
+            />
+            <DesktopFeedComposer onPublish={requestCreate} />
+            <div role="status" className="p-8 text-center text-white/55">
+              Carregando Clouds...
+            </div>
+          </main>
+        </div>
+      </div>
+    );
 
   return (
     <div
-      className={`flex h-[100dvh] min-h-screen flex-col overflow-hidden text-white ${mobilePreview ? "mx-auto max-w-[430px] border-x border-white/[.08] shadow-[0_0_80px_rgba(115,45,255,.35)]" : ""}`}
-      style={{
-        background:
-          "radial-gradient(ellipse at 50% 30%, rgba(40,10,120,0.60) 0%, rgba(12,4,40,0.98) 45%, #030208 100%)",
-      }}
+      className={`home-page-shell flex h-[100dvh] min-h-screen flex-col overflow-hidden text-white ${mobilePreview ? "mx-auto max-w-[430px] border-x border-white/[.08] shadow-[0_0_80px_rgba(115,45,255,.35)]" : ""}`}
       {...mobileFeedTabSwipe}
     >
       {/* ── Modals ── */}
@@ -4977,7 +5008,9 @@ function PageContent() {
       {/* ── Header — fundo gradiente escuro ── */}
       <header
         className={
-          mobilePreview ? "hidden" : "hidden flex-none bg-transparent md:block"
+          mobilePreview || homeStage === "topics"
+            ? "hidden"
+            : "hidden flex-none bg-transparent md:block"
         }
       >
         <div className="mx-auto grid h-[100px] max-w-[1280px] grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-end gap-4 px-8 pb-4">
@@ -5054,39 +5087,39 @@ function PageContent() {
 
       {/* Cabeçalho compacto do feed móvel */}
       <header
-        className={`${mobilePreview ? "grid" : "grid md:hidden"} h-[76px] flex-none grid-cols-[48px_minmax(0,1fr)_48px] items-center px-5 pt-[max(.5rem,env(safe-area-inset-top))]`}
+        className={`${mobilePreview ? "grid" : "grid md:hidden"} h-[72px] flex-none grid-cols-[40px_minmax(0,1fr)_40px] items-center gap-1 px-3.5 pt-[max(.5rem,env(safe-area-inset-top))]`}
       >
         <Link
           href={mobilePreview ? "/?mobilePreview=1" : "/"}
           aria-label="Ir para a página inicial"
-          className="flex h-[42px] w-[42px] items-center justify-center"
+          className="flex h-[38px] w-[38px] items-center justify-center"
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src="/logo_clouds.png"
             alt="Clouds Community"
-            className="h-[42px] w-[42px] object-contain"
+            className="h-[38px] w-[38px] object-contain"
           />
         </Link>
         <nav
           aria-label="Categorias do feed"
-          className="flex min-w-0 items-center justify-center gap-6 whitespace-nowrap"
+          className="flex min-w-0 items-center justify-center gap-3.5 whitespace-nowrap sm:gap-5"
         >
-          <Link
-            href={mobilePreview ? "/read?mobilePreview=1" : "/read"}
-            className="text-[13px] font-semibold text-white/60"
-          >
-            Ler
-          </Link>
-          <span className="relative text-[13px] font-bold text-[#B44DFF]">
-            Ao Vivo
+          <span className="relative text-[12px] font-bold text-[#B44DFF] sm:text-[13px]">
+            Converse ao vivo
             <span className="absolute -bottom-3 left-1 right-1 h-1 rounded-full bg-[#A855F7]" />
           </span>
           <Link
-            href={mobilePreview ? "/meet?mobilePreview=1" : "/meet"}
-            className="text-[13px] font-semibold text-white/60"
+            href={mobilePreview ? "/trending?mobilePreview=1" : "/trending"}
+            className="text-[12px] font-semibold text-white/60 sm:text-[13px]"
           >
-            Descubra
+            Em alta
+          </Link>
+          <Link
+            href={mobilePreview ? "/read?mobilePreview=1" : "/read"}
+            className="text-[12px] font-semibold text-white/60 sm:text-[13px]"
+          >
+            Leia Conversas
           </Link>
         </nav>
         <button
@@ -5099,7 +5132,7 @@ function PageContent() {
         </button>
       </header>
 
-      <div className="relative">
+      <div className="relative md:hidden">
         <CloudScopeTabs value={cloudScope} onChange={changeCloudScope} />
         <div className="absolute right-7 top-1/2 -translate-y-1/2 md:hidden">
           <InviteCloudsButton compact />
@@ -5160,28 +5193,28 @@ function PageContent() {
       </main>
 
       {homeStage === "topics" && !mobilePreview && (
-        <main className="cloud-feed-main relative hidden md:flex">
-          {!trendingQuery && (
-            <button
-              type="button"
-              onClick={toggleRecentClouds}
-              aria-label={
-                feedOrder === "recent"
-                  ? "Exibindo Clouds mais recentes"
-                  : "Exibir Clouds mais recentes"
-              }
-              aria-pressed={feedOrder === "recent"}
-              title={
-                feedOrder === "recent"
-                  ? "Exibindo as Clouds mais recentes primeiro"
-                  : "Exibir as Clouds mais recentes primeiro"
-              }
-              className={`absolute left-[max(2rem,calc(50%-608px))] top-5 z-20 flex h-10 w-10 items-center justify-center rounded-full border transition-all ${feedOrder === "recent" ? "border-[#A855F7]/70 bg-white/[0.08] text-[#A855F7] shadow-[0_5px_18px_rgba(124,58,237,0.38)]" : "border-white/[0.10] bg-[#100825]/80 text-white shadow-lg shadow-black/20 backdrop-blur-md hover:border-[#A855F7]/45"}`}
-            >
-              <ClockIcon s={18} />
-            </button>
-          )}
-          <div className="relative flex h-full min-h-0 flex-1 flex-col">
+        <div className="home-desktop-layout">
+          <main className="home-desktop-center">
+            <DesktopFeedHeader
+              active="live"
+              scope={cloudScope}
+              onScopeChange={changeCloudScope}
+              onSearch={() => setModal("search")}
+            />
+            <DesktopFeedComposer onPublish={requestCreate} />
+            {!trendingQuery && (
+              <button
+                type="button"
+                onClick={toggleRecentClouds}
+                aria-pressed={feedOrder === "recent"}
+                className="home-recent-button"
+              >
+                <ClockIcon s={16} />
+                {feedOrder === "recent"
+                  ? "Mais recentes"
+                  : "Ordenar por recentes"}
+              </button>
+            )}
             <DesktopCloudFeed
               key={`${cloudScope}:${feedOrder}`}
               clouds={activeClouds}
@@ -5208,8 +5241,8 @@ function PageContent() {
               onDelete={deleteScheduledCloud}
               onEdit={setEditingCloud}
             />
-          </div>
-        </main>
+          </main>
+        </div>
       )}
 
       {/* ── Main: vertical-scroll carousel ── */}
@@ -5761,48 +5794,6 @@ function PageContent() {
           </div>
         </div>
       )}
-
-      <nav
-        className={
-          mobilePreview
-            ? "hidden"
-            : "hidden flex-none border-t border-white/[0.07] bg-[#060410] md:block"
-        }
-        aria-label="Navegação inferior"
-      >
-        <div className="mx-auto grid max-w-[480px] grid-cols-4 items-center px-4 py-5">
-          <Link
-            href="/"
-            className="flex flex-col items-center gap-2 text-[#A855F7] transition hover:text-[#C084FC]"
-          >
-            <HomeIcon s={32} />
-            <span className="text-[13px] font-semibold">Home</span>
-          </Link>
-          <MessagesNavLink />
-          <button
-            type="button"
-            aria-label="Publicar nova Cloud"
-            onClick={requestCreate}
-            className="group flex flex-col items-center gap-2 text-white transition hover:text-[#A855F7]"
-          >
-            <span className="relative flex h-8 w-8 items-center justify-center">
-              <img
-                src="/cloud-plus-compact.png"
-                alt=""
-                className="absolute h-20 w-20 scale-[1.45] object-contain drop-shadow-[0_0_0.2px_white] transition-[filter] group-hover:[filter:brightness(0)_saturate(100%)_invert(52%)_sepia(97%)_saturate(2679%)_hue-rotate(241deg)_brightness(100%)_contrast(95%)]"
-              />
-            </span>
-            <span className="text-[13px] font-semibold">Publicar</span>
-          </button>
-          <Link
-            href="/trending"
-            className="-translate-x-4 flex flex-col items-center gap-2 text-white transition hover:text-[#A855F7]"
-          >
-            <FlameIcon s={30} />
-            <span className="text-[13px] font-semibold">Trending</span>
-          </Link>
-        </div>
-      </nav>
 
       <MobileAppNav active="home" force={mobilePreview} />
 

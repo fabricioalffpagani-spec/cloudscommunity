@@ -622,7 +622,7 @@ export default function ProfilePage() {
     return (
       <div className="min-h-screen text-white"
         style={{ background: "radial-gradient(ellipse at 50% 30%, rgba(40,10,120,0.60) 0%, rgba(12,4,40,0.98) 45%, #030208 100%)" }}>
-        <div className="sticky top-0 z-30 flex items-center justify-between bg-transparent px-5 py-4">
+        <div className="sticky top-0 z-30 flex items-center justify-between bg-transparent px-5 py-4 md:hidden">
           <Link href="/" className="flex h-11 w-11 items-center justify-center rounded-full bg-white/[0.06] text-white/70 transition hover:bg-white/10">
             <BackIcon s={20} />
           </Link>
@@ -645,14 +645,14 @@ export default function ProfilePage() {
   return (
     <div className="min-h-screen text-white"
       style={{ background: "radial-gradient(ellipse at 50% 30%, rgba(40,10,120,0.60) 0%, rgba(12,4,40,0.98) 45%, #030208 100%)" }}>
-      <div className="sticky top-0 z-30 flex items-center justify-between gap-4 bg-transparent px-5 py-4">
-        <Link href="/" className="flex h-11 w-11 items-center justify-center rounded-full bg-white/[0.06] text-white/70 transition hover:bg-white/10">
+      <div className="sticky top-0 z-30 flex items-center justify-between gap-4 bg-transparent px-5 py-4 md:py-0">
+        <Link href="/" className="flex h-11 w-11 items-center justify-center rounded-full bg-white/[0.06] text-white/70 transition hover:bg-white/10 md:hidden">
           <BackIcon s={20} />
         </Link>
         <div className="flex items-center gap-4">
           {/* <SessionUserLink showLabel className="hidden sm:inline-flex" /> */}
-          <NotificationsBell openFromUrl buttonClassName="flex h-11 w-11 items-center justify-center rounded-full bg-white/[0.06] text-white/70 transition hover:bg-white/10" />
-          <Link href="/settings" aria-label="Configurações" className="flex h-11 w-11 items-center justify-center rounded-full bg-white/[0.06] text-white/70 transition hover:bg-white/10">
+          <NotificationsBell openFromUrl buttonClassName="flex h-11 w-11 items-center justify-center rounded-full bg-white/[0.06] text-white/70 transition hover:bg-white/10 md:hidden" />
+          <Link href="/settings" aria-label="Configurações" className="flex h-11 w-11 items-center justify-center rounded-full bg-white/[0.06] text-white/70 transition hover:bg-white/10 md:hidden">
             <GearIcon s={20} />
           </Link>
         </div>

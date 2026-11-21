@@ -527,7 +527,7 @@ export default function UserProfilePage() {
         <div className="sticky top-0 z-30 flex items-center justify-between bg-transparent px-5 py-3">
           <ContextualBackButton />
           <span className="text-[14px] font-semibold text-white">Profile</span>
-          <NotificationsBell buttonClassName="relative flex h-9 w-9 items-center justify-center rounded-full bg-white/[0.06] text-white/70 transition hover:bg-white/10" />
+          <NotificationsBell buttonClassName="relative flex h-9 w-9 items-center justify-center rounded-full bg-white/[0.06] text-white/70 transition hover:bg-white/10 md:hidden" />
         </div>
         <div className="mx-auto max-w-[680px] px-5 pb-32 pt-10">
           <div className="rounded-2xl border border-white/[0.06] bg-[#111116] p-8 text-center text-white/55">
@@ -564,7 +564,7 @@ export default function UserProfilePage() {
         <ContextualBackButton />
           <span aria-hidden="true" />
         <div className="flex items-center gap-2">
-          <NotificationsBell buttonClassName="relative flex h-9 w-9 items-center justify-center rounded-full bg-white/[0.06] text-white/70 transition hover:bg-white/10" />
+          <NotificationsBell buttonClassName="relative flex h-9 w-9 items-center justify-center rounded-full bg-white/[0.06] text-white/70 transition hover:bg-white/10 md:hidden" />
           <button
             type="button"
             aria-label="Compartilhar perfil"

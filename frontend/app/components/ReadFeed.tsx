@@ -98,7 +98,24 @@ export function ReadFeed({
     initialCloudId,
     scope,
     onActiveIndex: setActiveIndex,
+    useWindowScroll: "desktop",
   });
+
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const media = window.matchMedia("(min-width: 768px)");
+    const update = () => {
+      if (media.matches)
+        window.addEventListener("scroll", syncPosition, { passive: true });
+      else window.removeEventListener("scroll", syncPosition);
+    };
+    update();
+    media.addEventListener?.("change", update);
+    return () => {
+      media.removeEventListener?.("change", update);
+      window.removeEventListener("scroll", syncPosition);
+    };
+  }, [syncPosition]);
   const participantsCloud =
     clouds.find((cloud) => cloud.id === participantsCloudId) ?? null;
 
@@ -183,7 +200,7 @@ export function ReadFeed({
       <div
         ref={feedRef}
         onScroll={syncPosition}
-        className="mobile-cloud-feed desktop-cloud-feed cloud-feed-scroller md:mx-auto md:w-full md:max-w-[1100px]"
+        className="mobile-cloud-feed desktop-cloud-feed cloud-feed-scroller px-3.5 pb-[calc(88px+env(safe-area-inset-bottom))] pt-3 md:mx-auto md:w-full md:max-w-[1100px] md:p-0"
       >
         {clouds.map((cloud) => {
           const participants = cloud.participantProfiles.filter(
@@ -197,13 +214,13 @@ export function ReadFeed({
             <article
               key={cloud.id}
               data-cloud-page
-              className="relative flex min-h-full snap-start flex-col bg-transparent px-6 pb-3 pt-6 md:px-0 md:pb-0 md:pt-0"
+              className="relative mb-3.5 flex snap-start flex-col rounded-[18px] border border-white/[0.09] bg-[#100828]/80 md:mb-0 md:rounded-none md:border-0 md:bg-transparent md:px-0 md:pb-0 md:pt-0"
             >
-              <div className="read-card-header flex items-center justify-between gap-3 md:px-10 md:pb-5 md:pt-8">
+              <div className="read-card-header flex items-center justify-between gap-3 px-4 pb-2.5 pt-4 md:px-10 md:pb-5 md:pt-8">
                 <Link
                   href={`/users/${encodeURIComponent(cloud.author.username)}`}
                   aria-label={`Ver perfil de ${cloud.author.name}`}
-                  className="flex min-w-0 items-center gap-3 md:gap-4"
+                  className="flex min-w-0 items-center gap-2.5 md:gap-4"
                 >
                   <UserAvatar
                     user={{
@@ -216,10 +233,10 @@ export function ReadFeed({
                     className="!h-10 !w-10 md:!h-16 md:!w-16 md:ring-2 md:ring-white/10"
                   />
                   <div className="min-w-0">
-                    <p className="truncate text-[18px] font-bold leading-[1.25] text-white md:font-semibold md:leading-normal">
+                    <p className="truncate text-[15px] font-semibold leading-[1.25] text-white md:text-[18px] md:leading-normal">
                       {cloud.author.name}
                     </p>
-                    <p className="mt-0.5 truncate text-[13px] leading-[1.25] text-white/65 md:mt-0 md:text-[14px] md:leading-normal md:text-white/45">
+                    <p className="mt-0.5 truncate text-[12px] leading-[1.25] text-white/55 md:mt-0 md:text-[14px] md:leading-normal md:text-white/45">
                       @{cloud.author.username}
                     </p>
                   </div>
@@ -338,7 +355,7 @@ export function ReadFeed({
               </div>
 
               <div
-                className="read-card-center my-auto flex flex-1 flex-col items-center justify-center px-0 py-5 text-center md:my-0 md:px-12 md:py-10"
+                className="read-card-center flex flex-col items-start justify-start px-4 pb-3.5 pt-1 text-left md:my-0 md:px-12 md:py-10"
                 role="button"
                 tabIndex={0}
                 onDoubleClick={() => {
@@ -388,7 +405,7 @@ export function ReadFeed({
               >
                 <h2
                   lang="pt-BR"
-                  className={`cloud-feed-title max-w-[88%] hyphens-auto break-words font-bold text-white ${cloud.title.length > 68 ? "text-[43px] leading-[1.16] tracking-[-.035em] md:text-[54px] md:leading-[1.1]" : "text-[54px] leading-[1.13] tracking-[-.045em] md:text-[62px] md:leading-[1.08] md:tracking-tight"}`}
+                  className="cloud-feed-title max-w-full hyphens-auto break-words text-[20px] font-bold leading-[1.3] tracking-tight text-white md:text-[54px] md:leading-[1.1]"
                   style={{
                     fontFamily:
                       "'Space Grotesk', 'DM Sans', system-ui, sans-serif",
@@ -399,7 +416,7 @@ export function ReadFeed({
                 </h2>
               </div>
 
-              <div className="read-card-footer mb-4 min-h-7 md:mb-10 md:px-10">
+              <div className="read-card-footer min-h-7 border-t border-white/[0.07] px-4 py-3 md:mb-10 md:border-t-0 md:px-10">
                 <ConnectedParticipants
                   participants={cloud.participantProfiles}
                   ids={connectionIds}
