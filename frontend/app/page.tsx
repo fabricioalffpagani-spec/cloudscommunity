@@ -58,8 +58,33 @@ import { SearchModal } from "./components/SearchModal";
 import { CloudReportModal } from "./components/CloudReportModal";
 import { InviteCloudsButton } from "./components/InviteCloudsButton";
 import { DesktopScheduledCloudActions } from "./components/DesktopScheduledCloudActions";
+import type { SparkItem } from "./lib/sparks";
+
+const CreateSparkForm = dynamic(
+  () => import("./components/CreateSparkModal").then((m) => m.CreateSparkForm),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex flex-col items-center justify-center gap-3 py-12 text-[14px] text-white/65">
+        <span className="h-8 w-8 animate-spin rounded-full border-[3px] border-white/15 border-t-[#A855F7]" />
+        <span>Carregando editor de Spark...</span>
+      </div>
+    ),
+  },
+);
 import { GuestCloudSignupModal } from "./components/GuestCloudSignupModal";
 import { CloudFeedNavigation } from "./components/CloudFeedNavigation";
+import { CloudMediaPreview } from "./components/CloudMediaPreview";
+import {
+  formatMediaDuration,
+  readImageDimensions,
+  readVideoMetadata,
+  uploadCloudMedia,
+  validateCloudMediaFile,
+  type CloudMedia,
+  type CloudMediaKind,
+  type CloudMediaMetadata,
+} from "./lib/cloud-media";
 import {
   CloudEditDialog,
   type EditableCloud,
@@ -107,6 +132,7 @@ type Cloud = {
   }>;
   originCloud?: { id: string; title: string } | null;
   scheduledAt?: string | null;
+  media?: CloudMedia | null;
 };
 
 type PollOption = { id: string; text: string; votes: number };
@@ -155,6 +181,7 @@ type CloudApiPayload = {
   }>;
   originCloud?: { id: string; title: string } | null;
   scheduledAt: string | null;
+  media?: CloudMedia | null;
   href: string;
 };
 
@@ -201,6 +228,7 @@ function mapApiCloudToCloud(cloud: CloudApiPayload): Cloud {
     participantProfiles: cloud.participantProfiles,
     originCloud: cloud.originCloud,
     scheduledAt: cloud.scheduledAt,
+    media: cloud.media ?? null,
   };
 }
 
@@ -1444,12 +1472,30 @@ function CloudsTimeWheel({
 function CreateCloudModal({
   onClose,
   onPublish,
+  autoOpenMediaPicker = null,
+  initialPublishMode = "cloud",
+  onSparkPublished,
 }: {
   onClose: () => void;
   onPublish: (
-    cloud: Omit<Cloud, "id" | "createdAt" | "mode"> & { scheduledAt?: string },
+    cloud: Omit<Cloud, "id" | "createdAt" | "mode"> & {
+      scheduledAt?: string;
+      invitedUserIds?: string[];
+      mediaFile?: File | null;
+      mediaKind?: CloudMediaKind | null;
+      mediaMetadata?: CloudMediaMetadata | null;
+      onStageChange?: (stage: "uploading" | "publishing") => void;
+      onUploadProgress?: (percent: number) => void;
+    },
   ) => Promise<Cloud>;
+  autoOpenMediaPicker?: "image" | "video" | null;
+  initialPublishMode?: "cloud" | "spark";
+  onSparkPublished?: (spark: SparkItem) => void;
 }) {
+  const [publishMode, setPublishMode] = useState<"cloud" | "spark">(
+    initialPublishMode,
+  );
+  const [sparkSubmitting, setSparkSubmitting] = useState(false);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [duration, setDuration] = useState(DURATIONS[0]);
@@ -1457,7 +1503,22 @@ function CreateCloudModal({
   const [scheduledAt, setScheduledAt] = useState("");
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [scheduleTimeComplete, setScheduleTimeComplete] = useState(false);
+  const [selectedMediaFile, setSelectedMediaFile] = useState<File | null>(null);
+  const [selectedMediaKind, setSelectedMediaKind] =
+    useState<CloudMediaKind | null>(null);
+  const [mediaPreviewUrl, setMediaPreviewUrl] = useState<string | null>(null);
+  const [mediaMetadata, setMediaMetadata] = useState<CloudMediaMetadata | null>(
+    null,
+  );
+  const [mediaError, setMediaError] = useState<string | null>(null);
+  const imageInputRef = useRef<HTMLInputElement | null>(null);
+  const videoInputRef = useRef<HTMLInputElement | null>(null);
+  const autoOpenedPickerRef = useRef(false);
   const [submitting, setSubmitting] = useState(false);
+  const [submitPhase, setSubmitPhase] = useState<
+    "idle" | "uploading" | "publishing"
+  >("idle");
+  const [uploadPercent, setUploadPercent] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showFollowersPopup, setShowFollowersPopup] = useState(false);
   const [followers, setFollowers] = useState<
@@ -1474,6 +1535,80 @@ function CreateCloudModal({
   const [loadingFollowers, setLoadingFollowers] = useState(false);
   const [followersError, setFollowersError] = useState<string | null>(null);
   const isPrivateVisibility = visibility === "private";
+
+  useEffect(() => {
+    if (!selectedMediaFile) {
+      setMediaPreviewUrl(null);
+      return;
+    }
+    const objectUrl = URL.createObjectURL(selectedMediaFile);
+    setMediaPreviewUrl(objectUrl);
+    return () => {
+      URL.revokeObjectURL(objectUrl);
+    };
+  }, [selectedMediaFile]);
+
+  useEffect(() => {
+    if (!autoOpenMediaPicker || autoOpenedPickerRef.current) return;
+    autoOpenedPickerRef.current = true;
+    const frame = window.requestAnimationFrame(() => {
+      if (autoOpenMediaPicker === "video") {
+        videoInputRef.current?.click();
+      } else {
+        imageInputRef.current?.click();
+      }
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [autoOpenMediaPicker]);
+
+  const handleMediaFileChange = async (
+    kind: CloudMediaKind,
+    event: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = event.target.files?.[0] ?? null;
+    event.target.value = "";
+    if (!file) return;
+
+    const validationError = validateCloudMediaFile(file, kind);
+    if (validationError) {
+      setMediaError(validationError);
+      return;
+    }
+
+    setMediaError(null);
+    setError(null);
+    setSelectedMediaFile(file);
+    setSelectedMediaKind(kind);
+    setMediaMetadata(null);
+    const metadata =
+      kind === "VIDEO"
+        ? await readVideoMetadata(file)
+        : await readImageDimensions(file);
+    setMediaMetadata(metadata);
+  };
+
+  const clearSelectedMedia = () => {
+    setSelectedMediaFile(null);
+    setSelectedMediaKind(null);
+    setMediaMetadata(null);
+    setMediaError(null);
+    setUploadPercent(null);
+    if (imageInputRef.current) {
+      imageInputRef.current.value = "";
+    }
+    if (videoInputRef.current) {
+      videoInputRef.current.value = "";
+    }
+  };
+
+  const uploadingLabel =
+    selectedMediaKind === "VIDEO"
+      ? uploadPercent !== null
+        ? `Enviando vídeo... ${uploadPercent}%`
+        : "Enviando vídeo..."
+      : uploadPercent !== null
+        ? `Enviando imagem... ${uploadPercent}%`
+        : "Enviando imagem...";
 
   const fetchFollowers = async () => {
     setLoadingFollowers(true);
@@ -1535,7 +1670,10 @@ function CreateCloudModal({
       return;
     }
 
+    if (submitting) return;
     setSubmitting(true);
+    setSubmitPhase(selectedMediaFile ? "uploading" : "publishing");
+    setUploadPercent(selectedMediaFile ? 0 : null);
     setError(null);
 
     try {
@@ -1552,6 +1690,11 @@ function CreateCloudModal({
         visibility: "private" as const,
         scheduledAt: toScheduledInstant(scheduledAt),
         invitedUserIds,
+        mediaFile: selectedMediaFile,
+        mediaKind: selectedMediaKind,
+        mediaMetadata,
+        onStageChange: setSubmitPhase,
+        onUploadProgress: setUploadPercent,
       };
 
       // Criar cloud privada com os usuários convidados como membros
@@ -1569,6 +1712,8 @@ function CreateCloudModal({
       );
     } finally {
       setSubmitting(false);
+      setSubmitPhase("idle");
+      setUploadPercent(null);
     }
   };
 
@@ -1597,7 +1742,10 @@ function CreateCloudModal({
       return;
     }
 
+    if (submitting) return;
     setSubmitting(true);
+    setSubmitPhase(selectedMediaFile ? "uploading" : "publishing");
+    setUploadPercent(selectedMediaFile ? 0 : null);
     setError(null);
 
     try {
@@ -1612,9 +1760,14 @@ function CreateCloudModal({
         duration: duration.trim(),
         visibility,
         scheduledAt: toScheduledInstant(scheduledAt),
+        mediaFile: selectedMediaFile,
+        mediaKind: selectedMediaKind,
+        mediaMetadata,
+        onStageChange: setSubmitPhase,
+        onUploadProgress: setUploadPercent,
       };
 
-      const publishedCloud = await onPublish(cloudData);
+      await onPublish(cloudData);
       onClose();
     } catch (publishError) {
       setError(
@@ -1624,6 +1777,8 @@ function CreateCloudModal({
       );
     } finally {
       setSubmitting(false);
+      setSubmitPhase("idle");
+      setUploadPercent(null);
     }
   };
 
@@ -1715,25 +1870,86 @@ function CreateCloudModal({
   return (
     <div
       className="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto px-4 py-4 sm:items-center"
-      onClick={onClose}
+      onClick={() => {
+        if (!submitting && !sparkSubmitting) onClose();
+      }}
     >
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
       <div
         className="relative my-auto max-h-[calc(100dvh-2rem)] w-full max-w-[920px] overflow-y-auto rounded-[28px] border border-white/[0.16] bg-[radial-gradient(circle_at_top_left,rgba(70,80,115,0.32),transparent_42%),linear-gradient(145deg,rgba(29,35,52,0.98),rgba(17,20,34,0.98))] p-5 shadow-[0_28px_80px_rgba(0,0,0,.55)] sm:p-8 md:p-11"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="mb-4 flex items-center justify-between sm:mb-6">
+        <div className="mb-4 flex items-center justify-between sm:mb-5">
           <h2 className="text-[24px] font-bold tracking-tight text-white sm:text-[32px]">
-            Criar nova Cloud
+            {publishMode === "spark" ? "Publicar Spark" : "Criar nova Cloud"}
           </h2>
           <button
             aria-label="Fechar"
+            disabled={submitting || sparkSubmitting}
             onClick={onClose}
-            className="rounded-full p-2 text-white/45 transition hover:bg-white/10 hover:text-white"
+            className="rounded-full p-2 text-white/45 transition hover:bg-white/10 hover:text-white disabled:opacity-40"
           >
             <XIcon s={25} />
           </button>
         </div>
+
+        <div
+          role="tablist"
+          aria-label="Tipo de publicação"
+          className="mb-5 grid grid-cols-2 gap-2 rounded-2xl border border-white/[0.1] bg-[#161a2b]/80 p-1.5 sm:mb-6"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={publishMode === "cloud"}
+            disabled={submitting || sparkSubmitting}
+            onClick={() => setPublishMode("cloud")}
+            className={`flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-[14px] font-semibold transition sm:text-[15px] ${
+              publishMode === "cloud"
+                ? "bg-[#9333EA] text-white shadow-[0_4px_16px_rgba(147,51,234,0.4)]"
+                : "text-white/60 hover:bg-white/[0.06] hover:text-white"
+            }`}
+          >
+            <CloudIcon s={18} />
+            Cloud
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={publishMode === "spark"}
+            disabled={submitting || sparkSubmitting}
+            onClick={() => setPublishMode("spark")}
+            className={`flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-[14px] font-semibold transition sm:text-[15px] ${
+              publishMode === "spark"
+                ? "bg-[#9333EA] text-white shadow-[0_4px_16px_rgba(147,51,234,0.4)]"
+                : "text-white/60 hover:bg-white/[0.06] hover:text-white"
+            }`}
+          >
+            <svg
+              width="17"
+              height="17"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z" />
+            </svg>
+            Spark
+          </button>
+        </div>
+
+        {publishMode === "spark" ? (
+          <CreateSparkForm
+            onPublished={(spark) => {
+              onSparkPublished?.(spark);
+            }}
+            onSubmittingChange={setSparkSubmitting}
+          />
+        ) : (
         <div className="space-y-5 sm:space-y-6">
           <TrendingTopicSuggestions
             selectedTitle={title}
@@ -1802,6 +2018,162 @@ function CreateCloudModal({
               <span>Até 2000 caracteres.</span>
               <span>{description.length}/2000</span>
             </div>
+          </div>
+          <div>
+            <label className="mb-2 block text-[12px] font-semibold uppercase tracking-wider text-white/60 sm:mb-3 sm:text-[15px]">
+              Mídia (opcional)
+            </label>
+            <input
+              ref={imageInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              onChange={(event) => void handleMediaFileChange("IMAGE", event)}
+              disabled={submitting}
+              className="hidden"
+            />
+            <input
+              ref={videoInputRef}
+              type="file"
+              accept="video/mp4"
+              onChange={(event) => void handleMediaFileChange("VIDEO", event)}
+              disabled={submitting}
+              className="hidden"
+            />
+            {mediaPreviewUrl && selectedMediaFile && selectedMediaKind ? (
+              <div className="overflow-hidden rounded-2xl border border-white/[0.14] bg-[#20263a]/70 p-3">
+                <div className="flex h-[240px] w-full items-center justify-center overflow-hidden rounded-xl border border-white/[0.08] bg-[#1C1D22] sm:h-[280px]">
+                  {selectedMediaKind === "VIDEO" ? (
+                    <video
+                      src={mediaPreviewUrl}
+                      controls
+                      playsInline
+                      preload="metadata"
+                      className="block h-full w-full object-contain object-center"
+                    />
+                  ) : (
+                    /* eslint-disable-next-line @next/next/no-img-element */
+                    <img
+                      src={mediaPreviewUrl}
+                      alt="Prévia da imagem selecionada"
+                      className="block h-full w-full object-contain object-center"
+                    />
+                  )}
+                </div>
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                  <span className="truncate text-[12px] text-white/60 sm:text-[13px]">
+                    {selectedMediaFile.name} ·{" "}
+                    {(selectedMediaFile.size / (1024 * 1024)).toFixed(2)} MB
+                    {selectedMediaKind === "VIDEO" &&
+                    formatMediaDuration(mediaMetadata?.durationMs)
+                      ? ` · ${formatMediaDuration(mediaMetadata?.durationMs)}`
+                      : ""}
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={() => imageInputRef.current?.click()}
+                      className="rounded-full border border-white/15 bg-white/[0.06] px-3.5 py-1.5 text-[12px] font-semibold text-white/85 transition hover:bg-white/[0.12] disabled:opacity-40"
+                    >
+                      {selectedMediaKind === "IMAGE"
+                        ? "Trocar imagem"
+                        : "Usar imagem"}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={() => videoInputRef.current?.click()}
+                      className="rounded-full border border-white/15 bg-white/[0.06] px-3.5 py-1.5 text-[12px] font-semibold text-white/85 transition hover:bg-white/[0.12] disabled:opacity-40"
+                    >
+                      {selectedMediaKind === "VIDEO"
+                        ? "Trocar vídeo"
+                        : "Usar vídeo"}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={clearSelectedMedia}
+                      className="rounded-full border border-red-400/30 bg-red-500/15 px-3.5 py-1.5 text-[12px] font-semibold text-red-200 transition hover:bg-red-500/25 disabled:opacity-40"
+                    >
+                      Remover
+                    </button>
+                  </div>
+                </div>
+                {submitting &&
+                  submitPhase === "uploading" &&
+                  uploadPercent !== null && (
+                    <div className="mt-3">
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                        <div
+                          className="h-full rounded-full bg-[#A855F7] transition-[width] duration-150"
+                          style={{ width: `${uploadPercent}%` }}
+                        />
+                      </div>
+                      <p className="mt-1.5 text-[12px] font-medium text-[#D8B4FE]">
+                        {uploadingLabel}
+                      </p>
+                    </div>
+                  )}
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => imageInputRef.current?.click()}
+                    className="inline-flex items-center gap-2 rounded-full border border-white/[0.14] bg-[#252840] px-4 py-2 text-[13px] font-medium text-white/85 transition hover:border-[#A855F7] hover:text-white disabled:opacity-40 sm:px-5 sm:py-2.5 sm:text-[15px]"
+                  >
+                    <svg
+                      viewBox="0 0 24 24"
+                      width="18"
+                      height="18"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      aria-hidden="true"
+                    >
+                      <rect x="3" y="4" width="18" height="16" rx="2" />
+                      <circle cx="8" cy="9" r="1" />
+                      <path d="m4 18 6-6 4 4 3-3 4 4" />
+                    </svg>
+                    Adicionar imagem
+                  </button>
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => videoInputRef.current?.click()}
+                    className="inline-flex items-center gap-2 rounded-full border border-white/[0.14] bg-[#252840] px-4 py-2 text-[13px] font-medium text-white/85 transition hover:border-[#A855F7] hover:text-white disabled:opacity-40 sm:px-5 sm:py-2.5 sm:text-[15px]"
+                  >
+                    <svg
+                      viewBox="0 0 24 24"
+                      width="18"
+                      height="18"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      aria-hidden="true"
+                    >
+                      <rect x="2" y="5" width="15" height="14" rx="2" />
+                      <path d="m17 10 5-3v10l-5-3" />
+                    </svg>
+                    Adicionar vídeo
+                  </button>
+                </div>
+                <p className="text-[12px] text-white/40 sm:text-[13px]">
+                  1 imagem (JPEG, PNG, WebP · até 10 MB) ou 1 vídeo (MP4 · até
+                  100 MB)
+                </p>
+              </div>
+            )}
+            {mediaError && (
+              <p
+                role="alert"
+                className="mt-2 text-[12px] text-red-300 sm:text-[13px]"
+              >
+                {mediaError}
+              </p>
+            )}
           </div>
           <div>
             <label className="mb-2 block text-[12px] font-semibold uppercase tracking-wider text-white/60 sm:mb-3 sm:text-[15px]">
@@ -1911,13 +2283,24 @@ function CreateCloudModal({
             }`}
           >
             {isPrivateVisibility
-              ? "Cloud privada - confirme convidados"
+              ? submitting
+                ? submitPhase === "uploading"
+                  ? uploadingLabel
+                  : "Publicando..."
+                : "Cloud privada - confirme convidados"
               : submitting
-                ? "Publicando..."
+                ? submitPhase === "uploading"
+                  ? uploadingLabel
+                  : "Publicando..."
                 : "Publicar Cloud"}
           </button>
-          {error && <p className="text-[12px] text-red-300">{error}</p>}
+          {error && (
+            <p role="alert" className="text-[12px] text-red-300 sm:text-[13px]">
+              {error}
+            </p>
+          )}
         </div>
+        )}
       </div>
 
       {/* Followers Popup */}
@@ -1955,7 +2338,6 @@ function CreateCloudModal({
                   if (selectedFollowers.size === 0 || submitting) return;
 
                   setShowFollowersPopup(false);
-                  onClose();
 
                   // Para clouds privadas, não publicar no feed, apenas criar
                   if (visibility === "private") {
@@ -1967,7 +2349,11 @@ function CreateCloudModal({
                 disabled={selectedFollowers.size === 0 || submitting}
                 className="shrink-0 rounded-full bg-[#9333EA] px-3 py-2 text-[12px] font-medium text-white transition hover:bg-[#7C3AED] disabled:cursor-not-allowed disabled:opacity-40 sm:px-4 sm:text-[13px]"
               >
-                {submitting ? "Criando..." : "Confirmar convidados"}
+                {submitting
+                  ? submitPhase === "uploading"
+                    ? uploadingLabel
+                    : "Publicando..."
+                  : "Confirmar convidados"}
               </button>
             </div>
 
@@ -3911,6 +4297,11 @@ function DesktopCloudFeed({
                   {cloud.title}
                 </h2>
               </div>
+              <CloudMediaPreview
+                media={cloud.media}
+                alt={cloud.title}
+                variant="feed"
+              />
               <div className="talk-card-actions flex items-center justify-between gap-4 px-12 pb-16">
                 <div className="min-w-0">
                   {isScheduled ? (
@@ -4304,6 +4695,11 @@ function MobileCloudFeed({
                 {cloud.title}
               </span>
             </button>
+            <CloudMediaPreview
+              media={cloud.media}
+              alt={cloud.title}
+              variant="mobile-feed"
+            />
             <div className="flex items-center justify-between gap-3 border-t border-white/[0.07] px-4 py-3">
               <div className="min-w-0 flex-1">
                 {!isScheduled ? (
@@ -4488,6 +4884,12 @@ function PageContent() {
   >(null);
   const [authPromptOpen, setAuthPromptOpen] = useState(false);
   const [originCloudId, setOriginCloudId] = useState<string | null>(null);
+  const [createAutoAttachKind, setCreateAutoAttachKind] = useState<
+    "image" | "video" | null
+  >(null);
+  const [createInitialMode, setCreateInitialMode] = useState<"cloud" | "spark">(
+    "cloud",
+  );
   const [homeStage, setHomeStage] = useState<"topics" | "live">("topics");
   const [expandedTopicId, setExpandedTopicId] = useState<string | null>(null);
   const [currentCloudIndex, setCurrentCloudIndex] = useState(0);
@@ -4552,6 +4954,13 @@ function PageContent() {
       return;
     }
     setOriginCloudId(searchParams.get("originCloudId"));
+    const attach = searchParams.get("attach");
+    setCreateAutoAttachKind(
+      attach === "video" ? "video" : attach === "image" ? "image" : null,
+    );
+    setCreateInitialMode(
+      searchParams.get("mode") === "spark" ? "spark" : "cloud",
+    );
     setModal("create");
     router.replace("/");
   }, [router, searchParams, user]);
@@ -4561,6 +4970,28 @@ function PageContent() {
       setAuthPromptOpen(true);
       return;
     }
+    setCreateAutoAttachKind(null);
+    setCreateInitialMode("cloud");
+    setModal("create");
+  };
+
+  const requestCreateWithImage = () => {
+    if (!user || user.isGuest) {
+      setAuthPromptOpen(true);
+      return;
+    }
+    setCreateAutoAttachKind("image");
+    setCreateInitialMode("cloud");
+    setModal("create");
+  };
+
+  const requestCreateWithVideo = () => {
+    if (!user || user.isGuest) {
+      setAuthPromptOpen(true);
+      return;
+    }
+    setCreateAutoAttachKind("video");
+    setCreateInitialMode("cloud");
     setModal("create");
   };
   const changeCloudScope = (scope: CloudScope) => {
@@ -4777,12 +5208,19 @@ function PageContent() {
   const closeModal = () => {
     setModal(null);
     setOriginCloudId(null);
+    setCreateAutoAttachKind(null);
+    setCreateInitialMode("cloud");
   };
 
   const publishCloud = async (
     data: Omit<Cloud, "id" | "createdAt" | "mode"> & {
       audioUrl?: string;
       invitedUserIds?: string[];
+      mediaFile?: File | null;
+      mediaKind?: CloudMediaKind | null;
+      mediaMetadata?: CloudMediaMetadata | null;
+      onStageChange?: (stage: "uploading" | "publishing") => void;
+      onUploadProgress?: (percent: number) => void;
     },
   ) => {
     if (data.audioUrl) {
@@ -4801,6 +5239,19 @@ function PageContent() {
       return cloud;
     }
 
+    let mediaId: string | undefined;
+    if (data.mediaFile && data.mediaKind) {
+      data.onStageChange?.("uploading");
+      const uploaded = await uploadCloudMedia({
+        file: data.mediaFile,
+        kind: data.mediaKind,
+        metadata: data.mediaMetadata,
+        onProgress: data.onUploadProgress,
+      });
+      mediaId = uploaded.mediaId;
+    }
+
+    data.onStageChange?.("publishing");
     const response = await fetch("/api/clouds", {
       method: "POST",
       headers: {
@@ -4814,6 +5265,7 @@ function PageContent() {
         invitedUserIds: data.invitedUserIds,
         originCloudId: originCloudId ?? undefined,
         scheduledAt: data.scheduledAt,
+        ...(mediaId ? { mediaId } : {}),
       }),
     });
 
@@ -4971,7 +5423,11 @@ function PageContent() {
               onScopeChange={changeCloudScope}
               onSearch={() => setModal("search")}
             />
-            <DesktopFeedComposer onPublish={requestCreate} />
+            <DesktopFeedComposer
+              onPublish={requestCreate}
+              onPublishWithImage={requestCreateWithImage}
+              onPublishWithVideo={requestCreateWithVideo}
+            />
             <div role="status" className="p-8 text-center text-white/55">
               Carregando Clouds...
             </div>
@@ -4988,7 +5444,16 @@ function PageContent() {
       {/* ── Modals ── */}
       {modal === "search" && <SearchModal onClose={closeModal} />}
       {modal === "create" && (
-        <CreateCloudModal onClose={closeModal} onPublish={publishCloud} />
+        <CreateCloudModal
+          onClose={closeModal}
+          onPublish={publishCloud}
+          autoOpenMediaPicker={createAutoAttachKind}
+          initialPublishMode={createInitialMode}
+          onSparkPublished={(spark) => {
+            closeModal();
+            router.push(`/sparks?spark=${encodeURIComponent(spark.id)}`);
+          }}
+        />
       )}
       {modal === "poll" && (
         <CreatePollModal onClose={closeModal} onPublish={publishPoll} />
@@ -5201,7 +5666,11 @@ function PageContent() {
               onScopeChange={changeCloudScope}
               onSearch={() => setModal("search")}
             />
-            <DesktopFeedComposer onPublish={requestCreate} />
+            <DesktopFeedComposer
+              onPublish={requestCreate}
+              onPublishWithImage={requestCreateWithImage}
+              onPublishWithVideo={requestCreateWithVideo}
+            />
             {!trendingQuery && (
               <button
                 type="button"

@@ -20,6 +20,8 @@ import { CloudEditDialog, type EditableCloud } from "./CloudEditDialog";
 import { PencilIcon, SendIcon, TrashIcon } from "./ui-icons";
 import { UserAvatar } from "./session-user";
 import { CloudFeedNavigation } from "./CloudFeedNavigation";
+import { CloudMediaPreview } from "./CloudMediaPreview";
+import type { CloudMedia } from "../lib/cloud-media";
 
 export type ReadCloud = {
   id: string;
@@ -30,6 +32,7 @@ export type ReadCloud = {
   endedAt: string | null;
   messagesCount: number;
   participantsCount?: number;
+  media?: CloudMedia | null;
   author: {
     id: string;
     name: string;
@@ -415,6 +418,12 @@ export function ReadFeed({
                   {cloud.title}
                 </h2>
               </div>
+
+              <CloudMediaPreview
+                media={cloud.media}
+                alt={cloud.title}
+                variant="read"
+              />
 
               <div className="read-card-footer min-h-7 border-t border-white/[0.07] px-4 py-3 md:mb-10 md:border-t-0 md:px-10">
                 <ConnectedParticipants

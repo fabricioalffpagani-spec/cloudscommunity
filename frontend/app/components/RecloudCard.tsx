@@ -1,9 +1,12 @@
 import Link from "next/link";
 import { useState } from "react";
+import { CloudMediaPreview } from "./CloudMediaPreview";
+import type { CloudMedia } from "../lib/cloud-media";
 
 export type Recloud = {
   id: string; title: string; duration: string; href: string;
   status: "active" | "ended"; scheduledAt: string | null;
+  media?: CloudMedia | null;
   author: { name: string; username: string; avatarUrl: string | null };
 };
 
@@ -35,6 +38,7 @@ export function RecloudCard({ cloud, onRemoved }: { cloud: Recloud; onRemoved?: 
     </div>
     {error && <p role="alert" className="mt-2 text-xs text-red-300">{error}</p>}
     <Link href={cloud.href} className="flex flex-1 items-center justify-center py-5 text-center text-[24px] font-semibold text-white">{cloud.title}</Link>
+    <CloudMediaPreview media={cloud.media} alt={cloud.title} variant="compact" />
     <p className="text-center text-xs text-white/60">{cloud.status === "ended" ? "Encerrada" : scheduled ? "Agendada" : "Ao vivo"}</p>
   </article>;
 }

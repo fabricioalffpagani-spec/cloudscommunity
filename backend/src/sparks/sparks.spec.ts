@@ -1,0 +1,538 @@
+import {
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { CloudMediaStatus } from '@prisma/client';
+import type { Request } from 'express';
+import { AuthService } from '../auth/auth.service';
+import { CloudMediaStorageService } from '../clouds/cloud-media-storage.service';
+import { PrismaService } from '../infrastructure/prisma/prisma.service';
+import { SparksController } from './sparks.controller';
+import { SPARK_MEDIA_LIMITS, SparksService } from './sparks.service';
+
+const MEDIA_UUID = '11111111-1111-4111-8111-111111111111';
+const SPARK_UUID = '22222222-2222-4222-8222-222222222222';
+const SPARK_UUID_2 = '33333333-3333-4333-8333-333333333333';
+
+function setupSparksService() {
+  const now = new Date('2026-11-22T15:00:00.000Z');
+  const sparkRecord = {
+    id: SPARK_UUID,
+    authorId: 'user-1',
+    caption: 'Meu primeiro Spark',
+    createdAt: now,
+    updatedAt: now,
+    deletedAt: null,
+    author: {
+      id: 'user-1',
+      profile: {
+        username: 'ana',
+        displayName: 'Ana',
+        avatarUrl: 'https://cdn.example/ana.jpg',
+      },
+    },
+    media: {
+      id: MEDIA_UUID,
+      sparkId: SPARK_UUID,
+      ownerId: 'user-1',
+      status: CloudMediaStatus.READY,
+      storageKey: 'sparks/2026/11/video.mp4',
+      url: 'https://media.cloudscommunity.com.br/sparks/2026/11/video.mp4',
+      mimeType: 'video/mp4',
+      sizeBytes: BigInt(15_000_000),
+      width: 1080,
+      height: 1920,
+      durationMs: 32_000,
+      createdAt: now,
+      updatedAt: now,
+      deletedAt: null,
+    },
+    _count: {
+      hypes: 3,
+    },
+  };
+
+  const prisma = {
+    spark: {
+      create: jest.fn().mockResolvedValue({ id: SPARK_UUID }),
+      findUniqueOrThrow: jest.fn().mockResolvedValue(sparkRecord),
+      findMany: jest.fn().mockResolvedValue([sparkRecord]),
+      findFirst: jest.fn().mockResolvedValue(sparkRecord),
+      update: jest.fn().mockResolvedValue(sparkRecord),
+    },
+    sparkMedia: {
+      create: jest.fn().mockResolvedValue({ id: MEDIA_UUID }),
+      findUnique: jest.fn(),
+      update: jest.fn().mockResolvedValue({ id: MEDIA_UUID }),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+    },
+    sparkHype: {
+      findMany: jest.fn().mockResolvedValue([]),
+      findUnique: jest.fn().mockResolvedValue(null),
+      create: jest.fn().mockResolvedValue({ id: 'hype-1' }),
+      delete: jest.fn().mockResolvedValue({ id: 'hype-1' }),
+      count: jest.fn().mockResolvedValue(1),
+    },
+    $transaction: jest.fn(),
+  };
+
+  prisma.$transaction.mockImplementation(
+    (callback: (tx: typeof prisma) => unknown) => callback(prisma),
+  );
+
+  const auth = {
+    resolveSession: jest.fn().mockResolvedValue({
+      user: {
+        id: 'user-1',
+        isGuest: false,
+        profile: { displayName: 'Ana', username: 'ana' },
+      },
+    }),
+  };
+
+  const storage = {
+    isConfigured: jest.fn().mockReturnValue(true),
+    buildPublicUrl: jest.fn(
+      (key: string) => `https://media.cloudscommunity.com.br/${key}`,
+    ),
+    createPresignedUploadUrl: jest.fn().mockResolvedValue({
+      uploadUrl: 'https://acc.r2.cloudflarestorage.com/bucket/signed',
+      expiresAt: '2026-11-22T15:10:00.000Z',
+    }),
+    headObject: jest.fn().mockResolvedValue({
+      exists: true,
+      contentLength: 15_000_000,
+      contentType: 'video/mp4',
+    }),
+    deleteObject: jest.fn().mockResolvedValue(undefined),
+  };
+
+  const service = new SparksService(
+    prisma as unknown as PrismaService,
+    auth as unknown as AuthService,
+    storage as unknown as CloudMediaStorageService,
+  );
+
+  return { service, prisma, auth, storage, sparkRecord };
+}
+
+describe('SparksService', () => {
+  describe('presignMedia', () => {
+    it('aceita vídeo MP4 vertical 9:16 (1080x1920), <= 60s e <= 100 MB', async () => {
+      const { service, prisma, storage } = setupSparksService();
+
+      const result = await service.presignMedia('valid-token', {
+        mimeType: 'video/mp4',
+        sizeBytes: 45 * 1024 * 1024,
+        width: 1080,
+        height: 1920,
+        durationMs: 60_000,
+      });
+
+      expect(result.ok).toBe(true);
+      expect(result.mediaId).toBe(MEDIA_UUID);
+      expect(result.storageKey).toMatch(
+        /^sparks\/\d{4}\/\d{2}\/[0-9a-f-]+\.mp4$/,
+      );
+      expect(result.publicUrl).toBe(
+        `https://media.cloudscommunity.com.br/${result.storageKey}`,
+      );
+      expect(storage.createPresignedUploadUrl).toHaveBeenCalledWith({
+        storageKey: result.storageKey,
+        mimeType: 'video/mp4',
+        sizeBytes: 45 * 1024 * 1024,
+        expiresInSeconds: 600,
+      });
+      const createMediaCall = prisma.sparkMedia.create.mock.calls[0] as [
+        { data: Record<string, unknown> },
+      ];
+      expect(createMediaCall[0].data).toMatchObject({
+        ownerId: 'user-1',
+        status: CloudMediaStatus.PENDING,
+        mimeType: 'video/mp4',
+        sizeBytes: BigInt(45 * 1024 * 1024),
+        width: 1080,
+        height: 1920,
+        durationMs: 60_000,
+      });
+    });
+
+    it('aceita tolerância de até 60.5s (60500ms) e rejeita > 60500ms', async () => {
+      const { service } = setupSparksService();
+
+      await expect(
+        service.presignMedia('valid-token', {
+          mimeType: 'video/mp4',
+          sizeBytes: 10 * 1024 * 1024,
+          width: 720,
+          height: 1280,
+          durationMs: 60_500,
+        }),
+      ).resolves.toMatchObject({ ok: true });
+
+      await expect(
+        service.presignMedia('valid-token', {
+          mimeType: 'video/mp4',
+          sizeBytes: 10 * 1024 * 1024,
+          width: 720,
+          height: 1280,
+          durationMs: 60_501,
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('rejeita vídeo > 100 MB', async () => {
+      const { service } = setupSparksService();
+
+      await expect(
+        service.presignMedia('valid-token', {
+          mimeType: 'video/mp4',
+          sizeBytes: SPARK_MEDIA_LIMITS.maxSizeBytes + 1,
+          width: 1080,
+          height: 1920,
+          durationMs: 20_000,
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('rejeita formato não-MP4', async () => {
+      const { service } = setupSparksService();
+
+      await expect(
+        service.presignMedia('valid-token', {
+          mimeType: 'video/webm',
+          sizeBytes: 5 * 1024 * 1024,
+          width: 1080,
+          height: 1920,
+          durationMs: 15_000,
+        }),
+      ).rejects.toThrow(BadRequestException);
+
+      await expect(
+        service.presignMedia('valid-token', {
+          mimeType: 'video/quicktime',
+          sizeBytes: 5 * 1024 * 1024,
+          width: 1080,
+          height: 1920,
+          durationMs: 15_000,
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('aceita vídeos de outras proporções (16:9, 1:1 e 4:5) e rejeita dimensões inválidas', async () => {
+      const { service } = setupSparksService();
+
+      // 16:9 horizontal (exibido com letterbox cinza no quadro 9:16)
+      await expect(
+        service.presignMedia('valid-token', {
+          mimeType: 'video/mp4',
+          sizeBytes: 10 * 1024 * 1024,
+          width: 1920,
+          height: 1080,
+          durationMs: 15_000,
+        }),
+      ).resolves.toMatchObject({ ok: true });
+
+      // 1:1 quadrado
+      await expect(
+        service.presignMedia('valid-token', {
+          mimeType: 'video/mp4',
+          sizeBytes: 10 * 1024 * 1024,
+          width: 1080,
+          height: 1080,
+          durationMs: 15_000,
+        }),
+      ).resolves.toMatchObject({ ok: true });
+
+      // 4:5 vertical
+      await expect(
+        service.presignMedia('valid-token', {
+          mimeType: 'video/mp4',
+          sizeBytes: 10 * 1024 * 1024,
+          width: 1080,
+          height: 1350,
+          durationMs: 15_000,
+        }),
+      ).resolves.toMatchObject({ ok: true });
+
+      // Dimensão inválida (0)
+      await expect(
+        service.presignMedia('valid-token', {
+          mimeType: 'video/mp4',
+          sizeBytes: 10 * 1024 * 1024,
+          width: 0,
+          height: 1080,
+          durationMs: 15_000,
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('rejeita visitante (guest) ou sem sessão', async () => {
+      const { service, auth } = setupSparksService();
+      auth.resolveSession.mockResolvedValueOnce({
+        user: { id: 'guest-1', isGuest: true },
+      });
+
+      await expect(
+        service.presignMedia('guest-token', {
+          mimeType: 'video/mp4',
+          sizeBytes: 1024,
+          width: 1080,
+          height: 1920,
+          durationMs: 5_000,
+        }),
+      ).rejects.toThrow(UnauthorizedException);
+    });
+  });
+
+  describe('create', () => {
+    it('cria Spark e vincula SparkMedia PENDING -> READY em transação após headObject', async () => {
+      const { service, prisma, storage } = setupSparksService();
+      prisma.sparkMedia.findUnique.mockResolvedValueOnce({
+        id: MEDIA_UUID,
+        sparkId: null,
+        ownerId: 'user-1',
+        status: CloudMediaStatus.PENDING,
+        storageKey: 'sparks/2026/11/video.mp4',
+        url: 'https://media.cloudscommunity.com.br/sparks/2026/11/video.mp4',
+        mimeType: 'video/mp4',
+        sizeBytes: BigInt(15_000_000),
+        width: 1080,
+        height: 1920,
+        durationMs: 32_000,
+        deletedAt: null,
+      });
+
+      const result = await service.create('valid-token', {
+        mediaId: MEDIA_UUID,
+        caption: '  Meu primeiro Spark  ',
+      });
+
+      expect(storage.headObject).toHaveBeenCalledWith(
+        'sparks/2026/11/video.mp4',
+      );
+      expect(prisma.spark.create).toHaveBeenCalledWith({
+        data: {
+          authorId: 'user-1',
+          caption: 'Meu primeiro Spark',
+        },
+        select: { id: true },
+      });
+      const linkCall = prisma.sparkMedia.updateMany.mock.calls[0] as [
+        {
+          where: Record<string, unknown>;
+          data: Record<string, unknown>;
+        },
+      ];
+      expect(linkCall[0].where).toMatchObject({
+        id: MEDIA_UUID,
+        ownerId: 'user-1',
+        status: CloudMediaStatus.PENDING,
+        sparkId: null,
+      });
+      expect(linkCall[0].data).toMatchObject({
+        sparkId: SPARK_UUID,
+        status: CloudMediaStatus.READY,
+      });
+      expect(result.ok).toBe(true);
+      expect(result.spark.media.sizeBytes).toBe(15_000_000);
+      expect(result.spark.author).toEqual({
+        id: 'user-1',
+        username: 'ana',
+        displayName: 'Ana',
+        avatarUrl: 'https://cdn.example/ana.jpg',
+      });
+    });
+
+    it('rejeita mediaId pertencente a outro usuário', async () => {
+      const { service, prisma, storage } = setupSparksService();
+      prisma.sparkMedia.findUnique.mockResolvedValueOnce({
+        id: MEDIA_UUID,
+        sparkId: null,
+        ownerId: 'other-user',
+        status: CloudMediaStatus.PENDING,
+        storageKey: 'sparks/2026/11/other.mp4',
+        deletedAt: null,
+      });
+
+      await expect(
+        service.create('valid-token', { mediaId: MEDIA_UUID }),
+      ).rejects.toThrow(BadRequestException);
+      expect(storage.headObject).not.toHaveBeenCalled();
+    });
+
+    it('rejeita mediaId já utilizado em outro Spark', async () => {
+      const { service, prisma, storage } = setupSparksService();
+      prisma.sparkMedia.findUnique.mockResolvedValueOnce({
+        id: MEDIA_UUID,
+        sparkId: SPARK_UUID_2,
+        ownerId: 'user-1',
+        status: CloudMediaStatus.READY,
+        storageKey: 'sparks/2026/11/used.mp4',
+        deletedAt: null,
+      });
+
+      await expect(
+        service.create('valid-token', { mediaId: MEDIA_UUID }),
+      ).rejects.toThrow(BadRequestException);
+      expect(storage.headObject).not.toHaveBeenCalled();
+    });
+
+    it('rejeita quando headObject indica objeto ausente ou > 100 MB no R2', async () => {
+      const { service, prisma, storage } = setupSparksService();
+      const pendingMedia = {
+        id: MEDIA_UUID,
+        sparkId: null,
+        ownerId: 'user-1',
+        status: CloudMediaStatus.PENDING,
+        storageKey: 'sparks/2026/11/video.mp4',
+        sizeBytes: BigInt(1000),
+        deletedAt: null,
+      };
+
+      prisma.sparkMedia.findUnique.mockResolvedValueOnce(pendingMedia);
+      storage.headObject.mockResolvedValueOnce({
+        exists: false,
+        contentLength: null,
+        contentType: null,
+      });
+      await expect(
+        service.create('valid-token', { mediaId: MEDIA_UUID }),
+      ).rejects.toThrow(BadRequestException);
+
+      prisma.sparkMedia.findUnique.mockResolvedValueOnce(pendingMedia);
+      storage.headObject.mockResolvedValueOnce({
+        exists: true,
+        contentLength: SPARK_MEDIA_LIMITS.maxSizeBytes + 10,
+        contentType: 'video/mp4',
+      });
+      await expect(
+        service.create('valid-token', { mediaId: MEDIA_UUID }),
+      ).rejects.toThrow(BadRequestException);
+    });
+  });
+
+  describe('feed, individual, hype e delete', () => {
+    it('retorna feed paginado com isHypedByMe e nextCursor', async () => {
+      const { service, prisma, sparkRecord } = setupSparksService();
+      const secondRecord = { ...sparkRecord, id: SPARK_UUID_2 };
+      prisma.spark.findMany.mockResolvedValueOnce([sparkRecord, secondRecord]);
+      prisma.sparkHype.findMany.mockResolvedValueOnce([
+        { sparkId: SPARK_UUID },
+      ]);
+
+      const result = await service.listFeed('valid-token', { limit: 1 });
+
+      expect(result.ok).toBe(true);
+      expect(result.sparks).toHaveLength(1);
+      expect(result.sparks[0].isHypedByMe).toBe(true);
+      expect(result.hasMore).toBe(true);
+      expect(result.nextCursor).toBe(SPARK_UUID);
+    });
+
+    it('retorna 404 em findById para ID inválido ou inexistente', async () => {
+      const { service, prisma } = setupSparksService();
+
+      await expect(service.findById(null, 'not-a-uuid')).rejects.toThrow(
+        NotFoundException,
+      );
+
+      prisma.spark.findFirst.mockResolvedValueOnce(null);
+      await expect(service.findById(null, SPARK_UUID)).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+
+    it('alterna hype (criar e remover)', async () => {
+      const { service, prisma } = setupSparksService();
+
+      prisma.sparkHype.findUnique.mockResolvedValueOnce(null);
+      prisma.sparkHype.count.mockResolvedValueOnce(4);
+      const hypedOn = await service.toggleHype('valid-token', SPARK_UUID);
+      expect(hypedOn).toEqual({ ok: true, hyped: true, hypesCount: 4 });
+
+      prisma.sparkHype.findUnique.mockResolvedValueOnce({ id: 'hype-1' });
+      prisma.sparkHype.count.mockResolvedValueOnce(3);
+      const hypedOff = await service.toggleHype('valid-token', SPARK_UUID);
+      expect(hypedOff).toEqual({ ok: true, hyped: false, hypesCount: 3 });
+    });
+
+    it('permite delete apenas ao autor, marca SparkMedia como DELETED e chama deleteObject no R2', async () => {
+      const { service, prisma, storage, sparkRecord } = setupSparksService();
+
+      prisma.spark.findFirst.mockResolvedValueOnce({
+        ...sparkRecord,
+        authorId: 'someone-else',
+      });
+      await expect(service.delete('valid-token', SPARK_UUID)).rejects.toThrow(
+        ForbiddenException,
+      );
+
+      prisma.spark.findFirst.mockResolvedValueOnce(sparkRecord);
+      const res = await service.delete('valid-token', SPARK_UUID);
+      expect(res).toEqual({ ok: true });
+      const deleteSparkCall = prisma.spark.update.mock.calls[0] as [
+        { where: { id: string }; data: { deletedAt: Date } },
+      ];
+      expect(deleteSparkCall[0].where).toEqual({ id: SPARK_UUID });
+      expect(deleteSparkCall[0].data.deletedAt).toBeInstanceOf(Date);
+
+      const deleteMediaCall = prisma.sparkMedia.update.mock.calls[0] as [
+        {
+          where: { id: string };
+          data: { status: CloudMediaStatus; deletedAt: Date };
+        },
+      ];
+      expect(deleteMediaCall[0].where).toEqual({ id: MEDIA_UUID });
+      expect(deleteMediaCall[0].data.status).toBe(CloudMediaStatus.DELETED);
+      expect(deleteMediaCall[0].data.deletedAt).toBeInstanceOf(Date);
+      expect(storage.deleteObject).toHaveBeenCalledWith(
+        'sparks/2026/11/video.mp4',
+      );
+    });
+
+    it('SparksController repassa cookie de sessão e body corretamente', async () => {
+      const mockService = {
+        presignMedia: jest.fn().mockResolvedValue({ ok: true }),
+        create: jest.fn().mockResolvedValue({ ok: true }),
+        listFeed: jest.fn().mockResolvedValue({ ok: true, sparks: [] }),
+        findById: jest.fn().mockResolvedValue({ ok: true }),
+        toggleHype: jest.fn().mockResolvedValue({ ok: true }),
+        delete: jest.fn().mockResolvedValue({ ok: true }),
+      };
+      const controller = new SparksController(
+        mockService as unknown as SparksService,
+      );
+      const req = {
+        headers: { cookie: 'cc_session=abc123' },
+      } as unknown as Request;
+
+      await controller.presignMedia(
+        {
+          mimeType: 'video/mp4',
+          sizeBytes: 1000,
+          width: 1080,
+          height: 1920,
+          durationMs: 12_000,
+        },
+        req,
+      );
+      expect(mockService.presignMedia).toHaveBeenCalledWith('abc123', {
+        mimeType: 'video/mp4',
+        sizeBytes: 1000,
+        width: 1080,
+        height: 1920,
+        durationMs: 12_000,
+      });
+
+      await controller.listFeed(req, SPARK_UUID, undefined, '15');
+      expect(mockService.listFeed).toHaveBeenCalledWith('abc123', {
+        cursor: SPARK_UUID,
+        offset: undefined,
+        limit: 15,
+      });
+    });
+  });
+});

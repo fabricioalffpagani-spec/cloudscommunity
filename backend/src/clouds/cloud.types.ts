@@ -1,5 +1,68 @@
 export type CloudVisibilityValue = 'public' | 'private';
 
+export type CloudMediaKindValue = 'IMAGE' | 'VIDEO';
+
+export type CloudMediaPayload = {
+  id: string;
+  kind: CloudMediaKindValue;
+  url: string;
+  mimeType: string;
+  sizeBytes: number;
+  width: number | null;
+  height: number | null;
+  durationMs: number | null;
+};
+
+export type CloudMediaRecordLike = {
+  id: string;
+  kind: string;
+  status: string;
+  url: string;
+  mimeType: string;
+  sizeBytes: bigint | number;
+  width: number | null;
+  height: number | null;
+  durationMs: number | null;
+  deletedAt: Date | null;
+};
+
+export function mapCloudMedia(
+  media?: CloudMediaRecordLike | null,
+): CloudMediaPayload | null {
+  if (!media || media.status !== 'READY' || media.deletedAt !== null) {
+    return null;
+  }
+
+  return {
+    id: media.id,
+    kind: media.kind === 'VIDEO' ? 'VIDEO' : 'IMAGE',
+    url: media.url,
+    mimeType: media.mimeType,
+    sizeBytes: Number(media.sizeBytes),
+    width: media.width,
+    height: media.height,
+    durationMs: media.durationMs,
+  };
+}
+
+export type PresignCloudMediaInput = {
+  kind?: string;
+  mimeType?: string;
+  sizeBytes?: number;
+  width?: number;
+  height?: number;
+  durationMs?: number;
+};
+
+export type PresignCloudMediaResponse = {
+  ok: true;
+  mediaId: string;
+  uploadUrl: string;
+  publicUrl: string;
+  storageKey: string;
+  expiresAt: string;
+};
+
 export type CloudInvitePayload = {
   token: string;
   cloudId: string;
@@ -115,6 +178,7 @@ export type CloudPayload = {
     username: string;
     avatarUrl: string | null;
   }>;
+  media: CloudMediaPayload | null;
   href: string;
 };
 
@@ -125,6 +189,7 @@ export type CreateCloudInput = {
   visibility?: CloudVisibilityValue;
   originCloudId?: string;
   scheduledAt?: string;
+  mediaId?: string;
 };
 
 export type TrendingTopicPayload = {

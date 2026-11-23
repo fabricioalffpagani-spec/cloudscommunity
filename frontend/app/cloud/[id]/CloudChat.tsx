@@ -18,6 +18,8 @@ import { useRecloud } from "../../components/RecloudAction";
 import { RecloudIcon } from "../../components/RecloudIcon";
 import { MessageMenuPortal } from "../../components/MessageMenuPortal";
 import { GuestCloudSignupModal } from "../../components/GuestCloudSignupModal";
+import { CloudMediaPreview } from "../../components/CloudMediaPreview";
+import type { CloudMedia } from "../../lib/cloud-media";
 import { useComposerPanLock } from "../../lib/composer-pan-lock";
 import { buildMentionCandidates } from "../../lib/mention-candidates";
 import { recordStickerUse } from "../../lib/sticker-usage";
@@ -60,6 +62,7 @@ type CloudPayload = {
       };
     };
   }>;
+  media?: CloudMedia | null;
   href: string;
 };
 
@@ -483,6 +486,7 @@ function normalizeCloud(payload: CloudPayload) {
     hypesCount: payload.hypesCount ?? 0,
     hyped: payload.hyped ?? false,
     visibility: payload.visibility ?? "public",
+    media: payload.media ?? null,
     author: payload.author,
     members: (payload.members ?? []).map((member) => ({
       id: member.id,
@@ -3235,6 +3239,11 @@ export default function CloudChat({ cloudId, title, duration, createdAt, visibil
       })()}
 
       <div ref={messagesScrollRef} className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain scrollbar-purple px-3 py-4 sm:px-8 sm:py-6" onPointerDown={revealConversationMessageTimes} onPointerUp={finishRevealConversationMessageTimes} onPointerCancel={() => { messageTimeSwipeStartRef.current = null; }}>
+        {cloud?.media && (
+          <div className="mx-auto mb-4 w-full max-w-2xl shrink-0">
+            <CloudMediaPreview media={cloud.media} alt={cloud.title} variant="chat" />
+          </div>
+        )}
         {loadingMessages && messages.length === 0 ? (
           <div className="flex h-full items-center justify-center text-white/40">Carregando mensagens...</div>
         ) : messages.length === 0 ? (
@@ -3507,6 +3516,7 @@ export default function CloudChat({ cloudId, title, duration, createdAt, visibil
               <p><span className="text-white/40">Duração: </span>{cloud.duration}</p>
               <p><span className="text-white/40">Participantes: </span>{resolvedParticipants}</p>
               <p><span className="text-white/40">Tempo restante: </span>{liveTimer}</p>
+              <CloudMediaPreview media={cloud.media} alt={cloud.title} variant="dialog" />
             </div>
           </div>
         </div>

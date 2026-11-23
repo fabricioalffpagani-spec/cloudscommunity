@@ -28,6 +28,8 @@
     "test:e2e": "jest --config ./test/jest-e2e.json"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1175.0",
+    "@aws-sdk/s3-request-presigner": "^3.1175.0",
     "@nestjs/common": "^11.0.1",
     "@nestjs/core": "^11.0.1",
     "@nestjs/platform-express": "^11.0.1",
@@ -100,8 +102,11 @@
       "mysql2": "3.24.4"
     },
     "@prisma/config@7.10.0": {
-      "deepmerge-ts": "8.0.2"
+      "deepmerge-ts": "8.0.2",
+      "effect": "3.22.5"
     },
+    "glob@>=9.0.0 <=14.0.1": "14.0.6",
+    "minimatch@>=7.0.0 <=11.0.0": "11.0.9",
     "js-yaml": "4.3.2"
   }
 }

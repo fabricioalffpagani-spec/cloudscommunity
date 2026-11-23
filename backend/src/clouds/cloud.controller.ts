@@ -155,6 +155,23 @@ export class CloudController {
     );
   }
 
+  @Post('media/presign')
+  async presignMedia(
+    @Body() body: Record<string, unknown>,
+    @Req() req: Request,
+  ) {
+    return this.cloudService.presignMedia(extractSessionToken(req), {
+      kind: typeof body.kind === 'string' ? body.kind : undefined,
+      mimeType: typeof body.mimeType === 'string' ? body.mimeType : undefined,
+      sizeBytes:
+        typeof body.sizeBytes === 'number' ? body.sizeBytes : undefined,
+      width: typeof body.width === 'number' ? body.width : undefined,
+      height: typeof body.height === 'number' ? body.height : undefined,
+      durationMs:
+        typeof body.durationMs === 'number' ? body.durationMs : undefined,
+    });
+  }
+
   @Post()
   async create(@Body() body: Record<string, unknown>, @Req() req: Request) {
     const invitedUserIds = Array.isArray(body.invitedUserIds)
@@ -176,6 +193,7 @@ export class CloudController {
             : undefined,
         scheduledAt:
           typeof body.scheduledAt === 'string' ? body.scheduledAt : undefined,
+        mediaId: typeof body.mediaId === 'string' ? body.mediaId : undefined,
       } satisfies CreateCloudInput,
       invitedUserIds,
     );

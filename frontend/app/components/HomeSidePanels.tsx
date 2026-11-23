@@ -459,20 +459,34 @@ export function DesktopFeedHeader({
   );
 }
 
-export function DesktopFeedComposer({ onPublish }: { onPublish?: () => void }) {
+export function DesktopFeedComposer({
+  onPublish,
+  onPublishWithImage,
+  onPublishWithVideo,
+}: {
+  onPublish?: () => void;
+  onPublishWithImage?: () => void;
+  onPublishWithVideo?: () => void;
+}) {
   const { user } = useSessionUser();
   const router = useRouter();
   const publish = onPublish ?? (() => router.push("/?create=1"));
+  const publishWithImage =
+    onPublishWithImage ?? (() => router.push("/?create=1&attach=image"));
+  const publishWithVideo =
+    onPublishWithVideo ?? (() => router.push("/?create=1&attach=video"));
   return (
     <div className="home-composer">
       <SessionUserAvatar user={user} size={42} className="rounded-full" />
       <button type="button" onClick={publish} className="home-composer-prompt">
         Sobre o que vamos conversar?
       </button>
-      <span
-        className="home-composer-media"
-        title="Imagem: disponível futuramente"
-        aria-label="Imagem: disponível futuramente"
+      <button
+        type="button"
+        onClick={publishWithImage}
+        className="home-composer-media home-composer-media-button"
+        title="Anexar imagem"
+        aria-label="Anexar imagem"
       >
         <svg
           viewBox="0 0 24 24"
@@ -487,11 +501,13 @@ export function DesktopFeedComposer({ onPublish }: { onPublish?: () => void }) {
           <circle cx="8" cy="9" r="1" />
           <path d="m4 18 6-6 4 4 3-3 4 4" />
         </svg>
-      </span>
-      <span
-        className="home-composer-media"
-        title="Vídeo: disponível futuramente"
-        aria-label="Vídeo: disponível futuramente"
+      </button>
+      <button
+        type="button"
+        onClick={publishWithVideo}
+        className="home-composer-media home-composer-media-button"
+        title="Anexar vídeo"
+        aria-label="Anexar vídeo"
       >
         <svg
           viewBox="0 0 24 24"
@@ -505,7 +521,7 @@ export function DesktopFeedComposer({ onPublish }: { onPublish?: () => void }) {
           <rect x="2" y="5" width="15" height="14" rx="2" />
           <path d="m17 10 5-3v10l-5-3" />
         </svg>
-      </span>
+      </button>
       <button type="button" onClick={publish} className="home-composer-publish">
         Publicar
       </button>

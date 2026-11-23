@@ -11,6 +11,7 @@ import { AuthService } from '../auth/auth.service';
 import { PrismaService } from '../infrastructure/prisma/prisma.service';
 import { PushNotificationsService } from '../infrastructure/push/push-notifications.service';
 import { DirectMessagesGateway } from '../direct-messages/direct-messages.gateway';
+import { mapCloudMedia } from '../clouds/cloud.types';
 import {
   MeetResponse,
   CreatorResultsResponse,
@@ -1504,6 +1505,7 @@ export class UsersService {
             scheduledAt: true,
             visibility: true,
             authorId: true,
+            media: true,
             members: {
               where: { leftAt: null },
               orderBy: { joinedAt: 'asc' },
@@ -1545,6 +1547,7 @@ export class UsersService {
           avatarUrl: member.user.profile!.avatarUrl,
         })),
       visibility: cloud.visibility === 'private' ? 'private' : 'public',
+      media: mapCloudMedia(cloud.media),
       href: `/cloud/${cloud.id}?source=for-you`,
     }));
 
@@ -1567,6 +1570,7 @@ export class UsersService {
               endedAt: true,
               visibility: true,
               authorId: true,
+              media: true,
               members: {
                 where: { leftAt: null },
                 orderBy: { joinedAt: 'asc' },
@@ -1608,6 +1612,7 @@ export class UsersService {
           avatarUrl: member.user.profile!.avatarUrl,
         })),
       visibility: cloud.visibility === 'private' ? 'private' : 'public',
+      media: mapCloudMedia(cloud.media),
       href: `/cloud/${cloud.id}/conversation`,
     }));
 
@@ -1656,6 +1661,7 @@ export class UsersService {
             cloud: {
               include: {
                 author: { include: { profile: true } },
+                media: true,
                 members: {
                   where: { leftAt: null },
                   take: 4,
@@ -1708,6 +1714,7 @@ export class UsersService {
             avatarUrl: m.user.profile!.avatarUrl,
           })),
         visibility: cloud.visibility,
+        media: mapCloudMedia(cloud.media),
         href:
           cloud.status === CloudStatus.ended
             ? `/cloud/${cloud.id}/conversation`
