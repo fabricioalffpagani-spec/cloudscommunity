@@ -1,0 +1,97 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Post,
+  Query,
+  Req,
+} from '@nestjs/common';
+import type { Request } from 'express';
+import { SparksService } from './sparks.service';
+
+const SESSION_COOKIE_NAME = 'cc_session';
+
+function extractSessionToken(req: Request): string | null {
+  const rawCookie = req.headers.cookie ?? '';
+  const cookiePairs = rawCookie.split(';');
+
+  for (const pair of cookiePairs) {
+    const [name, ...rest] = pair.split('=');
+    if (name?.trim() === SESSION_COOKIE_NAME) {
+      return rest.join('=').trim() || null;
+    }
+  }
+
+  return null;
+}
+
+@Controller('sparks')
+export class SparksController {
+  constructor(private readonly sparksService: SparksService) {}
+
+  @Post('media/presign')
+  async presignMedia(
+    @Body() body: Record<string, unknown>,
+    @Req() req: Request,
+  ) {
+    return this.sparksService.presignMedia(extractSessionToken(req), {
+      mimeType: typeof body.mimeType === 'string' ? body.mimeType : undefined,
+      sizeBytes:
+        typeof body.sizeBytes === 'number' ? body.sizeBytes : undefined,
+      width: typeof body.width === 'number' ? body.width : undefined,
+      height: typeof body.height === 'number' ? body.height : undefined,
+      durationMs:
+        typeof body.durationMs === 'number' ? body.durationMs : undefined,
+    });
+  }
+
+  @Post()
+  async create(@Body() body: Record<string, unknown>, @Req() req: Request) {
+    return this.sparksService.create(extractSessionToken(req), {
+      mediaId: typeof body.mediaId === 'string' ? body.mediaId : undefined,
+      caption: typeof body.caption === 'string' ? body.caption : undefined,
+    });
+  }
+
+  @Get()
+  async listFeed(
+    @Req() req: Request,
+    @Query('cursor') cursor?: string,
+    @Query('offset') offset?: string,
+    @Query('limit') limit?: string,
+  ) {
+    const parsedOffset =
+      offset !== undefined ? Number.parseInt(offset, 10) : undefined;
+    const parsedLimit =
+      limit !== undefined ? Number.parseInt(limit, 10) : undefined;
+
+    return this.sparksService.listFeed(extractSessionToken(req), {
+      cursor: cursor?.trim() || undefined,
+      offset:
+        parsedOffset !== undefined && Number.isFinite(parsedOffset)
+          ? parsedOffset
+          : undefined,
+      limit:
+        parsedLimit !== undefined && Number.isFinite(parsedLimit)
+          ? parsedLimit
+          : undefined,
+    });
+  }
+
+  @Get(':id')
+  async findById(@Param('id') id: string, @Req() req: Request) {
+    return this.sparksService.findById(extractSessionToken(req), id);
+  }
+
+  @Post(':id/hype')
+  async toggleHype(@Param('id') id: string, @Req() req: Request) {
+    return this.sparksService.toggleHype(extractSessionToken(req), id);
+  }
+
+  @Delete(':id')
+  async delete(@Param('id') id: string, @Req() req: Request) {
+    return this.sparksService.delete(extractSessionToken(req), id);
+  }
+}

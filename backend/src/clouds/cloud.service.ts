@@ -2,9 +2,12 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
+  Optional,
   UnauthorizedException,
 } from '@nestjs/common';
 import {
+  CloudMediaKind,
+  CloudMediaStatus,
   CloudMode,
   CloudStatus,
   CloudVisibility,
@@ -15,6 +18,7 @@ import { Resend } from 'resend';
 import { AuthService } from '../auth/auth.service';
 import { PrismaService } from '../infrastructure/prisma/prisma.service';
 import { PushNotificationsService } from '../infrastructure/push/push-notifications.service';
+import { CloudMediaStorageService } from './cloud-media-storage.service';
 import { CloudTopicClassifierService } from './topic-classification/cloud-topic-classifier.service';
 import { TOPIC_DEFINITIONS } from './topic-classification/topic-classification.config';
 import type { TopicId } from './topic-classification/topic-classification.types';
@@ -27,13 +31,39 @@ import {
   CreateCloudInput,
   CreateCloudMessageInput,
   ListCloudMessagesQuery,
+  PresignCloudMediaInput,
+  PresignCloudMediaResponse,
   TrendingTopicPayload,
   UpdateCloudInput,
+  mapCloudMedia,
 } from './cloud.types';
 
 const ALLOWED_DURATIONS = ['10min', '30min', '2h', '5h', '24h'] as const;
 const RAPID_HYPES_THRESHOLD = 5;
 const RAPID_HYPES_WINDOW_MS = 15 * 60 * 1000;
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const PRESIGN_EXPIRES_SECONDS = 300;
+const VIDEO_PRESIGN_EXPIRES_SECONDS = 600;
+const MAX_MEDIA_DIMENSION = 20_000;
+const MAX_MEDIA_DURATION_MS = 24 * 60 * 60 * 1000;
+
+export const CLOUD_MEDIA_LIMITS = {
+  IMAGE: {
+    maxSizeBytes: 10 * 1024 * 1024,
+    allowedMimeTypes: {
+      'image/jpeg': 'jpg',
+      'image/png': 'png',
+      'image/webp': 'webp',
+    } as Record<string, string>,
+  },
+  VIDEO: {
+    maxSizeBytes: 100 * 1024 * 1024,
+    allowedMimeTypes: {
+      'video/mp4': 'mp4',
+    } as Record<string, string>,
+  },
+} as const;
 
 type CloudWithRelations = Prisma.CloudGetPayload<{
   include: {
@@ -43,6 +73,7 @@ type CloudWithRelations = Prisma.CloudGetPayload<{
       };
     };
     originCloud: { select: { id: true; title: true } };
+    media: true;
     members: {
       orderBy: { joinedAt: 'asc' };
       include: {
@@ -128,6 +159,8 @@ export class CloudService {
     private readonly authService: AuthService,
     private readonly pushNotifications: PushNotificationsService,
     private readonly topicClassifier: CloudTopicClassifierService,
+    @Optional()
+    private readonly cloudMediaStorage: CloudMediaStorageService = new CloudMediaStorageService(),
   ) {
     const apiKey = process.env.RESEND_API_KEY?.trim();
     this.resend = apiKey ? new Resend(apiKey) : null;
@@ -550,6 +583,7 @@ export class CloudService {
         content: true,
         editCount: true,
         endedAt: true,
+        media: true,
         author: {
           select: {
             id: true,
@@ -598,6 +632,7 @@ export class CloudService {
         endedAt: cloud.endedAt?.toISOString() ?? null,
         messagesCount: cloud._count.messages,
         participantsCount: cloud._count.members,
+        media: mapCloudMedia(cloud.media),
         author: {
           name: cloud.author.profile?.displayName ?? 'Usuário',
           id: cloud.author.id,
@@ -962,6 +997,135 @@ export class CloudService {
     };
   }
 
+  async presignMedia(
+    token: string | null,
+    input: PresignCloudMediaInput,
+  ): Promise<PresignCloudMediaResponse> {
+    const current = await this.requireRegisteredSession(token);
+    const rawKind = input.kind?.trim().toUpperCase();
+
+    if (rawKind !== CloudMediaKind.IMAGE && rawKind !== CloudMediaKind.VIDEO) {
+      throw new BadRequestException({
+        message: 'Tipo de mídia inválido. Envie IMAGE ou VIDEO.',
+      });
+    }
+
+    const kind: CloudMediaKind = rawKind;
+    const isVideo = kind === CloudMediaKind.VIDEO;
+    const policy = isVideo
+      ? CLOUD_MEDIA_LIMITS.VIDEO
+      : CLOUD_MEDIA_LIMITS.IMAGE;
+
+    const mimeType = input.mimeType?.trim().toLowerCase() ?? '';
+    const extension = policy.allowedMimeTypes[mimeType];
+    if (!extension) {
+      throw new BadRequestException({
+        message: isVideo
+          ? 'Formato de vídeo não suportado. Use MP4 (video/mp4).'
+          : 'Formato de imagem não suportado. Use JPEG, PNG ou WebP.',
+      });
+    }
+
+    const sizeBytes = input.sizeBytes;
+    if (
+      typeof sizeBytes !== 'number' ||
+      !Number.isInteger(sizeBytes) ||
+      sizeBytes <= 0
+    ) {
+      throw new BadRequestException({
+        message: 'Informe um tamanho de arquivo válido.',
+      });
+    }
+
+    if (sizeBytes > policy.maxSizeBytes) {
+      throw new BadRequestException({
+        message: isVideo
+          ? 'O vídeo excede o limite máximo de 100 MB.'
+          : 'A imagem excede o limite máximo de 10 MB.',
+      });
+    }
+
+    const width =
+      input.width === undefined
+        ? null
+        : Number.isInteger(input.width) &&
+            input.width > 0 &&
+            input.width <= MAX_MEDIA_DIMENSION
+          ? input.width
+          : (() => {
+              throw new BadRequestException({
+                message: 'Largura da mídia inválida.',
+              });
+            })();
+
+    const height =
+      input.height === undefined
+        ? null
+        : Number.isInteger(input.height) &&
+            input.height > 0 &&
+            input.height <= MAX_MEDIA_DIMENSION
+          ? input.height
+          : (() => {
+              throw new BadRequestException({
+                message: 'Altura da mídia inválida.',
+              });
+            })();
+
+    const durationMs =
+      input.durationMs === undefined
+        ? null
+        : Number.isInteger(input.durationMs) &&
+            input.durationMs > 0 &&
+            input.durationMs <= MAX_MEDIA_DURATION_MS
+          ? input.durationMs
+          : (() => {
+              throw new BadRequestException({
+                message: 'Duração da mídia inválida.',
+              });
+            })();
+
+    const now = new Date();
+    const year = String(now.getUTCFullYear());
+    const month = String(now.getUTCMonth() + 1).padStart(2, '0');
+    const storageKey = `clouds/${year}/${month}/${crypto.randomUUID()}.${extension}`;
+
+    const publicUrl = this.cloudMediaStorage.buildPublicUrl(storageKey);
+    const { uploadUrl, expiresAt } =
+      await this.cloudMediaStorage.createPresignedUploadUrl({
+        storageKey,
+        mimeType,
+        sizeBytes,
+        expiresInSeconds: isVideo
+          ? VIDEO_PRESIGN_EXPIRES_SECONDS
+          : PRESIGN_EXPIRES_SECONDS,
+      });
+
+    const media = await this.prisma.cloudMedia.create({
+      data: {
+        ownerId: current.user.id,
+        kind,
+        status: CloudMediaStatus.PENDING,
+        storageKey,
+        url: publicUrl,
+        mimeType,
+        sizeBytes: BigInt(sizeBytes),
+        width,
+        height,
+        durationMs,
+      },
+      select: { id: true },
+    });
+
+    return {
+      ok: true,
+      mediaId: media.id,
+      uploadUrl,
+      publicUrl,
+      storageKey,
+      expiresAt,
+    };
+  }
+
   async create(
     token: string | null,
     input: CreateCloudInput,
@@ -976,6 +1140,7 @@ export class CloudService {
     const title = (input.title ?? '').trim();
     const description = (input.description ?? '').trim();
     const originCloudId = input.originCloudId?.trim() || null;
+    const mediaId = input.mediaId?.trim() || null;
     const duration = input.duration ?? '';
     const scheduledAt = input.scheduledAt ? new Date(input.scheduledAt) : null;
     const visibility =
@@ -1050,6 +1215,73 @@ export class CloudService {
         });
     }
 
+    let verifiedMedia: { id: string; sizeBytes: number } | null = null;
+    if (mediaId) {
+      if (!UUID_RE.test(mediaId)) {
+        throw new BadRequestException({
+          message: 'A mídia informada não é válida.',
+        });
+      }
+
+      const pendingMedia = await this.prisma.cloudMedia.findUnique({
+        where: { id: mediaId },
+      });
+
+      if (
+        !pendingMedia ||
+        pendingMedia.ownerId !== current.user.id ||
+        pendingMedia.status !== CloudMediaStatus.PENDING ||
+        pendingMedia.cloudId !== null ||
+        pendingMedia.deletedAt !== null
+      ) {
+        throw new BadRequestException({
+          message: 'A mídia informada não está disponível para vinculação.',
+        });
+      }
+
+      const head = await this.cloudMediaStorage.headObject(
+        pendingMedia.storageKey,
+      );
+      if (!head.exists) {
+        throw new BadRequestException({
+          message: 'O upload da mídia ainda não foi concluído.',
+        });
+      }
+
+      const mediaPolicy =
+        pendingMedia.kind === CloudMediaKind.VIDEO
+          ? CLOUD_MEDIA_LIMITS.VIDEO
+          : CLOUD_MEDIA_LIMITS.IMAGE;
+
+      if (
+        head.contentLength === null ||
+        head.contentLength <= 0 ||
+        head.contentLength > mediaPolicy.maxSizeBytes
+      ) {
+        throw new BadRequestException({
+          message: 'O arquivo enviado excede o limite permitido ou está vazio.',
+        });
+      }
+
+      const normalizedHeadType = head.contentType
+        ?.split(';')[0]
+        ?.trim()
+        .toLowerCase();
+      if (
+        normalizedHeadType &&
+        !mediaPolicy.allowedMimeTypes[normalizedHeadType]
+      ) {
+        throw new BadRequestException({
+          message: 'O tipo do arquivo enviado não é permitido.',
+        });
+      }
+
+      verifiedMedia = {
+        id: pendingMedia.id,
+        sizeBytes: head.contentLength,
+      };
+    }
+
     const classification = this.topicClassifier.classifyCloudTopic({
       title,
       description,
@@ -1078,6 +1310,29 @@ export class CloudService {
         },
         include: this.cloudInclude(),
       });
+
+      if (verifiedMedia) {
+        const claimed = await tx.cloudMedia.updateMany({
+          where: {
+            id: verifiedMedia.id,
+            ownerId: current.user.id,
+            status: CloudMediaStatus.PENDING,
+            cloudId: null,
+            deletedAt: null,
+          },
+          data: {
+            cloudId: cloud.id,
+            status: CloudMediaStatus.READY,
+            sizeBytes: BigInt(verifiedMedia.sizeBytes),
+          },
+        });
+        if (claimed.count !== 1) {
+          throw new BadRequestException({
+            message:
+              'A mídia informada já foi utilizada ou não está mais disponível.',
+          });
+        }
+      }
 
       await tx.cloudMember.create({
         data: {
@@ -1474,6 +1729,9 @@ export class CloudService {
         id: cloudId,
         deletedAt: null,
       },
+      include: {
+        media: true,
+      },
     });
 
     if (!cloud) {
@@ -1486,14 +1744,41 @@ export class CloudService {
       });
     }
 
-    await this.prisma.cloud.update({
-      where: { id: cloudId },
-      data: {
-        deletedAt: new Date(),
-        status: CloudStatus.ended,
-        endedAt: new Date(),
-      },
-    });
+    const now = new Date();
+    const mediaToDelete =
+      cloud.media && cloud.media.status !== CloudMediaStatus.DELETED
+        ? cloud.media
+        : null;
+
+    if (mediaToDelete) {
+      await this.prisma.$transaction(async (tx) => {
+        await tx.cloud.update({
+          where: { id: cloudId },
+          data: {
+            deletedAt: now,
+            status: CloudStatus.ended,
+            endedAt: now,
+          },
+        });
+        await tx.cloudMedia.update({
+          where: { id: mediaToDelete.id },
+          data: {
+            status: CloudMediaStatus.DELETED,
+            deletedAt: now,
+          },
+        });
+      });
+      await this.cloudMediaStorage.deleteObject(mediaToDelete.storageKey);
+    } else {
+      await this.prisma.cloud.update({
+        where: { id: cloudId },
+        data: {
+          deletedAt: now,
+          status: CloudStatus.ended,
+          endedAt: now,
+        },
+      });
+    }
 
     return { ok: true };
   }
@@ -3838,6 +4123,7 @@ export class CloudService {
         },
       },
       originCloud: { select: { id: true, title: true } },
+      media: true,
       members: {
         orderBy: { joinedAt: 'asc' as const },
         include: {
@@ -3979,6 +4265,7 @@ export class CloudService {
           username: member.user.profile!.username,
           avatarUrl: member.user.profile!.avatarUrl,
         })),
+      media: mapCloudMedia(cloud.media),
       href: `/cloud/${cloud.id}`,
       status: cloud.status,
     };

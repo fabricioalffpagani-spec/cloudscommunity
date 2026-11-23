@@ -3,9 +3,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
-import { HeaderBrand } from "../components/HeaderBrand";
 import { SearchModal } from "../components/SearchModal";
-import { NotificationsBell } from "../components/NotificationsPanel";
 import {
   SessionUserAvatar,
   SessionUserLink,
@@ -82,24 +80,6 @@ function BellIcon({ s = 20 }: { s?: number }) {
     >
       <path d="M15 17H5.5a1 1 0 0 1-.92-1.38l1.42-3.42A5 5 0 0 0 6.4 10V9a5.6 5.6 0 0 1 11.2 0v1c0 .69.14 1.38.4 2l1.42 3.42A1 1 0 0 1 18.5 17H15" />
       <path d="M10 19a2 2 0 0 0 4 0" />
-    </svg>
-  );
-}
-function GearIcon({ s = 20 }: { s?: number }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      width={s}
-      height={s}
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" />
-      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
     </svg>
   );
 }
@@ -234,7 +214,17 @@ function InfoIcon({ s = 17 }: { s?: number }) {
 }
 function ChartIcon({ s = 17 }: { s?: number }) {
   return (
-    <svg viewBox="0 0 24 24" width={s} height={s} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg
+      viewBox="0 0 24 24"
+      width={s}
+      height={s}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
       <path d="M4 19V5" />
       <path d="M4 19h16" />
       <path d="m7 15 4-4 3 2 4-6" />
@@ -1637,9 +1627,13 @@ function ResultMetric({
   accent?: boolean;
 }) {
   return (
-    <article className={`rounded-2xl border p-4 ${accent ? "border-[#A855F7]/40 bg-[#6D28D9]/15" : "border-white/[0.08] bg-white/[0.035]"}`}>
+    <article
+      className={`rounded-2xl border p-4 ${accent ? "border-[#A855F7]/40 bg-[#6D28D9]/15" : "border-white/[0.08] bg-white/[0.035]"}`}
+    >
       <p className="text-[12px] font-semibold text-white/65">{label}</p>
-      <p className="mt-2 text-[28px] font-bold leading-none text-white">{value}</p>
+      <p className="mt-2 text-[28px] font-bold leading-none text-white">
+        {value}
+      </p>
       <p className="mt-2 text-[12px] leading-5 text-white/55">{description}</p>
     </article>
   );
@@ -1654,61 +1648,194 @@ function PanelResultados() {
     setError("");
     try {
       const response = await fetch("/api/users/results", { cache: "no-store" });
-      const payload = await response.json().catch(() => null) as { ok?: boolean; results?: CreatorResults; message?: string } | null;
-      if (!response.ok || !payload?.ok || !payload.results) throw new Error(payload?.message ?? "Não foi possível carregar seus resultados.");
+      const payload = (await response.json().catch(() => null)) as {
+        ok?: boolean;
+        results?: CreatorResults;
+        message?: string;
+      } | null;
+      if (!response.ok || !payload?.ok || !payload.results)
+        throw new Error(
+          payload?.message ?? "Não foi possível carregar seus resultados.",
+        );
       setResults(payload.results);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Não foi possível carregar seus resultados.");
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "Não foi possível carregar seus resultados.",
+      );
     } finally {
       setLoading(false);
     }
   };
-  useEffect(() => { void loadResults(); }, []);
+  useEffect(() => {
+    void loadResults();
+  }, []);
 
   return (
     <div className="flex flex-col gap-6">
       <div>
         <h2 className="text-[20px] font-bold text-white">Resultados</h2>
-        <p className="mt-1 text-[13px] leading-5 text-white/60">Entenda como seu perfil e suas Clouds estão alcançando novas pessoas.</p>
+        <p className="mt-1 text-[13px] leading-5 text-white/60">
+          Entenda como seu perfil e suas Clouds estão alcançando novas pessoas.
+        </p>
       </div>
-      {loading ? <Card><p role="status" className="py-8 text-center text-[14px] text-white/60">Carregando seus resultados...</p></Card> : error ? <Card><p role="alert" className="text-[14px] text-red-300">{error}</p><button type="button" onClick={() => void loadResults()} className="mt-4 rounded-full bg-[#A855F7] px-5 py-2.5 text-[13px] font-semibold text-white">Tentar novamente</button></Card> : results && <>
-        <Card className="overflow-hidden border-[#A855F7]/35 bg-[radial-gradient(circle_at_85%_10%,rgba(168,85,247,.28),transparent_38%),#120a2e]">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-            <div>
-              <p className="text-[12px] font-bold uppercase tracking-[0.18em] text-[#D8B4FE]">Visão geral</p>
-              <h3 className="mt-2 text-[22px] font-bold text-white">Seu alcance, em um só lugar</h3>
-              <p className="mt-2 max-w-xl text-[13px] leading-5 text-white/65">Use estes dados para descobrir quais conversas atraem pessoas e transformar interesse em participação.</p>
-            </div>
-            <button type="button" onClick={() => void loadResults()} className="self-start rounded-full border border-white/15 px-4 py-2 text-[12px] font-semibold text-white/80 transition hover:bg-white/10 sm:self-auto">Atualizar</button>
-          </div>
-        </Card>
-
-        <section aria-labelledby="alcance-title">
-          <h3 id="alcance-title" className="mb-3 text-[14px] font-bold text-white">Alcance</h3>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <ResultMetric label="Visitas ao perfil" value={results.profileVisitors.toLocaleString("pt-BR")} description="Pessoas autenticadas que abriram seu perfil." accent />
-            <ResultMetric label="Alcance no Para você" value={results.forYouReach.toLocaleString("pt-BR")} description="Pessoas que não seguiam você quando suas Clouds apareceram no feed Para você." />
-            <ResultMetric label="Taxa de acesso" value={results.forYouAccessRate === null ? "—" : `${results.forYouAccessRate.toLocaleString("pt-BR")}%`} description={results.forYouAccessRate === null ? "Aparece quando sua Cloud começar a ser exibida no Para você." : `${results.forYouAccesses.toLocaleString("pt-BR")} pessoa${results.forYouAccesses === 1 ? " acessou" : "s acessaram"} uma Cloud após vê-la no Para você.`} />
-          </div>
-        </section>
-
-        <section aria-labelledby="comunidade-title">
-          <h3 id="comunidade-title" className="mb-3 text-[14px] font-bold text-white">Comunidade</h3>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            <ResultMetric label="Seguidores" value={results.followers.toLocaleString("pt-BR")} description={results.newFollowersLast30Days > 0 ? `+${results.newFollowersLast30Days.toLocaleString("pt-BR")} nos últimos 30 dias.` : "Acompanham suas novidades."} />
-            <ResultMetric label="Clouds publicadas" value={results.totalClouds.toLocaleString("pt-BR")} description="Conversas criadas por você na plataforma." />
-            <ResultMetric label="Pessoas nas Clouds" value={results.uniqueCloudVisitors.toLocaleString("pt-BR")} description="Pessoas únicas que entraram em alguma Cloud sua." />
-            <ResultMetric label="Hypes recebidos" value={results.totalHypes.toLocaleString("pt-BR")} description="Reconhecimentos recebidos nas suas Clouds." />
-            <ResultMetric label="Mensagens geradas" value={results.totalMessages.toLocaleString("pt-BR")} description="Mensagens publicadas nas suas conversas." />
-          </div>
-        </section>
-
+      {loading ? (
         <Card>
-          <Sub>O que está funcionando</Sub>
-          {results.bestCloud ? <div className="rounded-xl border border-white/[0.08] bg-white/[0.035] p-4"><p className="text-[12px] text-white/55">Cloud com maior participação</p><p className="mt-1 break-words text-[16px] font-bold text-white">{results.bestCloud.title}</p><p className="mt-2 text-[13px] text-[#D8B4FE]">{results.bestCloud.participants.toLocaleString("pt-BR")} participante{results.bestCloud.participants === 1 ? "" : "s"} · {results.bestCloud.hypes.toLocaleString("pt-BR")} hype{results.bestCloud.hypes === 1 ? "" : "s"}</p></div> : <p className="text-[13px] leading-5 text-white/60">Publique sua primeira Cloud para acompanhar a participação por aqui.</p>}
-          <p className="mt-4 text-[12px] leading-5 text-white/45">Para proteger a privacidade, os Resultados mostram totais e tendências, nunca a identidade de quem visitou seu perfil.</p>
+          <p
+            role="status"
+            className="py-8 text-center text-[14px] text-white/60"
+          >
+            Carregando seus resultados...
+          </p>
         </Card>
-      </>}
+      ) : error ? (
+        <Card>
+          <p role="alert" className="text-[14px] text-red-300">
+            {error}
+          </p>
+          <button
+            type="button"
+            onClick={() => void loadResults()}
+            className="mt-4 rounded-full bg-[#A855F7] px-5 py-2.5 text-[13px] font-semibold text-white"
+          >
+            Tentar novamente
+          </button>
+        </Card>
+      ) : (
+        results && (
+          <>
+            <Card className="overflow-hidden border-[#A855F7]/35 bg-[radial-gradient(circle_at_85%_10%,rgba(168,85,247,.28),transparent_38%),#120a2e]">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+                <div>
+                  <p className="text-[12px] font-bold uppercase tracking-[0.18em] text-[#D8B4FE]">
+                    Visão geral
+                  </p>
+                  <h3 className="mt-2 text-[22px] font-bold text-white">
+                    Seu alcance, em um só lugar
+                  </h3>
+                  <p className="mt-2 max-w-xl text-[13px] leading-5 text-white/65">
+                    Use estes dados para descobrir quais conversas atraem
+                    pessoas e transformar interesse em participação.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void loadResults()}
+                  className="self-start rounded-full border border-white/15 px-4 py-2 text-[12px] font-semibold text-white/80 transition hover:bg-white/10 sm:self-auto"
+                >
+                  Atualizar
+                </button>
+              </div>
+            </Card>
+
+            <section aria-labelledby="alcance-title">
+              <h3
+                id="alcance-title"
+                className="mb-3 text-[14px] font-bold text-white"
+              >
+                Alcance
+              </h3>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <ResultMetric
+                  label="Visitas ao perfil"
+                  value={results.profileVisitors.toLocaleString("pt-BR")}
+                  description="Pessoas autenticadas que abriram seu perfil."
+                  accent
+                />
+                <ResultMetric
+                  label="Alcance no Para você"
+                  value={results.forYouReach.toLocaleString("pt-BR")}
+                  description="Pessoas que não seguiam você quando suas Clouds apareceram no feed Para você."
+                />
+                <ResultMetric
+                  label="Taxa de acesso"
+                  value={
+                    results.forYouAccessRate === null
+                      ? "—"
+                      : `${results.forYouAccessRate.toLocaleString("pt-BR")}%`
+                  }
+                  description={
+                    results.forYouAccessRate === null
+                      ? "Aparece quando sua Cloud começar a ser exibida no Para você."
+                      : `${results.forYouAccesses.toLocaleString("pt-BR")} pessoa${results.forYouAccesses === 1 ? " acessou" : "s acessaram"} uma Cloud após vê-la no Para você.`
+                  }
+                />
+              </div>
+            </section>
+
+            <section aria-labelledby="comunidade-title">
+              <h3
+                id="comunidade-title"
+                className="mb-3 text-[14px] font-bold text-white"
+              >
+                Comunidade
+              </h3>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <ResultMetric
+                  label="Seguidores"
+                  value={results.followers.toLocaleString("pt-BR")}
+                  description={
+                    results.newFollowersLast30Days > 0
+                      ? `+${results.newFollowersLast30Days.toLocaleString("pt-BR")} nos últimos 30 dias.`
+                      : "Acompanham suas novidades."
+                  }
+                />
+                <ResultMetric
+                  label="Clouds publicadas"
+                  value={results.totalClouds.toLocaleString("pt-BR")}
+                  description="Conversas criadas por você na plataforma."
+                />
+                <ResultMetric
+                  label="Pessoas nas Clouds"
+                  value={results.uniqueCloudVisitors.toLocaleString("pt-BR")}
+                  description="Pessoas únicas que entraram em alguma Cloud sua."
+                />
+                <ResultMetric
+                  label="Hypes recebidos"
+                  value={results.totalHypes.toLocaleString("pt-BR")}
+                  description="Reconhecimentos recebidos nas suas Clouds."
+                />
+                <ResultMetric
+                  label="Mensagens geradas"
+                  value={results.totalMessages.toLocaleString("pt-BR")}
+                  description="Mensagens publicadas nas suas conversas."
+                />
+              </div>
+            </section>
+
+            <Card>
+              <Sub>O que está funcionando</Sub>
+              {results.bestCloud ? (
+                <div className="rounded-xl border border-white/[0.08] bg-white/[0.035] p-4">
+                  <p className="text-[12px] text-white/55">
+                    Cloud com maior participação
+                  </p>
+                  <p className="mt-1 break-words text-[16px] font-bold text-white">
+                    {results.bestCloud.title}
+                  </p>
+                  <p className="mt-2 text-[13px] text-[#D8B4FE]">
+                    {results.bestCloud.participants.toLocaleString("pt-BR")}{" "}
+                    participante
+                    {results.bestCloud.participants === 1 ? "" : "s"} ·{" "}
+                    {results.bestCloud.hypes.toLocaleString("pt-BR")} hype
+                    {results.bestCloud.hypes === 1 ? "" : "s"}
+                  </p>
+                </div>
+              ) : (
+                <p className="text-[13px] leading-5 text-white/60">
+                  Publique sua primeira Cloud para acompanhar a participação por
+                  aqui.
+                </p>
+              )}
+              <p className="mt-4 text-[12px] leading-5 text-white/45">
+                Para proteger a privacidade, os Resultados mostram totais e
+                tendências, nunca a identidade de quem visitou seu perfil.
+              </p>
+            </Card>
+          </>
+        )
+      )}
     </div>
   );
 }
@@ -2098,44 +2225,6 @@ const NAV_ITEMS: { key: Section; label: string; icon: React.ReactNode }[] = [
   { key: "sobre", label: "Sobre", icon: <InfoIcon /> },
 ];
 
-function Header({ onSearchOpen }: { onSearchOpen: () => void }) {
-  const { user } = useSessionUser();
-  return (
-    <header className="relative z-50 hidden shrink-0 bg-transparent md:block">
-      <div className="mx-auto flex h-[100px] max-w-[1280px] items-end justify-between gap-4 px-3 pb-4 lg:px-6">
-        <Link href="/" className="flex shrink-0 items-center gap-4">
-          <HeaderBrand />
-        </Link>
-        <div className="flex items-center gap-4">
-          <button
-            type="button"
-            aria-label="Buscar"
-            onClick={onSearchOpen}
-            className="flex h-14 w-14 items-center justify-center rounded-full bg-white/[0.12] text-white hover:bg-white/[0.20]"
-          >
-            <SearchIcon s={28} />
-          </button>
-          <NotificationsBell buttonClassName="flex h-14 w-14 items-center justify-center rounded-full bg-[#1C1C1F] text-white hover:bg-[#28282C]" />
-          <Link
-            href="/profile"
-            aria-label="Meu perfil"
-            className="flex h-14 w-14 items-center justify-center overflow-hidden rounded-full border border-white/[0.08] bg-[#9333EA] text-[20px] font-bold text-white hover:bg-[#6D28D9]"
-          >
-            <SessionUserAvatar user={user} size={56} />
-          </Link>
-          <Link
-            href="/settings"
-            aria-label="Configurações"
-            className="flex h-14 w-14 items-center justify-center rounded-full bg-[#9333EA] text-white hover:bg-[#6D28D9]"
-          >
-            <GearIcon s={28} />
-          </Link>
-        </div>
-      </div>
-    </header>
-  );
-}
-
 export default function SettingsPage() {
   const { user, status } = useSessionUser();
   const [active, setActive] = useState<Section>("conta");
@@ -2174,7 +2263,6 @@ export default function SettingsPage() {
       }}
     >
       {searchOpen && <SearchModal onClose={() => setSearchOpen(false)} />}
-      <Header onSearchOpen={() => setSearchOpen(true)} />
       <header className="flex h-[72px] shrink-0 items-center justify-between border-b border-white/[0.08] px-5 md:hidden">
         <Link
           href="/profile"

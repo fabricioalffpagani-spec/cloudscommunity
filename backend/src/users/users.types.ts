@@ -1,3 +1,5 @@
+import type { CloudMediaPayload } from '../clouds/cloud.types';
+
 export type PublicUserProfilePayload = {
   id: string;
   username: string;
@@ -54,6 +56,7 @@ export type PublicUserProfilePayload = {
       avatarUrl: string | null;
     }>;
     visibility: 'public' | 'private';
+    media: CloudMediaPayload | null;
     href: string;
   }>;
   activeClouds: Array<{
@@ -71,6 +74,7 @@ export type PublicUserProfilePayload = {
       avatarUrl: string | null;
     }>;
     visibility: 'public' | 'private';
+    media: CloudMediaPayload | null;
     href: string;
   }>;
   endedClouds: Array<{
@@ -88,6 +92,7 @@ export type PublicUserProfilePayload = {
       avatarUrl: string | null;
     }>;
     visibility: 'public' | 'private';
+    media: CloudMediaPayload | null;
     href: string;
   }>;
 };

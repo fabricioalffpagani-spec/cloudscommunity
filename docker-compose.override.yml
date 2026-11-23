@@ -34,6 +34,8 @@ services:
             - node_modules/
             - .next/
             - coverage/
+            - next-env.d.ts
+            - tsconfig.tsbuildinfo
         - action: rebuild
           path: ./frontend/package.json
         - action: rebuild

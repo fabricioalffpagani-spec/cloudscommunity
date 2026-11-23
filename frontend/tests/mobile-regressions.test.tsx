@@ -70,7 +70,24 @@ describe("mobile regressions", () => {
   it("shows unread conversations on the mobile Messages icon", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ conversations: [{ id: "a", unreadCount: 2 }] }) }));
     render(<MobileAppNav force />);
-    expect(await screen.findByRole("link", { name: /Messages, 1 contato/ })).toHaveTextContent("1");
+    expect(await screen.findByRole("link", { name: /Mensagens, 1 contato/ })).toHaveTextContent("1");
+  });
+
+  it("renders bottom navigation labels in order with purple highlight on Publicar", () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ conversations: [], unreadCount: 0 }) }));
+    render(<MobileAppNav force active="home" />);
+    const nav = screen.getByRole("navigation", { name: "Navegação móvel" });
+    const links = Array.from(nav.querySelectorAll("a"));
+    expect(links.map((link) => link.textContent?.trim())).toEqual([
+      "Início",
+      "Mensagens",
+      "Publicar",
+      "Sparks",
+      "Perfil",
+    ]);
+    expect(links[2]).toHaveAttribute("href", "/?create=1");
+    expect(links[2]).toHaveClass("bg-[#9333EA]");
+    expect(links[3]).toHaveAttribute("href", "/sparks");
   });
 
   it("refreshes the Messages badge when a message arrives", async () => {
@@ -222,21 +239,21 @@ describe("mobile regressions", () => {
     expect(screen.getByRole("dialog")).toBeVisible();
   });
 
-  it("swipes left from Talk to Read and then Meet", () => {
+  it("swipes left from Talk to Trending and then Read", () => {
     vi.useFakeTimers();
     vi.stubGlobal("matchMedia", vi.fn().mockReturnValue({ matches: true }));
     const { getByTestId, rerender } = render(<SwipeProbe />);
     const swipe = getByTestId("swipe");
     fireEvent.touchStart(swipe, { touches: [{ clientX: 200, clientY: 100 }] });
     fireEvent.touchEnd(swipe, { changedTouches: [{ clientX: 80, clientY: 104 }] });
-    expect(navigation.push).toHaveBeenCalledWith("/read");
-    navigation.pathname = "/read";
+    expect(navigation.push).toHaveBeenCalledWith("/trending");
+    navigation.pathname = "/trending";
     rerender(<SwipeProbe />);
     // The navigation lock expires after its transition.
     act(() => vi.advanceTimersByTime(400));
     fireEvent.touchStart(swipe, { touches: [{ clientX: 200, clientY: 100 }] });
     fireEvent.touchEnd(swipe, { changedTouches: [{ clientX: 80, clientY: 104 }] });
-    expect(navigation.push).toHaveBeenCalledWith("/meet");
+    expect(navigation.push).toHaveBeenCalledWith("/read");
   });
 
 });

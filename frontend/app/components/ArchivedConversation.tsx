@@ -12,10 +12,12 @@ import { RecloudIcon } from "./RecloudIcon";
 import { SendIcon } from "./ui-icons";
 import type { CloudParticipant } from "./CloudParticipantsSheet";
 import { GuestCloudSignupModal } from "./GuestCloudSignupModal";
+import { CloudMediaPreview } from "./CloudMediaPreview";
+import type { CloudMedia } from "../lib/cloud-media";
 import { isGuestCloudLimitError, readJsonResponse } from "../lib/api-error";
 
 type ArchivedMessage = ReadOnlyMessage & { sender: NonNullable<ReadOnlyMessage["sender"]> };
-type ArchivePayload = { cloud: { title: string; visibility?: "public" | "private"; authorId?: string; description?: string | null; endedAt?: string | null; participantProfiles?: CloudParticipant[] }; messages: ArchivedMessage[] };
+type ArchivePayload = { cloud: { title: string; visibility?: "public" | "private"; authorId?: string; description?: string | null; endedAt?: string | null; media?: CloudMedia | null; participantProfiles?: CloudParticipant[] }; messages: ArchivedMessage[] };
 
 function endedLabel(endedAt?: string | null) {
   if (!endedAt) return "Cloud encerrada";
@@ -193,6 +195,11 @@ export function ArchivedConversation({ cloudId }: { cloudId: string }) {
     {error && <div role="alert" className="border-b border-white/[0.07] bg-[#2A1018] px-5 py-2 text-[12px] text-[#FCA5A5]">{error}</div>}
 
     <section ref={scrollRef} aria-label="Conversa completa" aria-busy={loading} className="scrollbar-purple flex-1 space-y-4 overflow-y-auto px-3 py-4 sm:px-8 sm:py-6">
+      {cloud?.media && (
+        <div className="mx-auto max-w-2xl">
+          <CloudMediaPreview media={cloud.media} alt={cloud.title} variant="chat" />
+        </div>
+      )}
       {loading && <div role="status" className="flex h-full items-center justify-center text-white/40">Carregando mensagens...</div>}
       {hasOlder && !fromReadFeed && <button type="button" disabled={loadingOlder} onClick={() => void loadOlder()} className="mx-auto block rounded-full border border-white/15 px-5 py-2 text-sm text-white/70 transition hover:border-[#A855F7] hover:text-white disabled:opacity-50">{loadingOlder ? "Carregando..." : "Carregar mensagens anteriores"}</button>}
       {!loading && !error && messages.length === 0 && <div className="flex h-full items-center justify-center text-center text-white/40"><div><p className="text-[16px] font-semibold text-white/70">Nenhuma mensagem</p><p className="mt-1 text-[14px]">Esta cloud terminou sem mensagens.</p></div></div>}

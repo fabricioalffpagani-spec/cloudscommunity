@@ -9,15 +9,14 @@ vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams()
 vi.mock("../app/components/session-user", () => ({ useSessionUser: () => ({ user: null }), SessionUserAvatar: () => null }));
 
 describe("Mobile feed navigation", () => {
-  it("shows Ler, Ao Vivo and Descubra in that order without expanding the mobile tabs", () => {
+  it("shows Converse ao vivo, Em alta and Leia Conversas in that order", () => {
     render(<MobileFeedHeader active="following" />);
     const feedNavigation = screen.getByRole("navigation", { name: "Categorias do feed" });
-    expect(within(feedNavigation).getAllByRole("link").map((link) => link.textContent)).toEqual(["Ler", "Ao Vivo", "Descubra"]);
+    expect(within(feedNavigation).getAllByRole("link").map((link) => link.textContent)).toEqual(["Converse ao vivo", "Em alta", "Leia Conversas"]);
     expect(screen.getByRole("link", { name: "Ir para a página inicial" })).toHaveAttribute("href", "/");
-    expect(screen.getByRole("link", { name: "Ler" })).toHaveAttribute("href", "/read");
-    expect(screen.getByRole("link", { name: "Ao Vivo" })).toHaveAttribute("href", "/");
-    expect(screen.getByRole("link", { name: "Descubra" })).toHaveAttribute("href", "/meet");
-    expect(within(feedNavigation).getByRole("link", { name: "Ler" })).toHaveClass("text-[13px]");
+    expect(screen.getByRole("link", { name: "Converse ao vivo" })).toHaveAttribute("href", "/");
+    expect(screen.getByRole("link", { name: "Em alta" })).toHaveAttribute("href", "/trending");
+    expect(screen.getByRole("link", { name: "Leia Conversas" })).toHaveAttribute("href", "/read");
   });
 });
 

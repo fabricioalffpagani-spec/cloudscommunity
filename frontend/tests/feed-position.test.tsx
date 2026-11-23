@@ -56,6 +56,7 @@ describe("feed position", () => {
 
   beforeEach(() => {
     window.history.replaceState(null, "", "/read");
+    window.sessionStorage.clear();
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
       function (this: HTMLElement) {
         const index = Array.from(this.parentElement?.children ?? []).indexOf(
@@ -69,7 +70,7 @@ describe("feed position", () => {
     );
   });
 
-  it("restores the eleventh Cloud directly by stable ID and updates the same history entry", () => {
+  it("restores a direct feed link without changing the URL while scrolling", () => {
     window.history.replaceState(
       { preserved: true },
       "",
@@ -85,8 +86,8 @@ describe("feed position", () => {
     expect(window.history.state).toEqual({ preserved: true });
     feed.scrollTop = 5500;
     fireEvent.scroll(feed);
-    expect(window.location.search).toContain("cloud=cloud-12");
-    expect(replace).toHaveBeenCalled();
+    expect(window.location.search).toBe("?cloud=cloud-11");
+    expect(replace).not.toHaveBeenCalled();
     replace.mockRestore();
   });
 
@@ -113,12 +114,13 @@ describe("feed position", () => {
     expect(feed.scrollTop).toBe(5000);
     feed.scrollTop = 6000;
     fireEvent.scroll(feed);
-    expect(window.location.search).toContain("cloud=cloud-13");
+    expect(window.location.search).toBe("");
   });
 
-  it("does not let a late scroll event replace the Cloud selected for navigation", () => {
+  it("does not let a late scroll event change location during navigation", () => {
     const navigationTargetRef = { current: null as string | null };
-    const { getByTestId, rerender, unmount } = render(
+    const replace = vi.spyOn(window.history, "replaceState");
+    const { getByTestId, rerender } = render(
       <Feed
         initialCloudId="cloud-11"
         navigationTargetRef={navigationTargetRef}
@@ -128,7 +130,7 @@ describe("feed position", () => {
     navigationTargetRef.current = "cloud-11";
     feed.scrollTop = 4500;
     fireEvent.scroll(feed);
-    expect(window.location.search).toContain("cloud=cloud-11");
+    expect(window.location.search).toBe("");
     rerender(
       <Feed
         initialCloudId="cloud-11"
@@ -136,23 +138,16 @@ describe("feed position", () => {
         navigationTargetRef={navigationTargetRef}
       />,
     );
-    expect(window.location.search).toContain("cloud=cloud-11");
-    unmount();
-    const returning = render(
-      <Feed
-        initialCloudId={new URLSearchParams(window.location.search).get(
-          "cloud",
-        )}
-      />,
-    );
-    expect(returning.getByTestId("feed").scrollTop).toBe(5000);
+    expect(window.location.search).toBe("");
+    expect(replace).not.toHaveBeenCalled();
+    replace.mockRestore();
   });
 
   it("falls back to the first Cloud when the requested Cloud is gone", () => {
     window.history.replaceState(null, "", "/read?cloud=deleted");
     const { getByTestId } = render(<Feed initialCloudId="deleted" />);
     expect(getByTestId("feed").scrollTop).toBe(0);
-    expect(window.location.search).toContain("cloud=cloud-1");
+    expect(window.location.search).toBe("?cloud=deleted");
   });
 
   it("keeps the same Cloud after a feed reorder and falls back nearby if it disappears", () => {
@@ -174,6 +169,24 @@ describe("feed position", () => {
         cloudIds={ids.filter((id) => id !== "cloud-11")}
       />,
     );
-    expect(window.location.search).not.toContain("cloud=cloud-11");
+    expect(window.location.search).toBe("");
+  });
+
+  it("keeps the feed URL and restores scroll from session state", () => {
+    const replace = vi.spyOn(window.history, "replaceState");
+    const first = render(<Feed scope="for-you" />);
+    const feed = first.getByTestId("feed");
+    feed.scrollTop = 5000;
+    fireEvent.scroll(feed);
+
+    expect(window.location.pathname).toBe("/read");
+    expect(window.location.search).toBe("");
+    expect(replace).not.toHaveBeenCalled();
+
+    first.unmount();
+    const returning = render(<Feed scope="for-you" />);
+    expect(returning.getByTestId("feed").scrollTop).toBe(5000);
+    expect(window.location.href).toBe("http://localhost:3000/read");
+    replace.mockRestore();
   });
 });

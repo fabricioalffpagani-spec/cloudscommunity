@@ -11,6 +11,7 @@ import { ChatPresenceModule } from './infrastructure/chat-presence/chat-presence
 import { SocketIoRedisModule } from './infrastructure/socket-io-redis/socket-io-redis.module';
 import { UsersModule } from './users/users.module';
 import { NotificationsModule } from './notifications/notifications.module';
+import { SparksModule } from './sparks/sparks.module';
 
 @Module({
   imports: [
@@ -22,6 +23,7 @@ import { NotificationsModule } from './notifications/notifications.module';
     SocketIoRedisModule,
     ChatPresenceModule,
     DirectMessagesModule,
+    SparksModule,
   ],
   controllers: [AppController, HealthController],
   providers: [AppService, HealthService],

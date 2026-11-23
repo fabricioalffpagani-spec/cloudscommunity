@@ -3,15 +3,11 @@
 import Link from "next/link";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { HeaderBrand } from "../components/HeaderBrand";
 import {
   MutualFollowers,
   type MutualFollower,
 } from "../components/MutualFollowers";
-import { FlameIcon } from "../components/FlameIcon";
-import { SessionUserAvatar, useSessionUser } from "../components/session-user";
-import { NotificationsBell } from "../components/NotificationsPanel";
-import { MessagesNavLink } from "../components/MessagesNavLink";
+import { useSessionUser } from "../components/session-user";
 import {
   MobileAppNav,
   MobileFeedHeader,
@@ -474,60 +470,6 @@ function MeetPageContent() {
       }}
       {...mobileFeedTabSwipe}
     >
-      <header className="hidden flex-none bg-transparent md:block">
-        <div className="mx-auto grid h-[100px] max-w-[1280px] grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-end gap-4 px-8 pb-4">
-          <Link
-            href="/"
-            className="flex shrink-0 items-center gap-4 justify-self-start pb-2"
-          >
-            <HeaderBrand />
-          </Link>
-          <nav
-            aria-label="Navegação"
-            className="flex items-end justify-self-center gap-14 pb-2"
-          >
-            <Link
-              href="/read"
-              title="Ler: conversas encerradas disponíveis para leitura."
-              className="inline-flex h-14 items-center text-[16px] font-semibold text-white/50 transition hover:text-white"
-            >
-              Ler
-            </Link>
-            <Link
-              href="/"
-              title="Ao Vivo: Clouds para conversar agora."
-              className="inline-flex h-14 items-center text-[16px] font-semibold text-white/50 transition hover:text-white"
-            >
-              Ao Vivo
-            </Link>
-            <Link
-              href="/meet"
-              title="Descubra: pessoas para seguir e conhecer."
-              className="relative inline-flex h-14 items-center text-[16px] font-semibold text-white"
-            >
-              Descubra
-              <span className="absolute -bottom-0.5 left-0 right-0 h-[3px] rounded-full bg-[#A855F7]" />
-            </Link>
-          </nav>
-          <div className="flex items-center justify-self-end gap-4 pb-2">
-            <NotificationsBell buttonClassName="flex h-14 w-14 items-center justify-center rounded-full bg-white/[0.07] text-white transition hover:bg-white/[0.13]" />
-            <Link
-              href="/profile"
-              aria-label="Meu perfil"
-              className="flex h-14 w-14 items-center justify-center overflow-hidden rounded-full bg-[#A855F7] text-[18px] font-bold text-white"
-            >
-              <SessionUserAvatar user={user} size={56} />
-            </Link>
-            <Link
-              href="/settings"
-              aria-label="Configurações"
-              className="flex h-14 w-14 items-center justify-center rounded-full bg-white/[0.07] text-white transition hover:bg-white/[0.13]"
-            >
-              <GearIcon s={28} />
-            </Link>
-          </div>
-        </div>
-      </header>
       <MobileFeedHeader active="meet" />
       <main
         className="mx-auto w-full max-w-[860px] flex-1 overflow-y-auto px-4 pb-28 pt-6 md:px-6 md:pb-28 md:pt-8"
@@ -721,42 +663,6 @@ function MeetPageContent() {
         )}
       </main>
 
-      <nav
-        className="hidden flex-none border-t border-white/[0.07] bg-[#060410] md:block"
-        aria-label="Navegação inferior"
-      >
-        <div className="mx-auto grid max-w-[480px] grid-cols-4 items-center px-4 py-5">
-          <Link
-            href="/"
-            className="flex flex-col items-center gap-2 text-white transition hover:text-white"
-          >
-            <HomeIcon s={32} />
-            <span className="text-[13px] font-semibold">Home</span>
-          </Link>
-          <MessagesNavLink />
-          <Link
-            href="/?create=1"
-            aria-label="Publicar nova Cloud"
-            className="group flex flex-col items-center gap-2 text-white transition hover:text-[#A855F7]"
-          >
-            <span className="relative flex h-8 w-8 items-center justify-center">
-              <img
-                src="/cloud-plus-compact.png"
-                alt=""
-                className="absolute h-20 w-20 scale-[1.45] object-contain drop-shadow-[0_0_0.2px_white] transition-[filter] group-hover:[filter:brightness(0)_saturate(100%)_invert(52%)_sepia(97%)_saturate(2679%)_hue-rotate(241deg)_brightness(100%)_contrast(95%)]"
-              />
-            </span>
-            <span className="text-[13px] font-semibold">Publicar</span>
-          </Link>
-          <Link
-            href="/trending"
-            className="-translate-x-4 flex flex-col items-center gap-2 text-white transition hover:text-[#A855F7]"
-          >
-            <FlameIcon s={30} />
-            <span className="text-[13px] font-semibold">Trending</span>
-          </Link>
-        </div>
-      </nav>
       <MobileAppNav />
       {guestSignupOpen && (
         <GuestCloudSignupModal

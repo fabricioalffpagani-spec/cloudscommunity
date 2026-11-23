@@ -2660,10 +2660,10 @@ function MessagesPageContent() {
       style={{ background: "radial-gradient(ellipse at 50% 30%, rgba(40,10,120,0.60) 0%, rgba(12,4,40,0.98) 45%, #030208 100%)" }}
     >
       <div className="flex min-h-0 flex-1 overflow-hidden">
-        <aside className={`${activeConversationId ? "hidden md:flex" : "flex"} w-full shrink-0 flex-col border-r border-white/[0.07] bg-transparent md:w-[400px]`}>
+        <aside className={`${activeConversationId ? "hidden md:flex" : "flex"} w-full shrink-0 flex-col border-r border-white/[0.07] bg-transparent md:w-[300px] lg:w-[340px] xl:w-[380px]`}>
           <div className="flex flex-col gap-3 bg-transparent px-4 py-5 sm:px-6">
             <div className="flex items-center gap-4">
-              <Link href="/" aria-label="Voltar para home" className="flex h-9 w-9 items-center justify-center rounded-full text-white hover:text-white/80 transition">
+              <Link href="/" aria-label="Voltar para home" className="flex h-9 w-9 items-center justify-center rounded-full text-white hover:text-white/80 transition md:hidden">
                 <ArrowLeftIcon s={20} />
               </Link>
               <span className="text-[23px] font-bold text-white">Messages</span>

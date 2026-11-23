@@ -39,6 +39,17 @@ enum CloudStatus {
   deleted
 }
 
+enum CloudMediaKind {
+  IMAGE
+  VIDEO
+}
+
+enum CloudMediaStatus {
+  PENDING
+  READY
+  DELETED
+}
+
 enum MessageType {
   text
   audio
@@ -116,6 +127,10 @@ model User {
   notifications               Notification[]
   pushSubscriptions           PushSubscription[]
   mediaAssets                 MediaAsset[]
+  cloudMedias                 CloudMedia[]
+  sparks                      Spark[]
+  sparkMedias                 SparkMedia[]
+  sparkHypes                  SparkHype[]
   sessions                    Session[]
   emailVerificationTokens     EmailVerificationToken[]
   passwordResetTokens         PasswordResetToken[]
@@ -301,6 +316,7 @@ model Cloud {
   continuations        Cloud[]                   @relation("CloudContinuations")
   inactivityDeliveries CloudInactivityDelivery[]
   guestVisits          GuestCloudVisit[]
+  media                CloudMedia?
 
   @@index([authorId, createdAt])
   @@index([category])
@@ -308,6 +324,82 @@ model Cloud {
   @@index([createdAt])
   @@index([originCloudId])
   @@index([primaryTopic])
+}
+
+model CloudMedia {
+  id         String           @id @default(uuid()) @db.Uuid
+  cloudId    String?          @unique @db.Uuid
+  ownerId    String           @db.Uuid
+  kind       CloudMediaKind
+  status     CloudMediaStatus @default(PENDING)
+  storageKey String           @unique @db.VarChar(255)
+  url        String           @db.Text
+  mimeType   String           @db.VarChar(120)
+  sizeBytes  BigInt           @db.BigInt
+  width      Int?
+  height     Int?
+  durationMs Int?
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+  deletedAt  DateTime?
+
+  cloud Cloud? @relation(fields: [cloudId], references: [id], onDelete: SetNull)
+  owner User   @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@index([ownerId, createdAt])
+  @@index([status, createdAt])
+}
+
+model Spark {
+  id        String    @id @default(uuid()) @db.Uuid
+  authorId  String    @db.Uuid
+  caption   String?   @db.VarChar(500)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  author User        @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  media  SparkMedia?
+  hypes  SparkHype[]
+
+  @@index([authorId, createdAt])
+  @@index([createdAt])
+}
+
+model SparkMedia {
+  id         String           @id @default(uuid()) @db.Uuid
+  sparkId    String?          @unique @db.Uuid
+  ownerId    String           @db.Uuid
+  status     CloudMediaStatus @default(PENDING)
+  storageKey String           @unique @db.VarChar(255)
+  url        String           @db.Text
+  mimeType   String           @db.VarChar(120)
+  sizeBytes  BigInt           @db.BigInt
+  width      Int
+  height     Int
+  durationMs Int
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+  deletedAt  DateTime?
+
+  spark Spark? @relation(fields: [sparkId], references: [id], onDelete: SetNull)
+  owner User   @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@index([ownerId, createdAt])
+  @@index([status, createdAt])
+}
+
+model SparkHype {
+  id        String   @id @default(uuid()) @db.Uuid
+  sparkId   String   @db.Uuid
+  userId    String   @db.Uuid
+  createdAt DateTime @default(now())
+
+  spark Spark @relation(fields: [sparkId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([sparkId, userId])
+  @@index([sparkId])
 }
 
 model CloudHype {
