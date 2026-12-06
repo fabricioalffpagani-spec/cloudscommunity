@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { SendSparkButton, useSparkDestinations } from "./juntos/SendSparkButton";
 import { GuestCloudSignupModal } from "../components/GuestCloudSignupModal";
 
 const CreateSparkModal = dynamic(
@@ -133,6 +134,7 @@ function SparkFeedCard({
   isActive,
   globalMuted,
   isOwn,
+  destinations,
   onToggleMute,
   onToggleHype,
   onShare,
@@ -145,6 +147,7 @@ function SparkFeedCard({
   isActive: boolean;
   globalMuted: boolean;
   isOwn: boolean;
+  destinations: ReturnType<typeof useSparkDestinations>;
   onToggleMute: () => void;
   onToggleHype: (spark: SparkItem) => void;
   onShare: (spark: SparkItem) => void;
@@ -342,6 +345,7 @@ function SparkFeedCard({
           {spark.caption}
         </p>
       )}
+      {isOwn && <SendSparkButton sparkId={spark.id} {...destinations} />}
     </>
   );
 
@@ -438,6 +442,7 @@ function SparkFeedCard({
 
 function SparksFeedContent() {
   const { user } = useSessionUser();
+  const destinations = useSparkDestinations(user?.isGuest ? undefined : user?.id);
   const searchParams = useSearchParams();
   const requestedSparkId = searchParams.get("spark")?.trim() || null;
 
@@ -785,6 +790,7 @@ function SparksFeedContent() {
             Sparks
           </h1>
         </div>
+        <Link href="/sparks/juntos" className="pointer-events-auto ml-2 rounded-full border border-white/15 bg-black/55 px-4 py-2 text-sm font-semibold backdrop-blur-md hover:bg-purple-900">Assista junto</Link>
       </header>
 
       {/* Main vertical feed */}
@@ -841,6 +847,7 @@ function SparksFeedContent() {
         >
           {sparks.map((spark) => (
             <SparkFeedCard
+              destinations={destinations}
               key={spark.id}
               spark={spark}
               isActive={activeSparkId === spark.id}

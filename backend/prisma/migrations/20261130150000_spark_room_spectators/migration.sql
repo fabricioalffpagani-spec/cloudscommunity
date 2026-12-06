@@ -1,0 +1,1 @@
+ALTER TABLE "SparkRoomMember" ADD COLUMN "spectator" BOOLEAN NOT NULL DEFAULT false;

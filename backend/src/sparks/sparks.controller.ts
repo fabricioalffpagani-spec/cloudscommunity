@@ -13,7 +13,7 @@ import { SparksService } from './sparks.service';
 
 const SESSION_COOKIE_NAME = 'cc_session';
 
-function extractSessionToken(req: Request): string | null {
+export function extractSessionToken(req: Request): string | null {
   const rawCookie = req.headers.cookie ?? '';
   const cookiePairs = rawCookie.split(';');
 
@@ -51,6 +51,7 @@ export class SparksController {
   async create(@Body() body: Record<string, unknown>, @Req() req: Request) {
     return this.sparksService.create(extractSessionToken(req), {
       mediaId: typeof body.mediaId === 'string' ? body.mediaId : undefined,
+      roomId: typeof body.roomId === 'string' ? body.roomId : undefined,
       caption: typeof body.caption === 'string' ? body.caption : undefined,
     });
   }

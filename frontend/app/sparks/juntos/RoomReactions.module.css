@@ -1,0 +1,19 @@
+.float {
+  position: absolute;
+  bottom: 0;
+  font-size: 1.85rem;
+  line-height: 1.2;
+  animation: rise 6s ease-out both;
+}
+
+@keyframes rise {
+  from { transform: translate(-50%, 0) scale(.75); opacity: 1; }
+  20% { transform: translate(-30%, -1.5rem) scale(1.15); }
+  65% { opacity: 1; }
+  to { transform: translate(-65%, -6rem) scale(.9); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .float { animation-name: fade; }
+  @keyframes fade { from { opacity: 1; } to { opacity: 0; } }
+}

@@ -369,7 +369,9 @@ export function NotificationsPanel({ onClose }: { onClose: () => void }) {
                               ? `/messages?id=${encodeURIComponent(notification.actor.id)}`
                               : "/messages"
                           : null;
+                      const roomHref = notification.entityType === "spark_room" ? `/sparks/juntos?room=${encodeURIComponent(notification.entityId)}` : null;
                       const href =
+                        roomHref ??
                         cloudMessageHref ??
                         cloudHref ??
                         messageHref ??

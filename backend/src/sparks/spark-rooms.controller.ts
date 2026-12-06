@@ -1,0 +1,104 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Req,
+} from '@nestjs/common';
+import type { Request } from 'express';
+import { extractSessionToken } from './sparks.controller';
+import { SparkRoomsService } from './spark-rooms.service';
+
+@Controller('spark-rooms')
+export class SparkRoomsController {
+  constructor(private readonly rooms: SparkRoomsService) {}
+
+  private async member(req: Request) {
+    return (await this.rooms.user(extractSessionToken(req)))!;
+  }
+
+  @Get()
+  async list(@Req() req: Request) {
+    return this.rooms.list(
+      await this.rooms.user(extractSessionToken(req), false),
+    );
+  }
+  @Post()
+  async create(@Req() req: Request, @Body() input: Record<string, unknown>) {
+    return this.rooms.create(await this.member(req), input);
+  }
+  @Get('destinations')
+  async destinations(@Req() req: Request) {
+    return this.rooms.destinations(await this.member(req));
+  }
+
+  @Get('library')
+  async library(@Req() req: Request) {
+    return this.rooms.library(await this.member(req));
+  }
+
+  @Get(':id')
+  async detail(@Req() req: Request, @Param('id', ParseUUIDPipe) id: string) {
+    return this.rooms.detail(
+      await this.rooms.user(extractSessionToken(req), false),
+      id,
+    );
+  }
+  @Post(':id/join')
+  async join(@Req() req: Request, @Param('id', ParseUUIDPipe) id: string, @Body('role') role?: string) {
+    return this.rooms.join(await this.member(req), id, role);
+  }
+  @Post(':id/sparks/:sparkId/like')
+  async like(@Req() req: Request, @Param('id', ParseUUIDPipe) id: string, @Param('sparkId', ParseUUIDPipe) sparkId: string, @Body('liked') liked: unknown) {
+    return this.rooms.like(await this.member(req), id, sparkId, liked);
+  }
+  @Patch(':id')
+  async settings(
+    @Req() req: Request,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() input: Record<string, unknown>,
+  ) {
+    return this.rooms.settings(await this.member(req), id, input);
+  }
+  @Post(':id/ban/:userId')
+  async ban(
+    @Req() req: Request,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('userId', ParseUUIDPipe) target: string,
+  ) {
+    return this.rooms.ban(await this.member(req), id, target);
+  }
+  @Post(':id/queue/:sparkId')
+  async add(
+    @Req() req: Request,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('sparkId', ParseUUIDPipe) sparkId: string,
+  ) {
+    return this.rooms.select(await this.member(req), id, sparkId, false);
+  }
+  @Delete(':id/queue/:sparkId')
+  async remove(
+    @Req() req: Request,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('sparkId', ParseUUIDPipe) sparkId: string,
+  ) {
+    return this.rooms.select(await this.member(req), id, sparkId, true);
+  }
+  @Post(':id/chat')
+  async chat(
+    @Req() req: Request,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() input: Record<string, unknown>,
+  ) {
+    return this.rooms.chat(await this.member(req), id, input.body);
+  }
+
+  @Post(':id/reactions')
+  async react(@Req() req: Request, @Param('id', ParseUUIDPipe) id: string, @Body() input: Record<string, unknown>) {
+    return this.rooms.react(await this.member(req), id, input.emoji);
+  }
+}

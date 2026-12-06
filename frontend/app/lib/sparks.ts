@@ -184,6 +184,7 @@ type CreateSparkResponse = {
 };
 
 export async function publishSpark({
+  roomId,
   file,
   metadata,
   caption,
@@ -193,6 +194,7 @@ export async function publishSpark({
   file: File;
   metadata: { width: number; height: number; durationMs: number };
   caption?: string;
+  roomId?: string;
   onStageChange?: (stage: "uploading" | "publishing") => void;
   onUploadProgress?: (percent: number) => void;
 }): Promise<SparkItem> {
@@ -260,6 +262,7 @@ export async function publishSpark({
     credentials: "include",
     body: JSON.stringify({
       mediaId: presignPayload.mediaId,
+      ...(roomId ? { roomId } : {}),
       ...(normalizedCaption ? { caption: normalizedCaption } : {}),
     }),
   });

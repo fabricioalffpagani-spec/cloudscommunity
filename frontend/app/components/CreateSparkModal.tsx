@@ -65,10 +65,12 @@ type VideoDimensionsMeta = {
 };
 
 export function CreateSparkForm({
+  roomId,
   onPublished,
   onSubmittingChange,
 }: {
   onPublished: (spark: SparkItem) => void;
+  roomId?: string;
   onSubmittingChange?: (submitting: boolean) => void;
 }) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -220,6 +222,7 @@ export function CreateSparkForm({
 
     try {
       const created = await publishSpark({
+        roomId,
         file: selectedFile,
         metadata,
         caption,
@@ -428,17 +431,19 @@ export function CreateSparkForm({
           ? submitPhase === "uploading"
             ? uploadingLabel
             : "Publicando Spark..."
-          : "Publicar Spark"}
+          : roomId ? "Enviar para a sala" : "Publicar Spark"}
       </button>
     </div>
   );
 }
 
 export function CreateSparkModal({
+  roomId,
   onClose,
   onPublished,
 }: {
   onClose: () => void;
+  roomId?: string;
   onPublished: (spark: SparkItem) => void;
 }) {
   const [submitting, setSubmitting] = useState(false);
@@ -457,7 +462,7 @@ export function CreateSparkModal({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Publicar Spark"
+      aria-label={roomId ? "Enviar vídeo para a sala" : "Publicar Spark"}
       className="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto px-4 py-4 sm:items-center"
       onClick={() => {
         if (!submitting) onClose();
@@ -474,7 +479,7 @@ export function CreateSparkModal({
               <SparkBoltIcon s={20} />
             </span>
             <h2 className="text-[22px] font-bold tracking-tight text-white sm:text-[26px]">
-              Publicar Spark
+              {roomId ? "Enviar Spark para a sala" : "Publicar Spark"}
             </h2>
           </div>
           <button
@@ -489,6 +494,7 @@ export function CreateSparkModal({
         </div>
 
         <CreateSparkForm
+          roomId={roomId}
           onPublished={onPublished}
           onSubmittingChange={setSubmitting}
         />

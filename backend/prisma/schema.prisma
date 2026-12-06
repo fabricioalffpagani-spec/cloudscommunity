@@ -84,6 +84,7 @@ enum NotificationType {
 }
 
 enum NotificationEntityType {
+  spark_room
   cloud
   cloud_message
   cloud_member
@@ -140,6 +141,12 @@ model User {
   cloudBansGiven              CloudBan[]                @relation("CloudBanBannedBy")
   cloudReports                CloudReport[]             @relation("CloudReportReported")
   cloudReportsGiven           CloudReport[]             @relation("CloudReportReporter")
+  invitationCode              InvitationCode?
+  referralReceived            InvitationReferral?       @relation("ReferralRecipient")
+  referralsSent               InvitationReferral[]      @relation("ReferralInviter")
+  hostedSparkRooms            SparkRoom[]
+  sparkRoomMemberships        SparkRoomMember[]
+  sparkRoomMessages           SparkRoomMessage[]
   sharePopup                  SharePopup?
   cloudInactivityDeliveries   CloudInactivityDelivery[]
   blockedUsers                UserBlock[]               @relation("UserBlockBlocker")
@@ -361,9 +368,69 @@ model Spark {
   author User        @relation(fields: [authorId], references: [id], onDelete: Cascade)
   media  SparkMedia?
   hypes  SparkHype[]
+  roomOnly Boolean @default(false)
+  roomEntries SparkRoomEntry[]
 
   @@index([authorId, createdAt])
   @@index([createdAt])
+}
+
+model SparkRoom {
+  id String @id @default(uuid()) @db.Uuid
+  hostId String @db.Uuid
+  title String @db.VarChar(100)
+  description String @db.VarChar(2000)
+  opensAt DateTime
+  notifiedAt DateTime?
+  capacity Int?
+  perMember Int
+  host User @relation(fields: [hostId], references: [id], onDelete: Cascade)
+  members SparkRoomMember[]
+  entries SparkRoomEntry[]
+  messages SparkRoomMessage[]
+  reactions SparkRoomReaction[]
+  @@index([notifiedAt, opensAt])
+}
+
+model SparkRoomMember {
+  roomId String @db.Uuid
+  userId String @db.Uuid
+  banned Boolean @default(false)
+  spectator Boolean @default(false)
+  room SparkRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@id([roomId, userId])
+}
+
+model SparkRoomEntry {
+  position Int @id @default(autoincrement())
+  roomId String @db.Uuid
+  sparkId String @db.Uuid
+  room SparkRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  spark Spark @relation(fields: [sparkId], references: [id], onDelete: Cascade)
+  @@unique([roomId, sparkId])
+}
+
+model SparkRoomReaction {
+  id        String    @id @default(uuid()) @db.Uuid
+  roomId    String    @db.Uuid
+  emoji     String    @db.VarChar(16)
+  createdAt DateTime  @default(now())
+  room      SparkRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@index([roomId, createdAt])
+  @@index([createdAt])
+}
+
+model SparkRoomMessage {
+  id String @id @default(uuid()) @db.Uuid
+  roomId String @db.Uuid
+  userId String @db.Uuid
+  body String @db.VarChar(1000)
+  createdAt DateTime @default(now())
+  room SparkRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([roomId, createdAt])
 }
 
 model SparkMedia {
@@ -536,7 +603,7 @@ model SavedSticker {
 // It deliberately has no user foreign key: a sticker remains available even if
 // the account that originally suggested it is later removed.
 model SystemSticker {
-  id          String   @id @default(uuid()) @db.Uuid
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   mediaUrl    String   @db.Text
   contentHash String   @unique @db.VarChar(32)
   createdAt   DateTime @default(now())
@@ -713,7 +780,7 @@ model Notification {
 }
 
 model PushSubscription {
-  id        String   @id @default(uuid()) @db.Uuid
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   userId    String   @db.Uuid
   endpoint  String   @unique @db.Text
   p256dh    String   @db.Text
@@ -727,7 +794,7 @@ model PushSubscription {
 }
 
 model CloudPremiereDelivery {
-  id        String   @id @default(uuid()) @db.Uuid
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   cloudId   String   @db.Uuid
   userId    String   @db.Uuid
   createdAt DateTime @default(now())
@@ -740,6 +807,8 @@ model InvitationCode {
   userId     String  @id @db.Uuid
   code       String  @unique @db.VarChar(7)
   legacyCode String? @unique @db.VarChar(7)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 }
 
 model InvitationReferral {
@@ -747,6 +816,9 @@ model InvitationReferral {
   inviterUserId String    @db.Uuid
   creditedAt    DateTime?
   createdAt     DateTime  @default(now())
+
+  invitedUser User @relation("ReferralRecipient", fields: [invitedUserId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  inviterUser User @relation("ReferralInviter", fields: [inviterUserId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@index([inviterUserId, creditedAt])
 }
@@ -859,7 +931,7 @@ model DirectMessage {
 }
 
 model DirectMessageReaction {
-  id        String   @id @default(uuid()) @db.Uuid
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   messageId String   @db.Uuid
   userId    String   @db.Uuid
   emoji     String   @db.VarChar(32)

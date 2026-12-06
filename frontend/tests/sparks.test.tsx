@@ -323,7 +323,11 @@ describe("Sparks helpers, creation & feed", () => {
         json: async () => ({ ok: true }),
       });
 
-    vi.stubGlobal("fetch", fetchMock);
+    vi.stubGlobal("fetch", (url: string, ...args: unknown[]) =>
+      url === "/api/spark-rooms/destinations"
+        ? Promise.resolve(Response.json([{ id: "room-1", title: "Sessão", hostName: "Bia", opensAt: "2099-01-01T19:00:00Z", perMember: 2, selectedIds: [] }]))
+        : fetchMock(url, ...args),
+    );
     vi.spyOn(window, "confirm").mockReturnValue(true);
 
     const { container } = render(<SparksPage />);
@@ -333,6 +337,7 @@ describe("Sparks helpers, creation & feed", () => {
     ).toBeGreaterThan(0);
     expect(screen.getAllByText("@ana").length).toBeGreaterThan(0);
     expect(screen.queryByText("@@ana")).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /2 Sparks restantes/ }).length).toBeGreaterThan(0);
     expect(screen.getByTestId("spark-desktop-meta")).toHaveTextContent(
       "Spark vertical incrível",
     );

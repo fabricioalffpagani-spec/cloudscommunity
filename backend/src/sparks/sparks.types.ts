@@ -16,6 +16,7 @@ export type PresignSparkMediaResponse = {
 };
 
 export type CreateSparkInput = {
+  roomId?: string;
   mediaId?: string;
   caption?: string;
 };

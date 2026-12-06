@@ -10,6 +10,7 @@ import * as crypto from 'crypto';
 import { AuthService } from '../auth/auth.service';
 import { CloudMediaStorageService } from '../clouds/cloud-media-storage.service';
 import { PrismaService } from '../infrastructure/prisma/prisma.service';
+import { reserveSparkSlot } from './spark-room-access';
 import type {
   CreateSparkInput,
   ListSparksQuery,
@@ -224,11 +225,15 @@ export class SparksService {
       });
     }
 
+    const roomId = input.roomId;
+    if (roomId !== undefined && !UUID_RE.test(roomId)) throw new BadRequestException('Sala inválida.');
     const createdSpark = await this.prisma.$transaction(async (tx) => {
+      if (roomId) await reserveSparkSlot(tx, roomId, current.user.id);
       const spark = await tx.spark.create({
         data: {
           authorId: current.user.id,
           caption,
+          ...(roomId ? { roomOnly: true } : {}),
         },
         select: { id: true },
       });
@@ -257,6 +262,7 @@ export class SparksService {
         });
       }
 
+      if (roomId) await tx.sparkRoomEntry.create({ data: { roomId, sparkId: spark.id } });
       return tx.spark.findUniqueOrThrow({
         where: { id: spark.id },
         include: this.sparkInclude(),
@@ -298,6 +304,7 @@ export class SparksService {
     const rows = await this.prisma.spark.findMany({
       where: {
         deletedAt: null,
+        roomOnly: false,
         media: {
           is: {
             status: CloudMediaStatus.READY,
@@ -355,6 +362,7 @@ export class SparksService {
       where: {
         id,
         deletedAt: null,
+        roomOnly: false,
         media: {
           is: {
             status: CloudMediaStatus.READY,
@@ -398,6 +406,7 @@ export class SparksService {
       where: {
         id,
         deletedAt: null,
+        roomOnly: false,
         media: {
           is: {
             status: CloudMediaStatus.READY,
