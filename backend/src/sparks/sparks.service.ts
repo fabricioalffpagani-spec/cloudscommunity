@@ -226,7 +226,8 @@ export class SparksService {
     }
 
     const roomId = input.roomId;
-    if (roomId !== undefined && !UUID_RE.test(roomId)) throw new BadRequestException('Sala inválida.');
+    if (roomId !== undefined && !UUID_RE.test(roomId))
+      throw new BadRequestException('Sala inválida.');
     const createdSpark = await this.prisma.$transaction(async (tx) => {
       if (roomId) await reserveSparkSlot(tx, roomId, current.user.id);
       const spark = await tx.spark.create({
@@ -262,7 +263,8 @@ export class SparksService {
         });
       }
 
-      if (roomId) await tx.sparkRoomEntry.create({ data: { roomId, sparkId: spark.id } });
+      if (roomId)
+        await tx.sparkRoomEntry.create({ data: { roomId, sparkId: spark.id } });
       return tx.spark.findUniqueOrThrow({
         where: { id: spark.id },
         include: this.sparkInclude(),

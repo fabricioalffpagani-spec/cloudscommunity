@@ -32,7 +32,10 @@ export async function reserveSparkSlot(
 ) {
   const room = await lockRoom(tx, roomId);
   const member = await requireMember(tx, roomId, userId);
-  if (member.spectator) throw new ForbiddenException('Somente colaboradores podem enviar Sparks para a sala.');
+  if (member.spectator)
+    throw new ForbiddenException(
+      'Somente colaboradores podem enviar Sparks para a sala.',
+    );
   if (room.opensAt.getTime() <= Date.now())
     throw new BadRequestException('O prazo para escolher Sparks terminou.');
   const count = await tx.sparkRoomEntry.count({
