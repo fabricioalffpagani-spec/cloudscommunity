@@ -8,6 +8,7 @@ export type Destination = {
   title: string;
   hostName: string;
   opensAt: string;
+  expiresAt?: string | null;
   perMember: number;
   selectedIds: string[];
 };
@@ -44,7 +45,7 @@ export function SendSparkButton({ sparkId, rooms, refresh }: {
   const [choice, setChoice] = useState("");
   const [pending, setPending] = useState(false);
   const lock = useRef(false);
-  const available = rooms.filter(r => Date.parse(r.opensAt) > Date.now());
+  const available = rooms.filter(r => Date.parse(r.expiresAt ?? r.opensAt) > Date.now());
   const room = available.find(r => r.id === choice) ?? available[0];
   if (!room) return null;
   const sent = room.selectedIds.includes(sparkId);
@@ -56,7 +57,7 @@ export function SendSparkButton({ sparkId, rooms, refresh }: {
     try {
       await request("/" + target.id + "/queue/" + sparkId, "POST");
       await refresh();
-      window.alert("Spark enviado para sala de " + target.hostName);
+      window.alert((target.expiresAt ? "Spark adicionado à sequência de " : "Spark enviado para sala de ") + target.hostName);
     } catch (e) {
       window.alert((e as Error).message);
       await refresh();

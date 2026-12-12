@@ -145,6 +145,8 @@ model User {
   referralReceived            InvitationReferral?       @relation("ReferralRecipient")
   referralsSent               InvitationReferral[]      @relation("ReferralInviter")
   hostedSparkRooms            SparkRoom[]
+  sparkComments               SparkComment[]
+  sparkWatchProgress          SparkWatchProgress[]
   sparkRoomMemberships        SparkRoomMember[]
   sparkRoomMessages           SparkRoomMessage[]
   sharePopup                  SharePopup?
@@ -368,11 +370,38 @@ model Spark {
   author User        @relation(fields: [authorId], references: [id], onDelete: Cascade)
   media  SparkMedia?
   hypes  SparkHype[]
+  comments SparkComment[]
+  watchProgress SparkWatchProgress[]
   roomOnly Boolean @default(false)
   roomEntries SparkRoomEntry[]
 
   @@index([authorId, createdAt])
   @@index([createdAt])
+}
+
+model SparkWatchProgress {
+  userId    String   @db.Uuid
+  sparkId   String   @db.Uuid
+  watchedMs Int
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  spark     Spark    @relation(fields: [sparkId], references: [id], onDelete: Cascade)
+
+  @@id([userId, sparkId])
+  @@index([userId, updatedAt])
+}
+
+model SparkComment {
+  id        String   @id @default(uuid()) @db.Uuid
+  sparkId   String   @db.Uuid
+  authorId  String   @db.Uuid
+  body      String   @db.VarChar(1000)
+  createdAt DateTime @default(now())
+  spark     Spark    @relation(fields: [sparkId], references: [id], onDelete: Cascade)
+  author    User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([sparkId, createdAt])
+  @@index([authorId])
 }
 
 model SparkRoom {
@@ -382,6 +411,8 @@ model SparkRoom {
   description String @db.VarChar(2000)
   opensAt DateTime
   notifiedAt DateTime?
+  expiresAt DateTime?
+  publicSequence Boolean @default(false)
   capacity Int?
   perMember Int
   host User @relation(fields: [hostId], references: [id], onDelete: Cascade)
@@ -390,6 +421,7 @@ model SparkRoom {
   messages SparkRoomMessage[]
   reactions SparkRoomReaction[]
   @@index([notifiedAt, opensAt])
+  @@index([expiresAt])
 }
 
 model SparkRoomMember {

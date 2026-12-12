@@ -527,7 +527,7 @@ export default function UserProfilePage() {
   if (loading) {
     return (
       <div className="min-h-screen text-white"
-        style={{ background: "radial-gradient(ellipse at 50% 30%, rgba(40,10,120,0.60) 0%, rgba(12,4,40,0.98) 45%, #030208 100%)" }}>
+        style={{ background: "#000" }}>
         <div className="sticky top-0 z-30 flex items-center justify-between bg-transparent px-5 py-3">
           <ContextualBackButton />
           <span className="text-[14px] font-semibold text-white">Profile</span>
@@ -545,7 +545,7 @@ export default function UserProfilePage() {
   if (error || !profile) {
     return (
       <div className="min-h-screen text-white"
-        style={{ background: "radial-gradient(ellipse at 50% 30%, rgba(40,10,120,0.60) 0%, rgba(12,4,40,0.98) 45%, #030208 100%)" }}>
+        style={{ background: "#000" }}>
         <div className="sticky top-0 z-30 flex items-center justify-between bg-transparent px-5 py-3">
           <ContextualBackButton />
           <span className="text-[14px] font-semibold text-white">Profile</span>
@@ -563,7 +563,7 @@ export default function UserProfilePage() {
 
   return (
     <div className="min-h-screen text-white"
-      style={{ background: "radial-gradient(ellipse at 50% 30%, rgba(40,10,120,0.60) 0%, rgba(12,4,40,0.98) 45%, #030208 100%)" }}>
+      style={{ background: "#000" }}>
       <div className="sticky top-0 z-30 flex items-center justify-between gap-4 bg-transparent px-5 py-3">
         <ContextualBackButton />
           <span aria-hidden="true" />

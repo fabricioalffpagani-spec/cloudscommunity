@@ -324,13 +324,13 @@ function ProfileCloudCard({ cloud, now, viewerId, authorAvatarUrl, onDelete, onR
   const participants = (cloud.participantProfiles ?? []).filter((participant) => participant.id !== cloud.authorId);
   const visibleParticipants = participants.slice(0, 3);
   return (
-    <article className={`cloud-card relative flex min-h-[180px] min-w-0 w-full flex-col overflow-visible rounded-2xl border p-4 shadow-[0_12px_32px_rgba(2,0,12,.22)] backdrop-blur-sm ${isLive ? "border-[#C084FC] bg-[#321066] ring-1 ring-[#A855F7]/50" : "border-[#8B5CF6]/35 bg-[#1a0e3d]/75"} ${menuOpen ? "z-30" : "z-0"}`}>
+    <article className={`cloud-card relative flex min-w-0 w-full flex-col overflow-visible rounded-2xl border p-2 md:min-h-[180px] md:p-4 shadow-[0_12px_32px_rgba(2,0,12,.22)] backdrop-blur-sm ${isLive ? "border-[#C084FC] bg-[#321066] ring-1 ring-[#A855F7]/50" : "border-[#8B5CF6]/35 bg-[#1a0e3d]/75"} ${menuOpen ? "z-30" : "z-0"}`}>
       <div className="flex items-center justify-between gap-3">
         <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#7C3AED] text-[13px] font-bold text-white">{authorAvatarUrl ? <img src={authorAvatarUrl} alt="" className="h-full w-full object-cover" /> : cloud.title.slice(0, 1).toUpperCase()}</span>
         <div className="flex items-center gap-2"><button type="button" className="flex -space-x-2" aria-label="Ver participantes da Cloud" onClick={() => setParticipantsOpen(true)} disabled={!participants.length}>{visibleParticipants.map((participant) => <span key={participant.id} title={participant.name} className="flex h-7 w-7 items-center justify-center overflow-hidden rounded-full border-2 border-[#110825] bg-[#7C3AED] text-[10px] font-bold text-white">{participant.avatarUrl ? <img src={participant.avatarUrl} alt={participant.name} className="h-full w-full object-cover" /> : participant.name.slice(0, 1).toUpperCase()}</span>)}{participants.length > visibleParticipants.length && <span title={`${participants.length - visibleParticipants.length} participantes a mais`} className="flex h-7 w-7 items-center justify-center rounded-full border-2 border-[#110825] bg-[#28134e] text-[10px] font-bold text-white">+{participants.length - visibleParticipants.length}</span>}</button><div ref={menuRef} className="relative"><button type="button" aria-label="Opções da Cloud" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)} className="flex h-8 w-7 items-center justify-center rounded-full text-white/75 transition hover:bg-white/10">⋮</button>{menuOpen && <div className="absolute right-0 top-9 z-50 w-52 overflow-hidden rounded-xl border border-white/10 bg-[#1a0e3d] py-1 shadow-2xl"><button type="button" onClick={() => { setDetailsOpen(true); setMenuOpen(false); }} className="w-full px-4 py-2.5 text-left text-[13px] text-white/80 hover:bg-white/[0.07]">Informações da Cloud</button>{viewerId && !isHost && <button type="button" onClick={() => { setReportOpen(true); setMenuOpen(false); setReportError(""); }} className="w-full px-4 py-2.5 text-left text-[13px] text-red-300 hover:bg-red-500/10">Denunciar</button>}{isHost && onDelete && <button type="button" onClick={() => { onDelete(cloud); setMenuOpen(false); }} className="w-full px-4 py-2.5 text-left text-[13px] text-red-300 hover:bg-red-500/10">Excluir Cloud permanentemente</button>}</div>}</div></div>
       </div>
-      <MobileCloudEntryLink href={isEnded ? `/cloud/${cloud.id}/conversation` : cloud.href} className="flex min-w-0 flex-1 items-center justify-center py-5 text-center"><h3 lang="pt-BR" className={`min-w-0 break-words [overflow-wrap:anywhere] hyphens-auto font-semibold text-white ${cloud.title.length > 68 ? "text-[21px] leading-[1.2]" : "text-[27px] leading-tight"}`}>{cloud.title}</h3></MobileCloudEntryLink>
-      <CloudMediaPreview media={cloud.media} alt={cloud.title} variant="compact" />
+      <MobileCloudEntryLink href={isEnded ? `/cloud/${cloud.id}/conversation` : cloud.href} className="flex min-w-0 flex-1 items-center gap-3 py-2 text-left md:justify-center md:py-5 md:text-center">{cloud.media?.kind === "IMAGE" ? <img src={cloud.media.url} alt="" className="size-12 shrink-0 rounded-md object-cover md:hidden" /> : <span className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-full bg-purple-800 md:hidden">{authorAvatarUrl ? <img src={authorAvatarUrl} alt="" className="size-full object-cover" /> : cloud.title.slice(0, 1)}</span>}<h3 lang="pt-BR" className={`min-w-0 break-words [overflow-wrap:anywhere] hyphens-auto font-semibold text-white ${cloud.title.length > 68 ? "text-base leading-[1.2] md:text-[21px]" : "text-base leading-tight md:text-[27px]"}`}>{cloud.title}</h3></MobileCloudEntryLink>
+      <div className="hidden md:block"><CloudMediaPreview media={cloud.media} alt={cloud.title} variant="compact" /></div>
       <p className={`text-center text-[12px] font-semibold ${isLive ? "text-[#e9d5ff]" : "text-white/60"}`}>{statusLabel} {statusDetail}</p>
       {isScheduled && cloud.scheduledAt && <ProfileScheduleActions cloudId={cloud.id} scheduledAt={cloud.scheduledAt} initiallyReminded={Boolean(viewerId && cloud.participantProfiles?.some((participant) => participant.id === viewerId))} onReminderActivated={() => onReminderActivated?.(cloud)} />}
       {participantsOpen && createPortal(<CloudParticipantsSheet title={cloud.title} participants={cloud.participantProfiles ?? []} onClose={() => setParticipantsOpen(false)} />, document.body)}
@@ -625,7 +625,7 @@ export default function ProfilePage() {
   if (loading) {
     return (
       <div className="min-h-screen text-white"
-        style={{ background: "radial-gradient(ellipse at 50% 30%, rgba(40,10,120,0.60) 0%, rgba(12,4,40,0.98) 45%, #030208 100%)" }}>
+        style={{ background: "#000" }}>
         <div className="sticky top-0 z-30 flex items-center justify-between bg-transparent px-5 py-4 md:hidden">
           <Link href="/" className="flex h-11 w-11 items-center justify-center rounded-full bg-white/[0.06] text-white/70 transition hover:bg-white/10">
             <BackIcon s={20} />
@@ -647,11 +647,10 @@ export default function ProfilePage() {
   }
 
   return (
-    <div className="min-h-screen text-white"
-      style={{ background: "radial-gradient(ellipse at 50% 30%, rgba(40,10,120,0.60) 0%, rgba(12,4,40,0.98) 45%, #030208 100%)" }}>
+    <div className="min-h-screen bg-black text-white">
       <div className="sticky top-0 z-30 flex items-center justify-between gap-4 bg-transparent px-5 py-4 md:py-0">
-        <Link href="/" className="flex h-11 w-11 items-center justify-center rounded-full bg-white/[0.06] text-white/70 transition hover:bg-white/10 md:hidden">
-          <BackIcon s={20} />
+        <Link href="/" aria-label="Início" className="flex items-center gap-2 text-xl font-bold md:hidden">
+          <img src="/logo_clouds.png" alt="" className="size-9 object-contain" /> Perfil
         </Link>
         <div className="flex items-center gap-4">
           {/* <SessionUserLink showLabel className="hidden sm:inline-flex" /> */}
@@ -663,9 +662,9 @@ export default function ProfilePage() {
       </div>
 
       <div className="mx-auto max-w-[680px] px-6 pb-32 sm:px-5 md:pb-32">
-        <div className="mt-10 flex flex-col items-center text-center">
-          <div className="relative">
-            <ProfileAvatarViewer avatarUrl={user?.avatarUrl} name={displayName}><SessionUserAvatar user={user} size={80} className="ring-4 ring-[#9333EA]/40 sm:h-24 sm:w-24" /></ProfileAvatarViewer>
+        <div className="mt-4 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 md:mt-10 md:flex md:flex-col md:text-center">
+          <div className="relative row-span-3 self-center">
+            <ProfileAvatarViewer avatarUrl={user?.avatarUrl} name={displayName}><span className="block rounded-full bg-gradient-to-br from-violet-700 via-purple-500 to-fuchsia-500 p-[3px]"><span className="block rounded-full bg-black p-1"><SessionUserAvatar user={user} size={80} /></span></span></ProfileAvatarViewer>
             <button
               type="button"
               onClick={() => setEditing(true)}
@@ -676,11 +675,11 @@ export default function ProfilePage() {
             </button>
           </div>
 
-          <h1 className="mt-4 text-[26px] font-extrabold tracking-tight text-white">{displayName}</h1>
+          <h1 className="mt-1 text-[24px] md:mt-4 font-extrabold tracking-tight text-white">{displayName}</h1>
           <p className="text-[13px] text-white/40">{handle}</p>
-          <p className="mt-3 max-w-[380px] text-[14px] leading-relaxed text-white/60">{bio}</p>
+          <p className="mt-1 max-w-[380px] text-[14px] md:mt-3 leading-relaxed text-white/60">{bio}</p>
 
-          <div className="mt-5 flex max-w-full items-center gap-3 text-center sm:gap-6">
+          <div className="col-span-2 mt-4 flex max-w-full justify-center items-center gap-3 text-center sm:gap-6">
             <button type="button" onClick={openFollowersModal} className="transition hover:opacity-80">
               <p className="text-[20px] font-bold text-white">{followers}</p>
               <p className="text-[11px] uppercase tracking-widest text-white/40">Seguidores</p>
@@ -705,7 +704,7 @@ export default function ProfilePage() {
             </LongPressHint>
           </div>
 
-          <div className="mt-4 flex items-center gap-3 text-[13px] text-white">
+          <div className="col-span-2 mt-4 flex items-center justify-center gap-3 text-[13px] text-white">
             <span>{region}</span>
             <span>·</span>
             <span>Desde {memberSince}</span>
@@ -713,6 +712,8 @@ export default function ProfilePage() {
         </div>
 
         <div className="mt-10 border-t border-white/10 pt-6 sm:border-t-0 sm:pt-0">
+          <nav aria-label="Publicações do perfil" className="mb-4 flex items-center justify-between border-b border-white/20 pb-2 md:hidden"><button type="button" onClick={() => setCloudFilter("all")} className="font-semibold">Cloudchats</button><Link href="/sparks?mine=1">Sparks</Link><Link href="/sparks/sequencias?mine=1">Sequências</Link></nav>
+          <Link href="/sparks?saved=1" className="mb-3 inline-block text-sm text-purple-200">Sparks salvos</Link>
           <div role="tablist" aria-label="Conteúdo do perfil" className="mb-6 flex justify-center gap-2 pb-2">{([['all', 'Minhas Clouds'], ['reclouds', 'Reclouds'], ['invites', 'Meus Convites']] as const).map(([value, label]) => <button key={value} type="button" role="tab" aria-selected={cloudFilter === value} onClick={() => setCloudFilter(value)} className={`min-w-0 flex-1 rounded-full border px-1 py-2 text-center text-[12px] font-semibold leading-tight transition sm:flex-none sm:whitespace-nowrap sm:px-3 ${cloudFilter === value ? 'border-[#A855F7] bg-[#7C3AED] text-white' : 'border-[#8B5CF6]/35 bg-transparent text-white/55 hover:text-white'}`}>{label}</button>)}</div>
           {cloudFilter === "invites" ? <ProfileInvitation /> : cloudFilter === "reclouds" ? (recloudsLoading ? <p className="text-center text-white/60">Carregando Reclouds...</p> : reclouds.length ? <div className="grid gap-3">{reclouds.map((cloud) => <RecloudCard key={cloud.id} cloud={cloud} onRemoved={(id) => setReclouds((current) => current.filter((item) => item.id !== id))} />)}</div> : <p className="py-8 text-center text-white/60">Você ainda não republicou nenhuma Cloud.</p>) : cloudsLoading ? (
             <div className="rounded-2xl border border-white/[0.06] bg-[#120a2e] p-6 text-center text-[13px] text-white/45">
@@ -720,8 +721,11 @@ export default function ProfilePage() {
             </div>
           ) : filteredClouds.length > 0 ? (
             <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
-              {filteredClouds.map((cloud) => (
-                <ProfileCloudCard key={cloud.id} cloud={cloud} now={now} viewerId={user?.id} authorAvatarUrl={user?.avatarUrl} onReminderActivated={setQueueCloud} onDelete={(endedCloud) => { setDeleteCloudError(""); setCloudToDelete(endedCloud); }} />
+              {filteredClouds.map((cloud, index) => (
+                <div key={cloud.id}>
+                {(index === 0 || filteredClouds[index - 1]?.status !== cloud.status) && <h2 className="mb-2 text-base font-bold md:hidden">{cloud.status === "ended" ? "Encerradas" : cloud.scheduledAt && Date.parse(cloud.scheduledAt) > now ? "Agendadas" : "Ao vivo"}</h2>}
+                <ProfileCloudCard cloud={cloud} now={now} viewerId={user?.id} authorAvatarUrl={user?.avatarUrl} onReminderActivated={setQueueCloud} onDelete={(endedCloud) => { setDeleteCloudError(""); setCloudToDelete(endedCloud); }} />
+                </div>
               ))}
             </div>
           ) : (
@@ -850,7 +854,7 @@ export default function ProfilePage() {
         </div>
       )}
       <ProfilePhotoCropper source={cropSource} onCancel={closeCropper} onConfirm={confirmCrop} />
-      <MobileAppNav active="profile" />
+      <MobileAppNav active="profile" minimal />
     </div>
   );
 }

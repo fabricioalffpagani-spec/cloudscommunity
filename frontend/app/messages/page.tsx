@@ -2647,7 +2647,7 @@ function MessagesPageContent() {
     return (
       <div
         className="flex h-[100dvh] min-h-screen items-center justify-center text-white"
-        style={{ background: "radial-gradient(ellipse at 50% 30%, rgba(40,10,120,0.60) 0%, rgba(12,4,40,0.98) 45%, #030208 100%)" }}
+        style={{ background: "#000" }}
       >
         Carregando sua sessão...
       </div>
@@ -2657,7 +2657,7 @@ function MessagesPageContent() {
   return (
     <div
       className="flex h-[100dvh] flex-col overflow-hidden overscroll-none text-white"
-      style={{ background: "radial-gradient(ellipse at 50% 30%, rgba(40,10,120,0.60) 0%, rgba(12,4,40,0.98) 45%, #030208 100%)" }}
+      style={{ background: "#000" }}
     >
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <aside className={`${activeConversationId ? "hidden md:flex" : "flex"} w-full shrink-0 flex-col border-r border-white/[0.07] bg-transparent md:w-[300px] lg:w-[340px] xl:w-[380px]`}>
@@ -3174,7 +3174,7 @@ export default function MessagesPage() {
       fallback={(
         <div
           className="flex h-screen items-center justify-center text-white"
-          style={{ background: "radial-gradient(ellipse at 50% 30%, rgba(40,10,120,0.60) 0%, rgba(12,4,40,0.98) 45%, #030208 100%)" }}
+          style={{ background: "#000" }}
         >
           Loading messages...
         </div>

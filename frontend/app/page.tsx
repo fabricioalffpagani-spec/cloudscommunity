@@ -41,7 +41,7 @@ import {
   MobileAppNav,
   useMobileFeedTabSwipe,
 } from "./components/MobileAppChrome";
-import { CloudScopeTabs, type CloudScope } from "./components/CloudScopeTabs";
+import type { CloudScope } from "./components/CloudScopeTabs";
 import {
   ConnectedParticipants,
   useConnectionIds,
@@ -120,6 +120,7 @@ type Cloud = {
   authorName?: string;
   authorHandle?: string;
   authorPhoto?: string;
+  authorLocation?: string | null;
   description?: string;
   editCount?: number;
   liveParticipants?: number;
@@ -154,6 +155,7 @@ type CloudApiAuthor = {
   name: string;
   username: string;
   avatarUrl: string | null;
+  location?: string | null;
 };
 
 type CloudApiPayload = {
@@ -192,9 +194,7 @@ function mergeClouds(base: Cloud[], incoming: Cloud[]) {
     byId.set(cloud.id, cloud);
   });
 
-  return Array.from(byId.values()).sort(
-    (a, b) => b.createdAt.getTime() - a.createdAt.getTime(),
-  );
+  return Array.from(byId.values());
 }
 
 export default function Page() {
@@ -222,6 +222,7 @@ function mapApiCloudToCloud(cloud: CloudApiPayload): Cloud {
     authorName: cloud.author.name,
     authorHandle: cloud.author.username,
     authorPhoto: cloud.author.avatarUrl ?? undefined,
+    authorLocation: cloud.author.location,
     description: cloud.description ?? undefined,
     liveParticipants: cloud.membersCount,
     authorId: cloud.authorId,
@@ -4456,7 +4457,7 @@ function MobileCloudFeed({
     <div
       ref={feedRef}
       onScroll={syncPosition}
-      className="mobile-cloud-feed cloud-feed-scroller px-3.5 pb-[calc(88px+env(safe-area-inset-bottom))] pt-3"
+      className={`mobile-cloud-feed cloud-feed-scroller px-3.5 pb-[calc(88px+env(safe-area-inset-bottom))] pt-3 bg-black`}
     >
       {clouds.map((cloud) => {
         const remaining = getTopicCountdown(cloud);
@@ -4499,7 +4500,7 @@ function MobileCloudFeed({
             ref={(element) => {
               cloudRefs.current[cloud.id] = element;
             }}
-            className="relative mb-3.5 flex flex-col rounded-[18px] border border-white/[0.09] bg-[#100828]/80"
+            className="relative mb-2 flex items-start gap-1"
           >
             {shareTarget?.id === cloud.id && (
               <ShareModal
@@ -4509,6 +4510,15 @@ function MobileCloudFeed({
                 onClose={() => setShareTarget(null)}
               />
             )}
+            <button type="button" aria-label={`${cloud.title} @${profile.handle}, ${isScheduled ? "agendada" : formatCountdown(remaining) + " restantes"}`} onClick={() => isScheduled ? void activateReminder() : onEnter(cloud)} className="flex min-h-12 w-full items-center gap-3 py-1 text-left">
+              {cloud.media?.kind === "IMAGE" ? <img src={cloud.media.url} alt="" loading="lazy" className="size-11 shrink-0 rounded-md object-cover" /> :
+                <UserAvatar size={44} user={{ id: cloud.authorId ?? cloud.id, displayName: profile.name, username: profile.handle, avatarUrl: profile.avatar }} />}
+              <span className="min-w-0 flex-1"><span className="block truncate text-[15px] font-semibold">{cloud.title}</span><span className="block truncate text-sm text-white/75">@{profile.handle}</span></span>
+              <span className="text-xs tabular-nums text-fuchsia-300">{isScheduled ? "Agendada" : formatCountdown(remaining)}</span>
+            </button>
+            <details className="relative shrink-0 self-center">
+              <summary className="grid size-7 cursor-pointer list-none place-items-center text-white/60" aria-label={"Detalhes de " + cloud.title}>⋯</summary>
+              <div className="absolute right-0 z-30 w-[min(85vw,25rem)] rounded-2xl border border-white/15 bg-[#141019]">
             <div className="flex items-center justify-between gap-2 px-4 pb-2.5 pt-4">
               <Link
                 href={`/users/${encodeURIComponent(cloud.authorId ?? profile.handle)}`}
@@ -4759,6 +4769,8 @@ function MobileCloudFeed({
                 )}
               </div>
             </div>
+              </div>
+            </details>
           </article>
         );
       })}
@@ -4866,6 +4878,8 @@ function PageContent() {
   const searchParams = useSearchParams();
   const trendingQuery = searchParams.get("q")?.toLowerCase().trim() ?? null;
   const requestedCloudId = searchParams.get("cloud");
+  const searchRequested = searchParams.get("search") === "1";
+  useEffect(() => { if (searchRequested) setModal("search"); }, [searchRequested]);
   const mobilePreview = searchParams.get("mobilePreview") === "1";
   const initialScope =
     searchParams.get("scope") === "following" ? "following" : "for-you";
@@ -5013,16 +5027,7 @@ function PageContent() {
         (a, b) => b.createdAt.getTime() - a.createdAt.getTime(),
       );
     } else {
-      // Default: respeita a ordem do servidor (já ordenada por hype score + recência)
-      // mas reordena localmente pelo score de hypes para refletir hypes feitos na sessão
-      const now = Date.now();
-      sorted = [...clouds].sort((a, b) => {
-        const ageA = (now - a.createdAt.getTime()) / 3_600_000;
-        const ageB = (now - b.createdAt.getTime()) / 3_600_000;
-        const scoreA = (a.hypes ?? 0) * 3 + Math.max(0, 1 - ageA / 72) * 10;
-        const scoreB = (b.hypes ?? 0) * 3 + Math.max(0, 1 - ageB / 72) * 10;
-        return scoreB - scoreA;
-      });
+      sorted = clouds;
     }
     // Se veio do Trending com ?q=palavra, coloca as clouds com essa palavra primeiro
     if (trendingQuery) {
@@ -5380,6 +5385,16 @@ function PageContent() {
         )
       : allItems;
   const activeClouds = orderedClouds.filter(isCloudActive);
+  const [mobileTopic, setMobileTopic] = useState<"affinity" | "recent" | "local" | "trending">("affinity");
+  const [mobileTopicsOpen, setMobileTopicsOpen] = useState(false);
+  const location = user?.location?.trim().toLocaleLowerCase("pt-BR");
+  const mobileClouds = mobileTopic === "local"
+    ? activeClouds.filter(cloud => location && cloud.authorLocation?.trim().toLocaleLowerCase("pt-BR") === location)
+    : mobileTopic === "recent"
+      ? [...activeClouds].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+      : mobileTopic === "trending"
+        ? [...activeClouds].sort((a, b) => (b.hypes ?? 0) - (a.hypes ?? 0))
+        : activeClouds;
   const currentCloud =
     activeClouds[
       Math.min(currentCloudIndex, Math.max(0, activeClouds.length - 1))
@@ -5550,86 +5565,49 @@ function PageContent() {
         </div>
       </header>
 
-      {/* Cabeçalho compacto do feed móvel */}
-      <header
-        className={`${mobilePreview ? "grid" : "grid md:hidden"} h-[72px] flex-none grid-cols-[40px_minmax(0,1fr)_40px] items-center gap-1 px-3.5 pt-[max(.5rem,env(safe-area-inset-top))]`}
-      >
-        <Link
-          href={mobilePreview ? "/?mobilePreview=1" : "/"}
-          aria-label="Ir para a página inicial"
-          className="flex h-[38px] w-[38px] items-center justify-center"
-        >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/logo_clouds.png"
-            alt="Clouds Community"
-            className="h-[38px] w-[38px] object-contain"
-          />
-        </Link>
-        <nav
-          aria-label="Categorias do feed"
-          className="flex min-w-0 items-center justify-center gap-3.5 whitespace-nowrap sm:gap-5"
-        >
-          <span className="relative text-[12px] font-bold text-[#B44DFF] sm:text-[13px]">
-            Converse ao vivo
-            <span className="absolute -bottom-3 left-1 right-1 h-1 rounded-full bg-[#A855F7]" />
-          </span>
-          <Link
-            href={mobilePreview ? "/trending?mobilePreview=1" : "/trending"}
-            className="text-[12px] font-semibold text-white/60 sm:text-[13px]"
-          >
-            Em alta
-          </Link>
-          <Link
-            href={mobilePreview ? "/read?mobilePreview=1" : "/read"}
-            className="text-[12px] font-semibold text-white/60 sm:text-[13px]"
-          >
-            Leia Conversas
-          </Link>
-        </nav>
+      <div className={`shrink-0 bg-black px-4 pb-3 pt-[max(.75rem,env(safe-area-inset-top))] ${mobilePreview ? "" : "md:hidden"}`}>
+        <div className="flex items-center gap-3">
+          <img src="/logo_clouds.png" alt="Clouds Community" className="size-9 object-contain" />
+          <button type="button" onClick={() => setModal("search")} className="flex flex-1 items-center justify-between rounded-full bg-white/10 px-4 py-2 text-left text-white/80">Pesquisar por… <SearchIcon s={20} /></button>
+        </div>
+        <div className="my-3 flex items-center justify-between">
+          <h1 className="text-[27px] font-bold tracking-tight">Cloudchats</h1>
+          <button type="button" onClick={requestCreate} aria-label="Criar Cloudchat" className="grid size-11 shrink-0 place-items-center rounded-lg transition hover:bg-white/10">
+            <Image src="/cloud-plus-compact.png" alt="" width={32} height={32} className="object-contain" />
+          </button>
+        </div>
         <button
           type="button"
-          aria-label="Buscar"
-          onClick={() => setModal("search")}
-          className="justify-self-center text-white"
+          aria-label={mobileTopicsOpen ? "Recolher tópicos" : "Tópicos"}
+          aria-expanded={mobileTopicsOpen}
+          aria-controls="cloudchat-topic-filters"
+          onClick={() => setMobileTopicsOpen(open => !open)}
+          className="inline-flex min-h-10 min-w-10 items-center justify-center gap-2 rounded-full bg-white/10 px-3 text-sm hover:bg-white/15"
         >
-          <SearchIcon s={27} />
+          {!mobileTopicsOpen && <span>Tópicos</span>}
+          <span aria-hidden="true" className={`text-lg leading-none motion-safe:transition-transform motion-safe:duration-200 ${mobileTopicsOpen ? "rotate-180" : ""}`}>→</span>
         </button>
-      </header>
-
-      <div className="relative md:hidden">
-        <CloudScopeTabs value={cloudScope} onChange={changeCloudScope} />
-        <div className="absolute right-7 top-1/2 -translate-y-1/2 md:hidden">
-          <InviteCloudsButton compact />
-        </div>
-        {!trendingQuery && (
-          <div
-            className={`${mobilePreview ? "flex" : "flex md:hidden"} absolute left-6 top-1/2 -translate-y-1/2`}
-          >
-            <button
-              type="button"
-              onClick={toggleRecentClouds}
-              aria-pressed={feedOrder === "recent"}
-              title={
-                feedOrder === "recent"
-                  ? "Exibindo as Clouds mais recentes primeiro"
-                  : "Exibir as Clouds mais recentes primeiro"
-              }
-              className={`flex h-8 w-8 items-center justify-center rounded-full border transition-all ${feedOrder === "recent" ? "border-[#A855F7]/70 bg-white/[0.08] text-[#A855F7]" : "border-white/[0.10] bg-[#100825]/80 text-white hover:border-[#A855F7]/45"}`}
-            >
-              <ClockIcon s={15} />
-            </button>
+        <div
+          id="cloudchat-topic-filters"
+          aria-hidden={!mobileTopicsOpen}
+          inert={!mobileTopicsOpen}
+          className={`grid motion-safe:transition-[grid-template-rows,opacity] motion-safe:duration-300 motion-safe:ease-in-out ${mobileTopicsOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}
+        >
+          <div className="min-h-0 overflow-hidden">
+            <div role="group" aria-label="Filtrar Cloudchats" className="flex flex-wrap gap-2 pt-2">
+          {([["affinity","Para você"],["recent","Recentes"],["local","Locais"],["trending","Em alta"]] as const).map(([value,label]) => <button key={value} type="button" aria-pressed={mobileTopic === value} onClick={() => setMobileTopic(value)} className="rounded-full border border-white/20 px-3 py-1.5 text-sm aria-pressed:bg-purple-800">{label}</button>)}
+          {mobileTopic === "local" && !location && <Link href="/settings" className="w-full text-sm text-purple-200">Informe sua localização no perfil para ver Cloudchats locais.</Link>}
+            </div>
           </div>
-        )}
+        </div>
       </div>
-
       <main
         className={`${mobilePreview ? "flex" : "flex md:hidden"} cloud-feed-main`}
       >
         <div className="relative flex h-full min-h-0 flex-1 flex-col">
           <MobileCloudFeed
             key={`${cloudScope}:${feedOrder}`}
-            clouds={activeClouds}
+            clouds={mobileClouds}
             focusCloudId={mobileFocusCloudId}
             initialCloudId={requestedCloudId}
             navigationTargetRef={navigationTargetRef}
@@ -6264,7 +6242,7 @@ function PageContent() {
         </div>
       )}
 
-      <MobileAppNav active="home" force={mobilePreview} />
+      <MobileAppNav active="home" force={mobilePreview} minimal />
 
       {authPromptOpen && (
         <GuestCloudSignupModal

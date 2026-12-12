@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import Image from "next/image";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { SendSparkButton, useSparkDestinations } from "./juntos/SendSparkButton";
@@ -13,7 +14,9 @@ const CreateSparkModal = dynamic(
 );
 import { MobileAppNav } from "../components/MobileAppChrome";
 import { UserAvatar, useSessionUser } from "../components/session-user";
-import { FlameIcon } from "../components/FlameIcon";
+import { SequenceTabs } from "./sequence-tabs";
+import { SparkComments } from "./spark-comments";
+import { useSparkWatch } from "./use-spark-watch";
 import {
   formatSparkHandle,
   type ListSparksResponse,
@@ -132,12 +135,17 @@ function PlayOverlayIcon({ s = 32 }: { s?: number }) {
 function SparkFeedCard({
   spark,
   isActive,
+  trackWatch,
   globalMuted,
   isOwn,
   destinations,
   onToggleMute,
   onToggleHype,
   onShare,
+  onCreate,
+  onComments,
+  saved,
+  onSave,
   onDelete,
   sharedNotice,
   hypePending,
@@ -145,18 +153,24 @@ function SparkFeedCard({
 }: {
   spark: SparkItem;
   isActive: boolean;
+  trackWatch: boolean;
   globalMuted: boolean;
   isOwn: boolean;
   destinations: ReturnType<typeof useSparkDestinations>;
   onToggleMute: () => void;
   onToggleHype: (spark: SparkItem) => void;
   onShare: (spark: SparkItem) => void;
+  onCreate: () => void;
+  onComments: () => void;
+  saved: boolean;
+  onSave: () => void;
   onDelete: (spark: SparkItem) => void;
   sharedNotice: boolean;
   hypePending: boolean;
   deletePending: boolean;
 }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const watch = useSparkWatch(spark.id, spark.media.durationMs, trackWatch, isActive);
   const [userPaused, setUserPaused] = useState(false);
   const [isBuffering, setIsBuffering] = useState(false);
 
@@ -241,7 +255,12 @@ function SparkFeedCard({
     spark.media.width / spark.media.height <= 0.65;
 
   const actionRail = (
-    <div className="flex flex-col items-center gap-4">
+    <div className="flex flex-col items-center gap-2 md:gap-4">
+      <Link href="/sparks/sequencias" className="flex flex-col items-center text-xs md:hidden"><span aria-hidden="true" className="text-2xl">↑</span>Sequência</Link>
+      <button type="button" onClick={onCreate} className="flex flex-col items-center text-xs md:hidden">
+        <Image src="/cloud-plus-compact.png" alt="" width={26} height={26} className="object-contain" />
+        Crie
+      </button>
       <button
         type="button"
         disabled={hypePending}
@@ -257,13 +276,16 @@ function SparkFeedCard({
               : "border-white/15 bg-black/45 text-white hover:border-orange-400/50 hover:text-orange-300"
           }`}
         >
-          <FlameIcon s={22} />
+          <span aria-hidden="true" className="text-2xl">{spark.isHypedByMe ? "♥" : "♡"}</span>
         </span>
         <span className="text-[12px] font-semibold tabular-nums text-white drop-shadow">
           {spark.hypesCount}
         </span>
       </button>
 
+      <button type="button" aria-label="Comentários do Spark" onClick={onComments} className="flex flex-col items-center gap-1 text-xs">
+        <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l1.5-4A8.5 8.5 0 1 1 21 11.5Z" /></svg>{spark.commentsCount ?? 0}
+      </button>
       <button
         type="button"
         onClick={() => onShare(spark)}
@@ -278,6 +300,9 @@ function SparkFeedCard({
         </span>
       </button>
 
+      <button type="button" aria-pressed={saved} onClick={onSave} className="flex flex-col items-center text-xs">
+        <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill={saved ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.6"><path d="M6 3h12v18l-6-4-6 4z" /></svg>{saved ? "Salvo" : "Salvar"}
+      </button>
       <button
         type="button"
         onClick={onToggleMute}
@@ -378,18 +403,21 @@ function SparkFeedCard({
             onCanPlay={() => setIsBuffering(false)}
             onTimeUpdate={(event) => {
               const video = event.currentTarget;
+              watch.sample(video);
               if (!video.paused && video.readyState >= 3) {
                 setIsBuffering(false);
               }
             }}
-            onWaiting={() => setIsBuffering(true)}
+            onWaiting={() => { watch.flush(); setIsBuffering(true); }}
+            onSeeking={watch.flush}
+            onEnded={watch.flush}
             onStalled={(event) => {
               const video = event.currentTarget;
               if (isActive && !userPaused && !video.ended) {
                 setIsBuffering(true);
               }
             }}
-            onPause={() => setIsBuffering(false)}
+            onPause={() => { watch.flush(); setIsBuffering(false); }}
             onError={() => setIsBuffering(false)}
             className={`block h-full w-full cursor-pointer object-center ${
               isVerticalSpark
@@ -445,9 +473,28 @@ function SparksFeedContent() {
   const destinations = useSparkDestinations(user?.isGuest ? undefined : user?.id);
   const searchParams = useSearchParams();
   const requestedSparkId = searchParams.get("spark")?.trim() || null;
+  const showSaved = searchParams.get("saved") === "1";
+  const mineParam = searchParams.get("mine") === "1" ? "&mine=1" : "";
 
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const [sparks, setSparks] = useState<SparkItem[]>([]);
+  const [commentSpark, setCommentSpark] = useState<string | null>(null);
+  const savedKey = "clouds:saved-sparks:" + (user?.id ?? "guest");
+  const savedSource = showSaved ? savedKey : null;
+  const [savedIds, setSavedIds] = useState<string[]>([]);
+  useEffect(() => {
+    try {
+      const stored: unknown = JSON.parse(localStorage.getItem(savedKey) ?? "[]");
+      setSavedIds(Array.isArray(stored) ? stored.filter((id): id is string => typeof id === "string") : []);
+    }
+    catch { setSavedIds([]); }
+  }, [savedKey]);
+  function toggleSaved(id: string) {
+    const next = savedIds.includes(id) ? savedIds.filter(item => item !== id) : [...savedIds, id];
+    try { localStorage.setItem(savedKey, JSON.stringify(next)); } catch { /* Keep the state for this visit. */ }
+    setSavedIds(next);
+    if (showSaved) setSparks(current => current.filter(spark => spark.id !== id));
+  }
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -469,7 +516,24 @@ function SparksFeedContent() {
     setLoading(true);
     setError(null);
     try {
-      const response = await fetch("/api/sparks?limit=10", {
+      if (savedSource) {
+        const stored: unknown = JSON.parse(localStorage.getItem(savedSource) ?? "[]");
+        const ids = Array.isArray(stored) ? stored.filter((id): id is string => typeof id === "string") : [];
+        const items = await Promise.all(ids.map(async id => {
+          const response = await fetch("/api/sparks/" + encodeURIComponent(id), { cache: "no-store" });
+          if (response.status === 404) return null;
+          if (!response.ok) throw new Error("Não foi possível carregar os Sparks salvos.");
+          const payload = await response.json() as { spark: SparkItem };
+          return payload.spark;
+        }));
+        const available = items.filter((spark): spark is SparkItem => Boolean(spark));
+        setSparks(available.reverse());
+        setNextCursor(null);
+        setHasMore(false);
+        setActiveSparkId(available[0]?.id ?? null);
+        return;
+      }
+      const response = await fetch("/api/sparks?limit=10" + mineParam, {
         cache: "no-store",
         credentials: "include",
       });
@@ -519,7 +583,7 @@ function SparksFeedContent() {
     } finally {
       setLoading(false);
     }
-  }, [requestedSparkId]);
+  }, [mineParam, requestedSparkId, savedSource]);
 
   useEffect(() => {
     void loadInitialFeed();
@@ -530,7 +594,7 @@ function SparksFeedContent() {
     setLoadingMore(true);
     try {
       const response = await fetch(
-        `/api/sparks?cursor=${encodeURIComponent(nextCursor)}&limit=10`,
+        `/api/sparks?cursor=${encodeURIComponent(nextCursor)}&limit=10${mineParam}`,
         {
           cache: "no-store",
           credentials: "include",
@@ -552,7 +616,7 @@ function SparksFeedContent() {
     } finally {
       setLoadingMore(false);
     }
-  }, [hasMore, loadingMore, nextCursor]);
+  }, [hasMore, loadingMore, mineParam, nextCursor]);
 
   useEffect(() => {
     const scroller = scrollerRef.current;
@@ -771,26 +835,11 @@ function SparksFeedContent() {
     <div
       className="relative flex h-[100dvh] w-full flex-col overflow-hidden text-white"
       style={{
-        background:
-          "radial-gradient(ellipse at 50% 25%, rgba(40,10,120,0.45) 0%, rgba(10,4,30,0.98) 50%, #030208 100%)",
+        background: "#000",
       }}
     >
-      {/* Discreet top bar */}
-      <header className="pointer-events-none absolute inset-x-0 top-0 z-40 flex items-center justify-start px-4 py-3.5 md:px-6 md:py-4">
-        <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-white/10 bg-black/45 px-3.5 py-1.5 backdrop-blur-md">
-          <span className="text-[#C084FC]">
-            <SparkBoltIcon s={18} />
-          </span>
-          <h1
-            className="text-[16px] font-bold tracking-tight text-white"
-            style={{
-              fontFamily: "'Space Grotesk', 'DM Sans', system-ui, sans-serif",
-            }}
-          >
-            Sparks
-          </h1>
-        </div>
-        <Link href="/sparks/juntos" className="pointer-events-auto ml-2 rounded-full border border-white/15 bg-black/55 px-4 py-2 text-sm font-semibold backdrop-blur-md hover:bg-purple-900">Assista junto</Link>
+      <header className="pointer-events-none absolute inset-x-0 top-0 z-40 bg-gradient-to-b from-black/65 px-2 py-3.5">
+        <SequenceTabs active="sparks" />
       </header>
 
       {/* Main vertical feed */}
@@ -824,9 +873,9 @@ function SparksFeedContent() {
               <SparkBoltIcon s={32} />
             </div>
             <h2 className="text-[20px] font-bold text-white">
-              Nenhum Spark publicado ainda
+              {showSaved ? "Nenhum Spark salvo neste dispositivo" : "Nenhum Spark publicado ainda"}
             </h2>
-            <p className="mt-2 max-w-[360px] text-[14px] leading-relaxed text-white/55">
+            {!showSaved && <><p className="mt-2 max-w-[360px] text-[14px] leading-relaxed text-white/55">
               Compartilhe um vídeo MP4 de até 1 minuto para acender a
               comunidade.
             </p>
@@ -837,7 +886,7 @@ function SparksFeedContent() {
             >
               <SparkBoltIcon s={16} />
               Publicar primeiro Spark
-            </button>
+            </button></>}
           </section>
         </main>
       ) : (
@@ -850,7 +899,8 @@ function SparksFeedContent() {
               destinations={destinations}
               key={spark.id}
               spark={spark}
-              isActive={activeSparkId === spark.id}
+              isActive={activeSparkId === spark.id && !commentSpark && !createOpen}
+              trackWatch={Boolean(user && !user.isGuest)}
               globalMuted={globalMuted}
               isOwn={Boolean(
                 user && !user.isGuest && user.id === spark.author.id,
@@ -858,6 +908,10 @@ function SparksFeedContent() {
               onToggleMute={() => setGlobalMuted((muted) => !muted)}
               onToggleHype={(item) => void handleToggleHype(item)}
               onShare={(item) => void handleShare(item)}
+              onCreate={handleOpenCreate}
+              onComments={() => setCommentSpark(spark.id)}
+              saved={savedIds.includes(spark.id)}
+              onSave={() => toggleSaved(spark.id)}
               onDelete={(item) => void handleDelete(item)}
               sharedNotice={sharedSparkId === spark.id}
               hypePending={hypePendingIds.has(spark.id)}
@@ -873,6 +927,9 @@ function SparksFeedContent() {
         </main>
       )}
 
+      {commentSpark && <SparkComments key={commentSpark} id={commentSpark} canComment={Boolean(user && !user.isGuest)}
+        close={() => setCommentSpark(null)} onComment={() => setSparks(current => current.map(item => item.id === commentSpark
+          ? { ...item, commentsCount: (item.commentsCount ?? 0) + 1 } : item))} />}
       {createOpen && (
         <CreateSparkModal
           onClose={() => setCreateOpen(false)}
@@ -887,7 +944,7 @@ function SparksFeedContent() {
         />
       )}
 
-      <MobileAppNav active="sparks" />
+      <MobileAppNav active="sparks" minimal />
     </div>
   );
 }
@@ -896,7 +953,7 @@ export default function SparksPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex h-[100dvh] items-center justify-center bg-[#060410] text-white/60">
+        <div className="flex h-[100dvh] items-center justify-center bg-black text-white/60">
           Carregando Sparks...
         </div>
       }

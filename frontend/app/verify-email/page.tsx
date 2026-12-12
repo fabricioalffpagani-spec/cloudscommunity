@@ -39,7 +39,7 @@ function VerifyEmailContent() {
   }, [refresh, router, searchParams]);
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[#030208] px-5 text-white">
+    <main className="flex min-h-screen items-center justify-center bg-black px-5 text-white">
       <section className="w-full max-w-lg rounded-[28px] border border-white/[0.08] bg-white/[0.03] p-8 text-center shadow-[0_24px_80px_rgba(0,0,0,0.45)]">
         <p className="text-[12px] font-bold uppercase tracking-[0.3em] text-[#FF5C3C]">Validação de email</p>
         <h1 className="mt-4 text-3xl font-semibold">{state === "loading" ? "Só um momento" : state === "success" ? "Tudo certo!" : "Não foi possível validar"}</h1>
@@ -51,5 +51,5 @@ function VerifyEmailContent() {
 }
 
 export default function VerifyEmailPage() {
-  return <Suspense fallback={<main className="min-h-screen bg-[#030208]" />}><VerifyEmailContent /></Suspense>;
+  return <Suspense fallback={<main className="min-h-screen bg-black" />}><VerifyEmailContent /></Suspense>;
 }

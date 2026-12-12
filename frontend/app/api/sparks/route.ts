@@ -5,6 +5,7 @@ export const runtime = "nodejs";
 export async function GET(req: Request) {
   const searchParams = new URL(req.url).searchParams;
   const params = new URLSearchParams();
+  if (searchParams.get("mine") === "1") params.set("mine", "1");
 
   const cursor = searchParams.get("cursor")?.trim();
   if (cursor) params.set("cursor", cursor);

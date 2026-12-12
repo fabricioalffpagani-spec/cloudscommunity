@@ -11,6 +11,7 @@ import { AuthService } from '../auth/auth.service';
 import { CloudMediaStorageService } from '../clouds/cloud-media-storage.service';
 import { PrismaService } from '../infrastructure/prisma/prisma.service';
 import { reserveSparkSlot } from './spark-room-access';
+import { loadSparkAffinity, rankSparks } from './spark-affinity';
 import type {
   CreateSparkInput,
   ListSparksQuery,
@@ -23,6 +24,7 @@ import type {
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const PERSONALIZED_WINDOW = 60;
 
 export const SPARK_MEDIA_LIMITS = {
   allowedMimeType: 'video/mp4',
@@ -46,6 +48,7 @@ type SparkWithRelations = Prisma.SparkGetPayload<{
     _count: {
       select: {
         hypes: true;
+        comments: true;
       };
     };
   };
@@ -226,7 +229,8 @@ export class SparksService {
     }
 
     const roomId = input.roomId;
-    if (roomId !== undefined && !UUID_RE.test(roomId)) throw new BadRequestException('Sala inválida.');
+    if (roomId !== undefined && !UUID_RE.test(roomId))
+      throw new BadRequestException('Sala inválida.');
     const createdSpark = await this.prisma.$transaction(async (tx) => {
       if (roomId) await reserveSparkSlot(tx, roomId, current.user.id);
       const spark = await tx.spark.create({
@@ -262,7 +266,8 @@ export class SparksService {
         });
       }
 
-      if (roomId) await tx.sparkRoomEntry.create({ data: { roomId, sparkId: spark.id } });
+      if (roomId)
+        await tx.sparkRoomEntry.create({ data: { roomId, sparkId: spark.id } });
       return tx.spark.findUniqueOrThrow({
         where: { id: spark.id },
         include: this.sparkInclude(),
@@ -282,6 +287,8 @@ export class SparksService {
     const session = token ? await this.authService.resolveSession(token) : null;
     const viewerId = session && !session.user.isGuest ? session.user.id : null;
 
+    if (query.mine && !viewerId)
+      throw new UnauthorizedException('Entre para ver seus Sparks.');
     const rawLimit = query.limit;
     const limit =
       typeof rawLimit === 'number' && Number.isInteger(rawLimit) && rawLimit > 0
@@ -289,7 +296,21 @@ export class SparksService {
         : SPARK_MEDIA_LIMITS.defaultFeedLimit;
 
     const cursor = query.cursor?.trim() || undefined;
-    if (cursor && !UUID_RE.test(cursor)) {
+    const personalized = cursor?.startsWith('p~')
+      ? cursor.split('~').slice(1)
+      : null;
+    if (
+      personalized &&
+      (!viewerId ||
+        query.mine ||
+        personalized.length < 2 ||
+        personalized.length > PERSONALIZED_WINDOW + 1 ||
+        (personalized[0] !== '-' && !UUID_RE.test(personalized[0])) ||
+        !personalized.slice(1).every((id) => UUID_RE.test(id)))
+    ) {
+      throw new BadRequestException({ message: 'Cursor inválido.' });
+    }
+    if (cursor && !personalized && !UUID_RE.test(cursor)) {
       throw new BadRequestException({ message: 'Cursor inválido.' });
     }
 
@@ -301,28 +322,66 @@ export class SparksService {
         ? query.offset
         : undefined;
 
-    const rows = await this.prisma.spark.findMany({
-      where: {
-        deletedAt: null,
-        roomOnly: false,
-        media: {
-          is: {
-            status: CloudMediaStatus.READY,
-            deletedAt: null,
-          },
+    const where: Prisma.SparkWhereInput = {
+      deletedAt: null,
+      roomOnly: false,
+      ...(query.mine && viewerId ? { authorId: viewerId } : {}),
+      media: {
+        is: {
+          status: CloudMediaStatus.READY,
+          deletedAt: null,
         },
       },
-      include: this.sparkInclude(),
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      take: limit + 1,
-      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
-      ...(offset !== undefined ? { skip: offset } : {}),
-    });
-
-    const hasMore = rows.length > limit;
-    const pageRows = hasMore ? rows.slice(0, limit) : rows;
-    const nextCursor =
-      hasMore && pageRows.length > 0 ? pageRows[pageRows.length - 1].id : null;
+    };
+    const affinity =
+      viewerId && !query.mine && !cursor && offset === undefined
+        ? await loadSparkAffinity(this.prisma, viewerId)
+        : null;
+    let pageRows: SparkWithRelations[];
+    let nextCursor: string | null;
+    if (personalized) {
+      const [tail, ...ids] = personalized;
+      const rows = await this.prisma.spark.findMany({
+        where: { ...where, id: { in: ids } },
+        include: this.sparkInclude(),
+      });
+      const byId = new Map(rows.map((row) => [row.id, row]));
+      const remaining = [...new Set(ids)].flatMap((id) => {
+        const row = byId.get(id);
+        return row ? [row] : [];
+      });
+      pageRows = remaining.slice(0, limit);
+      nextCursor =
+        remaining.length > limit
+          ? ['p', tail, ...remaining.slice(limit).map((row) => row.id)].join(
+              '~',
+            )
+          : tail === '-'
+            ? null
+            : tail;
+    } else {
+      const windowSize = affinity?.authors.size ? PERSONALIZED_WINDOW : limit;
+      const rows = await this.prisma.spark.findMany({
+        where,
+        include: this.sparkInclude(),
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: windowSize + 1,
+        ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+        ...(offset !== undefined ? { skip: offset } : {}),
+      });
+      const window = rows.slice(0, windowSize);
+      const tail = rows.length > windowSize ? window.at(-1)!.id : '-';
+      const ranked =
+        windowSize > limit && affinity ? rankSparks(window, affinity) : window;
+      pageRows = ranked.slice(0, limit);
+      nextCursor =
+        ranked.length > limit
+          ? ['p', tail, ...ranked.slice(limit).map((row) => row.id)].join('~')
+          : tail === '-'
+            ? null
+            : tail;
+    }
+    const hasMore = nextCursor !== null;
 
     const hypedIds = new Set<string>();
     if (viewerId && pageRows.length > 0) {
@@ -390,6 +449,70 @@ export class SparksService {
       ok: true,
       spark: this.mapSpark(spark, isHypedByMe),
     };
+  }
+
+  async comments(sparkId: string) {
+    await this.requirePublicSpark(sparkId);
+    return this.prisma.sparkComment.findMany({
+      where: { sparkId },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: 100,
+      select: {
+        id: true,
+        body: true,
+        author: { select: { profile: { select: { username: true } } } },
+      },
+    });
+  }
+
+  async recordWatch(token: string | null, sparkId: string, watchedMs: unknown) {
+    const { user } = await this.requireRegisteredSession(token);
+    if (
+      typeof watchedMs !== 'number' ||
+      !Number.isInteger(watchedMs) ||
+      watchedMs < 1
+    )
+      throw new BadRequestException('Tempo assistido inválido.');
+    const { media } = await this.requirePublicSpark(sparkId);
+    if (watchedMs > media.durationMs)
+      throw new BadRequestException('Tempo assistido excede a duração.');
+    await this.prisma.$executeRaw`
+      INSERT INTO "SparkWatchProgress" ("userId", "sparkId", "watchedMs", "updatedAt")
+      VALUES (${user.id}::uuid, ${sparkId}::uuid, ${watchedMs}, CURRENT_TIMESTAMP)
+      ON CONFLICT ("userId", "sparkId") DO UPDATE SET
+        "watchedMs" = EXCLUDED."watchedMs", "updatedAt" = EXCLUDED."updatedAt"
+      WHERE EXCLUDED."watchedMs" > "SparkWatchProgress"."watchedMs"
+    `;
+    return { ok: true };
+  }
+
+  async comment(token: string | null, sparkId: string, value: unknown) {
+    const session = await this.requireRegisteredSession(token);
+    const body = typeof value === 'string' ? value.trim() : '';
+    if (!body || body.length > 1000)
+      throw new BadRequestException(
+        'Escreva um comentário de até 1000 caracteres.',
+      );
+    await this.requirePublicSpark(sparkId);
+    return this.prisma.sparkComment.create({
+      data: { sparkId, authorId: session.user.id, body },
+      select: { id: true },
+    });
+  }
+
+  private async requirePublicSpark(id: string) {
+    if (!UUID_RE.test(id)) throw new NotFoundException('Spark não encontrado.');
+    const spark = await this.prisma.spark.findFirst({
+      where: {
+        id,
+        roomOnly: false,
+        deletedAt: null,
+        media: { is: { status: 'READY', deletedAt: null } },
+      },
+      select: { media: { select: { durationMs: true } } },
+    });
+    if (!spark?.media) throw new NotFoundException('Spark não encontrado.');
+    return { media: spark.media };
   }
 
   async toggleHype(
@@ -520,6 +643,7 @@ export class SparksService {
       _count: {
         select: {
           hypes: true,
+          comments: true,
         },
       },
     };
@@ -572,6 +696,7 @@ export class SparksService {
         durationMs: media.durationMs,
       },
       hypesCount: spark._count.hypes,
+      commentsCount: spark._count.comments ?? 0,
       isHypedByMe,
     };
   }

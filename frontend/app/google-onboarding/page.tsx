@@ -112,10 +112,9 @@ export default function GoogleOnboardingPage() {
 
   return (
     <main
-      className="flex min-h-screen items-center justify-center bg-[#030208] px-5 py-10 text-white"
+      className="flex min-h-screen items-center justify-center bg-black px-5 py-10 text-white"
       style={{
-        background:
-          "radial-gradient(ellipse at 50% 15%, rgba(91,33,182,.48), transparent 55%), #030208",
+        background: "#000",
       }}
     >
       <section className="w-full max-w-lg rounded-[32px] border border-white/10 bg-[#12101d]/95 p-6 shadow-2xl sm:p-9">

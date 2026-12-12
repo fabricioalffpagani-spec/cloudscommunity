@@ -85,10 +85,9 @@ export default function OnboardingPage() {
 
   return (
     <main
-      className="flex min-h-screen items-center justify-center bg-[#030208] px-5 py-10 text-white"
+      className="flex min-h-screen items-center justify-center bg-black px-5 py-10 text-white"
       style={{
-        background:
-          "radial-gradient(ellipse at 50% 15%, rgba(91,33,182,.48), transparent 55%), #030208",
+        background: "#000",
       }}
     >
       <section className="w-full max-w-3xl rounded-[32px] border border-white/[.1] bg-[#12101d]/90 p-6 shadow-[0_30px_100px_rgba(0,0,0,.5)] sm:p-10">

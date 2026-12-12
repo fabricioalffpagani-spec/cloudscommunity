@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { ForwardToContactModal, type ForwardContact } from "../../components/ForwardToContactModal";
 import type { Clip } from "./room-ui";
 
-export function ForwardSpark({ clip, roomId, onClose }: { clip: Clip; roomId: string; onClose: () => void }) {
+export function ForwardSpark({ clip, roomId, sequence = false, onClose }: { clip: Clip; roomId: string; sequence?: boolean; onClose: () => void }) {
   const [contacts, setContacts] = useState<ForwardContact[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -18,7 +18,7 @@ export function ForwardSpark({ clip, roomId, onClose }: { clip: Clip; roomId: st
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, []);
-  const path = clip.roomOnly ? "/sparks/juntos?room=" + roomId + "&spark=" + clip.id : "/sparks?spark=" + clip.id;
+  const path = clip.roomOnly ? (sequence ? "/sparks/sequencias?id=" : "/sparks/juntos?room=") + roomId + "&spark=" + clip.id : "/sparks?spark=" + clip.id;
   const url = new URL(path, window.location.origin).href;
   const title = clip.caption || "Spark de " + clip.author;
   return <ForwardToContactModal title="Encaminhar Spark" preview={title} label={title} url={url}

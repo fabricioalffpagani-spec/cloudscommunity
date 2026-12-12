@@ -448,15 +448,20 @@ export class CloudService {
       .filter((item) => item.affinity === 0)
       .sort((a, b) => b.popularity - a.popularity);
     const chosen = new Set<string>();
-    const diversified = scored.flatMap((item, index) => {
-      const candidate =
-        index % 5 === 4
-          ? (discovery.find((entry) => !chosen.has(entry.cloud.id)) ?? item)
-          : item;
-      if (chosen.has(candidate.cloud.id)) return [];
+    const diversified: typeof scored = [];
+    let rankedIndex = 0;
+    while (diversified.length < scored.length) {
+      let candidate =
+        diversified.length % 5 === 4
+          ? discovery.find((entry) => !chosen.has(entry.cloud.id))
+          : undefined;
+      if (!candidate) {
+        while (chosen.has(scored[rankedIndex].cloud.id)) rankedIndex++;
+        candidate = scored[rankedIndex++];
+      }
       chosen.add(candidate.cloud.id);
-      return [candidate];
-    });
+      diversified.push(candidate);
+    }
     const userHypeIds = new Set(userHypes.map((hype) => hype.cloudId));
     const followingIds = new Set(
       following.map(({ followingId }) => followingId),

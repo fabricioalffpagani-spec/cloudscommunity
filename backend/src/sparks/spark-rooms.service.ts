@@ -14,6 +14,8 @@ import { PrismaService } from '../infrastructure/prisma/prisma.service';
 import { PushNotificationsService } from '../infrastructure/push/push-notifications.service';
 import { lockRoom, requireMember, reserveSparkSlot } from './spark-room-access';
 
+import { loadSparkAffinity, sparkRelevance } from './spark-affinity';
+
 type Input = Record<string, unknown>;
 const profile = {
   select: { profile: { select: { displayName: true, username: true } } },
@@ -71,13 +73,51 @@ export class SparkRoomsService implements OnModuleInit, OnModuleDestroy {
     return id;
   }
 
-  async list(userId: string | null, roomId?: string) {
+  async list(userId: string | null, roomId?: string, sequences = false) {
+    const following =
+      userId && (sequences || roomId)
+        ? await this.db.follow.findMany({
+            where: { followerId: userId },
+            select: { followingId: true },
+          })
+        : [];
+    const followedHosts = new Set(following.map((entry) => entry.followingId));
+    const visibleSequence: Prisma.SparkRoomWhereInput = {
+      expiresAt: { gt: new Date() },
+      ...(userId
+        ? {
+            host: {
+              blockedUsers: { none: { blockedId: userId } },
+              blockedByUsers: { none: { blockerId: userId } },
+            },
+          }
+        : {}),
+      OR: [
+        { publicSequence: true },
+        {
+          hostId: {
+            in: [...followedHosts, ...(userId ? [userId] : [])],
+          },
+        },
+      ],
+    };
     const rooms = await this.db.sparkRoom.findMany({
-      where: roomId ? { id: roomId } : undefined,
+      where: roomId
+        ? { id: roomId, OR: [{ expiresAt: null }, visibleSequence] }
+        : sequences
+          ? visibleSequence
+          : { expiresAt: null },
+      omit: { notifiedAt: true },
       include: {
-        host: { select: { profile: { select: { displayName: true, username: true, avatarUrl: true } } } },
+        host: {
+          select: {
+            profile: {
+              select: { displayName: true, username: true, avatarUrl: true },
+            },
+          },
+        },
         members: {
-          where: { userId: userId ?? '00000000-0000-0000-0000-000000000000' },
+          where: userId ? { userId } : { userId: { in: [] } },
           select: { banned: true, spectator: true },
         },
         _count: {
@@ -89,26 +129,97 @@ export class SparkRoomsService implements OnModuleInit, OnModuleDestroy {
       },
       orderBy: { opensAt: 'desc' },
     });
-    return rooms.map(
-      ({ members, host, _count, notifiedAt: _notified, ...room }) => ({
-        ...room,
-        hostName: host.profile?.displayName,
-        hostUsername: host.profile?.username,
-        hostAvatarUrl: host.profile?.avatarUrl,
-        spectator: members[0]?.spectator ?? false,
-        joined: members[0]?.banned === false,
-        banned: members[0]?.banned === true,
-        memberCount: _count.members,
-        sparkCount: _count.entries,
-        isHost: userId === room.hostId,
-      }),
-    );
+    return rooms.map(({ members, host, _count, ...room }) => ({
+      ...room,
+      hostName: host.profile?.displayName,
+      hostUsername: host.profile?.username,
+      hostAvatarUrl: host.profile?.avatarUrl,
+      spectator: members[0]?.spectator ?? false,
+      joined: members[0]?.banned === false,
+      banned: members[0]?.banned === true,
+      memberCount: _count.members,
+      sparkCount: _count.entries,
+      isHost: userId === room.hostId,
+      followingHost: followedHosts.has(room.hostId),
+    }));
+  }
+
+  async sequences(userId: string | null) {
+    const rooms = await this.list(userId, undefined, true);
+    const affinity = await loadSparkAffinity(this.db, userId);
+    const entries = await this.db.sparkRoomEntry.findMany({
+      where: {
+        roomId: {
+          in: rooms
+            .filter((room) => room.publicSequence)
+            .map((room) => room.id),
+        },
+        spark: playable,
+      },
+      select: {
+        roomId: true,
+        spark: {
+          select: {
+            id: true,
+            authorId: true,
+            caption: true,
+            _count: {
+              select: {
+                hypes: {
+                  where: {
+                    createdAt: { gte: new Date(Date.now() - 86400000) },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+    const popularity = new Map<string, number>();
+    const relevance = new Map<string, number[]>();
+    for (const { roomId, spark } of entries) {
+      popularity.set(
+        roomId,
+        (popularity.get(roomId) ?? 0) + spark._count.hypes,
+      );
+      const values = relevance.get(roomId) ?? [];
+      values.push(sparkRelevance(spark, affinity));
+      relevance.set(roomId, values);
+    }
+    return rooms
+      .filter((room) => !room.banned)
+      .map((room) => {
+        const [best = 0, second = 0] = (relevance.get(room.id) ?? []).sort(
+          (a, b) => b - a,
+        );
+        const hypes = popularity.get(room.id) ?? 0;
+        const affinityScore = best + second / 2;
+        const recommended =
+          room.publicSequence &&
+          !room.isHost &&
+          (affinityScore >= 2.5 || hypes >= 5);
+        return {
+          room: { ...room, recommended },
+          score: affinityScore + Math.log1p(hypes),
+        };
+      })
+      .filter(
+        ({ room }) => room.isHost || room.followingHost || room.recommended,
+      )
+      .sort(
+        (a, b) =>
+          Number(b.room.isHost || b.room.followingHost) -
+            Number(a.room.isHost || a.room.followingHost) || b.score - a.score,
+      )
+      .map(({ room }) => room);
   }
 
   async detail(userId: string | null, id: string) {
     const [room] = await this.list(userId, id);
     if (!room) throw new NotFoundException('Sala não encontrada.');
-    if (!room.joined) return { room, serverTime: Date.now() };
+    if (room.banned || (!room.joined && !room.expiresAt))
+      return { room, serverTime: Date.now() };
     const [queue, messages, members, reactions] = await Promise.all([
       this.db.sparkRoomEntry.findMany({
         where: { roomId: id, spark: playable },
@@ -120,7 +231,10 @@ export class SparkRoomsService implements OnModuleInit, OnModuleDestroy {
               authorId: true,
               caption: true,
               roomOnly: true,
-              hypes: { where: { userId: userId! }, select: { id: true } },
+              hypes: {
+                where: userId ? { userId } : { userId: { in: [] } },
+                select: { id: true },
+              },
               _count: { select: { hypes: true } },
               author: profile,
               media: { select: { url: true, durationMs: true } },
@@ -139,10 +253,19 @@ export class SparkRoomsService implements OnModuleInit, OnModuleDestroy {
             where: { roomId: id, banned: false },
             select: { userId: true, user: profile },
           })
-        : [],
+        : Promise.resolve<
+            Prisma.SparkRoomMemberGetPayload<{
+              select: { userId: true; user: typeof profile };
+            }>[]
+          >([]),
       this.db.sparkRoomReaction.findMany({
-        where: { roomId: id, createdAt: { gt: new Date(Date.now() - reactionLifetimeMs) } },
-        orderBy: { createdAt: 'desc' }, take: 40, select: reactionFields,
+        where: {
+          roomId: id,
+          createdAt: { gt: new Date(Date.now() - reactionLifetimeMs) },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 40,
+        select: reactionFields,
       }),
     ]);
     const live = room.opensAt.getTime() <= Date.now();
@@ -156,17 +279,18 @@ export class SparkRoomsService implements OnModuleInit, OnModuleDestroy {
         roomOnly: spark.roomOnly,
         liked: spark.hypes.length > 0,
         likes: spark._count.hypes,
-        author: spark.author.profile?.displayName || spark.author.profile?.username || spark.authorId,
+        author:
+          spark.author.profile?.displayName ||
+          spark.author.profile?.username ||
+          spark.authorId,
         url: live ? spark.media?.url : undefined,
         durationMs: spark.media!.durationMs,
       })),
-      messages: messages
-        .reverse()
-        .map((m) => ({
-          id: m.id,
-          body: m.body,
-          author: m.user.profile?.displayName,
-        })),
+      messages: messages.reverse().map((m) => ({
+        id: m.id,
+        body: m.body,
+        author: m.user.profile?.displayName,
+      })),
       members: members.map((m) => ({
         id: m.userId,
         name: m.user.profile?.displayName,
@@ -178,12 +302,23 @@ export class SparkRoomsService implements OnModuleInit, OnModuleDestroy {
   async destinations(userId: string) {
     const rooms = await this.db.sparkRoom.findMany({
       where: {
-        opensAt: { gt: new Date() },
+        OR: [
+          { expiresAt: null, opensAt: { gt: new Date() } },
+          {
+            expiresAt: { gt: new Date() },
+            OR: [{ publicSequence: true }, { hostId: userId }],
+          },
+        ],
         members: { some: { userId, banned: false, spectator: false } },
       },
       orderBy: [{ opensAt: 'asc' }, { id: 'asc' }],
       select: {
-        id: true, title: true, opensAt: true, perMember: true, host: profile,
+        id: true,
+        title: true,
+        opensAt: true,
+        expiresAt: true,
+        perMember: true,
+        host: profile,
         entries: {
           where: { spark: { authorId: userId, ...playable } },
           select: { sparkId: true },
@@ -192,8 +327,9 @@ export class SparkRoomsService implements OnModuleInit, OnModuleDestroy {
     });
     return rooms.map(({ host, entries, ...room }) => ({
       ...room,
-      hostName: host.profile?.displayName ?? host.profile?.username ?? 'anfitrião',
-      selectedIds: entries.map(entry => entry.sparkId),
+      hostName:
+        host.profile?.displayName ?? host.profile?.username ?? 'anfitrião',
+      selectedIds: entries.map((entry) => entry.sparkId),
     }));
   }
 
@@ -211,10 +347,14 @@ export class SparkRoomsService implements OnModuleInit, OnModuleDestroy {
   }
 
   create(hostId: string, input: Input) {
-    const opensAt = new Date(
-      typeof input.opensAt === 'string' ? input.opensAt : '',
-    );
-    if (!(opensAt.getTime() > Date.now()))
+    const isSequence = input.durationMinutes !== undefined;
+    const minutes = isSequence ? positive(input.durationMinutes) : 0;
+    if (minutes > 1440)
+      throw new BadRequestException('A sequência pode durar até 24 horas.');
+    const opensAt = isSequence
+      ? new Date()
+      : new Date(typeof input.opensAt === 'string' ? input.opensAt : '');
+    if (!isSequence && !(opensAt.getTime() > Date.now()))
       throw new BadRequestException(
         'Escolha um horário de abertura no futuro.',
       );
@@ -222,6 +362,13 @@ export class SparkRoomsService implements OnModuleInit, OnModuleDestroy {
       data: {
         hostId,
         opensAt,
+        ...(isSequence
+          ? {
+              expiresAt: new Date(opensAt.getTime() + minutes * 60000),
+              publicSequence: input.publicSequence === true,
+              notifiedAt: opensAt,
+            }
+          : {}),
         title: textField(
           input.title,
           100,
@@ -241,21 +388,65 @@ export class SparkRoomsService implements OnModuleInit, OnModuleDestroy {
   }
 
   async join(userId: string, roomId: string, role: unknown = 'collaborator') {
-    if (role !== 'spectator' && role !== 'collaborator') throw new BadRequestException('Modo de participação inválido.');
+    if (role !== 'spectator' && role !== 'collaborator')
+      throw new BadRequestException('Modo de participação inválido.');
     const notice = await this.db.$transaction(async (tx) => {
       const room = await lockRoom(tx, roomId);
+      if (
+        room.expiresAt &&
+        room.hostId !== userId &&
+        (await tx.userBlock.findFirst({
+          where: {
+            OR: [
+              { blockerId: room.hostId, blockedId: userId },
+              { blockerId: userId, blockedId: room.hostId },
+            ],
+          },
+          select: { blockerId: true },
+        }))
+      )
+        throw new ForbiddenException('Esta sequência está indisponível.');
+      if (room.expiresAt && !room.publicSequence && room.hostId !== userId) {
+        const follows = await tx.follow.findUnique({
+          where: {
+            followerId_followingId: {
+              followerId: userId,
+              followingId: room.hostId,
+            },
+          },
+        });
+        if (!follows || role === 'collaborator')
+          throw new ForbiddenException(
+            'Esta sequência aceita contribuições apenas do criador.',
+          );
+      }
       const existing = await tx.sparkRoomMember.findUnique({
         where: { roomId_userId: { roomId, userId } },
       });
       if (existing?.banned)
         throw new ForbiddenException('O anfitrião removeu você desta sala.');
-      if (existing) return;
+      if (existing) {
+        if (
+          room.expiresAt &&
+          room.publicSequence &&
+          existing.spectator &&
+          role === 'collaborator'
+        ) {
+          await tx.sparkRoomMember.update({
+            where: { roomId_userId: { roomId, userId } },
+            data: { spectator: false },
+          });
+        }
+        return;
+      }
       const count = await tx.sparkRoomMember.count({
         where: { roomId, ...active },
       });
       if (room.capacity && count >= room.capacity)
         throw new BadRequestException('Esta sala está lotada.');
-      await tx.sparkRoomMember.create({ data: { userId, roomId, spectator: role === 'spectator' } });
+      await tx.sparkRoomMember.create({
+        data: { userId, roomId, spectator: role === 'spectator' },
+      });
       if (room.opensAt.getTime() > Date.now())
         return this.notify(
           tx,
@@ -328,13 +519,13 @@ export class SparkRoomsService implements OnModuleInit, OnModuleDestroy {
       if (remove) {
         const room = await lockRoom(tx, roomId);
         await requireMember(tx, roomId, userId);
-        if (room.opensAt.getTime() <= Date.now())
+        if (!room.expiresAt && room.opensAt.getTime() <= Date.now())
           throw new BadRequestException('A sequência já começou.');
         await tx.sparkRoomEntry.deleteMany({
           where: { roomId, sparkId, spark: { authorId: userId } },
         });
       } else {
-        await reserveSparkSlot(tx, roomId, userId);
+        await reserveSparkSlot(tx, roomId, userId, sparkId);
         const spark = await tx.spark.findFirst({
           where: {
             id: sparkId,
@@ -355,12 +546,21 @@ export class SparkRoomsService implements OnModuleInit, OnModuleDestroy {
   }
 
   async like(userId: string, roomId: string, sparkId: string, liked: unknown) {
-    if (typeof liked !== 'boolean') throw new BadRequestException('Curtida inválida.');
-    return this.db.$transaction(async tx => {
+    if (typeof liked !== 'boolean')
+      throw new BadRequestException('Curtida inválida.');
+    return this.db.$transaction(async (tx) => {
+      await lockRoom(tx, roomId);
       await requireMember(tx, roomId, userId);
-      const entry = await tx.sparkRoomEntry.findFirst({ where: { roomId, sparkId, spark: playable }, select: { position: true } });
+      const entry = await tx.sparkRoomEntry.findFirst({
+        where: { roomId, sparkId, spark: playable },
+        select: { position: true },
+      });
       if (!entry) throw new NotFoundException('Spark indisponível nesta sala.');
-      if (liked) await tx.sparkHype.createMany({ data: [{ sparkId, userId }], skipDuplicates: true });
+      if (liked)
+        await tx.sparkHype.createMany({
+          data: [{ sparkId, userId }],
+          skipDuplicates: true,
+        });
       else await tx.sparkHype.deleteMany({ where: { sparkId, userId } });
       return { ok: true };
     });
@@ -391,11 +591,17 @@ export class SparkRoomsService implements OnModuleInit, OnModuleDestroy {
     if (typeof emoji !== 'string' || !roomEmojis.has(emoji)) {
       throw new BadRequestException('Escolha um emoji da sala.');
     }
-    return this.db.$transaction(async tx => {
+    return this.db.$transaction(async (tx) => {
       const room = await lockRoom(tx, roomId);
       await requireMember(tx, roomId, userId);
-      if (room.opensAt.getTime() > Date.now()) throw new BadRequestException('As reações começam quando a sala abrir.');
-      return tx.sparkRoomReaction.create({ data: { roomId, emoji }, select: reactionFields });
+      if (room.opensAt.getTime() > Date.now())
+        throw new BadRequestException(
+          'As reações começam quando a sala abrir.',
+        );
+      return tx.sparkRoomReaction.create({
+        data: { roomId, emoji },
+        select: reactionFields,
+      });
     });
   }
 
@@ -441,7 +647,9 @@ export class SparkRoomsService implements OnModuleInit, OnModuleDestroy {
     if (this.processing) return;
     this.processing = true;
     try {
-      await this.db.sparkRoomReaction.deleteMany({ where: { createdAt: { lt: new Date(Date.now() - reactionLifetimeMs) } } });
+      await this.db.sparkRoomReaction.deleteMany({
+        where: { createdAt: { lt: new Date(Date.now() - reactionLifetimeMs) } },
+      });
       const due = await this.db.sparkRoom.findMany({
         where: { opensAt: { lte: new Date() }, notifiedAt: null },
         take: 50,

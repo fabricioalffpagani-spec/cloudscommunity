@@ -311,9 +311,11 @@ export function MobileAppNav(props: Parameters<typeof MobileAppNavContent>[0]) {
 function MobileAppNavContent({
   active,
   force = false,
+  minimal = false,
 }: {
   active?: "home" | "messages" | "sparks" | "trending" | "profile";
   force?: boolean;
+  minimal?: boolean;
 }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -376,7 +378,7 @@ function MobileAppNavContent({
 
   return (
     <nav
-      className={`fixed inset-x-0 bottom-0 z-50 grid grid-cols-5 items-center border-t border-white/[.08] bg-[#060410]/95 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur-md ${force ? "" : "md:hidden"}`}
+      className={`fixed inset-x-0 bottom-0 z-50 grid ${minimal ? "grid-cols-4 bg-black" : "grid-cols-5 bg-black"} items-center border-t border-white/[.12] px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur-md ${force ? "" : "md:hidden"}`}
       aria-label="Navegação móvel"
     >
       <Link
@@ -387,7 +389,7 @@ function MobileAppNavContent({
         <HomeIcon />
         <span className="text-[11px] font-semibold leading-none">Início</span>
       </Link>
-      <div className={`flex justify-center py-1 ${color("messages")}`}>
+      <div className={`flex justify-center py-1 ${minimal ? "order-3" : ""} ${color("messages")}`}>
         <MessagesNavLink
           compact
           active={isActive("messages")}
@@ -395,7 +397,7 @@ function MobileAppNavContent({
           text="Mensagens"
         />
       </div>
-      <Link
+      {!minimal && <Link
         href={`/?create=1${previewSuffix ? "&mobilePreview=1" : ""}`}
         aria-label="Publicar"
         className="mx-auto flex flex-col items-center justify-center gap-1 rounded-2xl bg-[#9333EA] px-3 py-1.5 text-white shadow-[0_4px_16px_rgba(147,51,234,0.45)] transition hover:bg-[#A855F7]"
@@ -410,11 +412,11 @@ function MobileAppNavContent({
         <span className="text-[11px] font-bold leading-none text-white">
           Publicar
         </span>
-      </Link>
+      </Link>}
       <Link
         href={`/sparks${previewSuffix}`}
         aria-label="Sparks"
-        className={`flex flex-col items-center justify-center gap-1 py-1 transition hover:text-[#C084FC] ${color("sparks")}`}
+        className={`flex flex-col items-center justify-center gap-1 py-1 transition hover:text-[#C084FC] ${minimal ? "order-2" : ""} ${color("sparks")}`}
       >
         <SparkIcon />
         <span className="text-[11px] font-semibold leading-none">Sparks</span>
@@ -426,14 +428,14 @@ function MobileAppNavContent({
             ? "Meu perfil, notificações não visualizadas"
             : "Meu perfil"
         }
-        className={`flex flex-col items-center justify-center gap-1 py-1 transition hover:text-[#C084FC] ${color("profile")}`}
+        className={`flex flex-col items-center justify-center gap-1 py-1 transition hover:text-[#C084FC] ${minimal ? "order-4" : ""} ${color("profile")}`}
       >
         <span className="relative inline-flex rounded-full">
           <SessionUserAvatar user={user} size={24} className="rounded-full" />
           {unreadNotifications && (
             <span
               aria-hidden="true"
-              className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-[#A855F7] ring-2 ring-[#060410]"
+              className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-[#A855F7] ring-2 ring-black"
             />
           )}
         </span>

@@ -2258,8 +2258,7 @@ export default function SettingsPage() {
     <div
       className="flex h-[100dvh] min-h-screen flex-col overflow-hidden text-white"
       style={{
-        background:
-          "radial-gradient(ellipse at 50% 30%, rgba(40,10,120,0.60) 0%, rgba(12,4,40,0.98) 45%, #030208 100%)",
+        background: "#000",
       }}
     >
       {searchOpen && <SearchModal onClose={() => setSearchOpen(false)} />}

@@ -36,6 +36,13 @@ export class SparkRoomsController {
     return this.rooms.destinations(await this.member(req));
   }
 
+  @Get('sequences')
+  async sequences(@Req() req: Request) {
+    return this.rooms.sequences(
+      await this.rooms.user(extractSessionToken(req), false),
+    );
+  }
+
   @Get('library')
   async library(@Req() req: Request) {
     return this.rooms.library(await this.member(req));
@@ -49,11 +56,20 @@ export class SparkRoomsController {
     );
   }
   @Post(':id/join')
-  async join(@Req() req: Request, @Param('id', ParseUUIDPipe) id: string, @Body('role') role?: string) {
+  async join(
+    @Req() req: Request,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body('role') role?: string,
+  ) {
     return this.rooms.join(await this.member(req), id, role);
   }
   @Post(':id/sparks/:sparkId/like')
-  async like(@Req() req: Request, @Param('id', ParseUUIDPipe) id: string, @Param('sparkId', ParseUUIDPipe) sparkId: string, @Body('liked') liked: unknown) {
+  async like(
+    @Req() req: Request,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('sparkId', ParseUUIDPipe) sparkId: string,
+    @Body('liked') liked: unknown,
+  ) {
     return this.rooms.like(await this.member(req), id, sparkId, liked);
   }
   @Patch(':id')
@@ -98,7 +114,11 @@ export class SparkRoomsController {
   }
 
   @Post(':id/reactions')
-  async react(@Req() req: Request, @Param('id', ParseUUIDPipe) id: string, @Body() input: Record<string, unknown>) {
+  async react(
+    @Req() req: Request,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() input: Record<string, unknown>,
+  ) {
     return this.rooms.react(await this.member(req), id, input.emoji);
   }
 }

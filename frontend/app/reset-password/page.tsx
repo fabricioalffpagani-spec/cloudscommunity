@@ -43,7 +43,7 @@ function ResetPasswordForm() {
   };
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[#030208] px-5 text-white" style={{ background: "radial-gradient(ellipse at 50% 30%, rgba(40,10,120,0.60) 0%, rgba(12,4,40,0.98) 45%, #030208 100%)" }}>
+    <main className="flex min-h-screen items-center justify-center bg-black px-5 text-white" style={{ background: "#000" }}>
       <section className="w-full max-w-md rounded-[28px] border border-white/[0.08] bg-white/[0.03] p-7 shadow-[0_24px_80px_rgba(0,0,0,0.45)]">
         <p className="text-[12px] font-bold uppercase tracking-[0.25em] text-[#C084FC]">Clouds</p>
         <h1 className="mt-3 text-3xl font-semibold">Crie uma nova senha</h1>
@@ -62,5 +62,5 @@ function ResetPasswordForm() {
 }
 
 export default function ResetPasswordPage() {
-  return <Suspense fallback={<main className="min-h-screen bg-[#030208]" />}><ResetPasswordForm /></Suspense>;
+  return <Suspense fallback={<main className="min-h-screen bg-black" />}><ResetPasswordForm /></Suspense>;
 }

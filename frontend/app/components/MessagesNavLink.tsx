@@ -78,7 +78,7 @@ export function MessagesNavLink({
           <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
         </svg>
         {unreadContacts > 0 && (
-          <span className={`absolute flex items-center justify-center rounded-full bg-[#9333EA] px-1 font-bold leading-none text-white ring-2 ring-[#060410] ${compact ? "-right-2 -top-1.5 h-4 min-w-4 text-[10px]" : "-right-2 -top-2 h-5 min-w-5 text-[11px]"}`}>
+          <span className={`absolute flex items-center justify-center rounded-full bg-[#9333EA] px-1 font-bold leading-none text-white ring-2 ring-black ${compact ? "-right-2 -top-1.5 h-4 min-w-4 text-[10px]" : "-right-2 -top-2 h-5 min-w-5 text-[11px]"}`}>
             {unreadContacts > 99 ? "99+" : unreadContacts}
           </span>
         )}

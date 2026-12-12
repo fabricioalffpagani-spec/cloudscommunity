@@ -542,8 +542,7 @@ export default function SignupPage() {
       data-testid="signup-shell"
       className="min-h-[100dvh] text-white lg:h-[100dvh] lg:min-h-0 lg:overflow-hidden"
       style={{
-        background:
-          "radial-gradient(ellipse at 50% 30%, rgba(40,10,120,0.60) 0%, rgba(12,4,40,0.98) 45%, #030208 100%)",
+        background: "#000",
       }}
     >
       <main className="w-full px-5 py-12 lg:h-full lg:min-h-0 lg:px-0 lg:py-0">

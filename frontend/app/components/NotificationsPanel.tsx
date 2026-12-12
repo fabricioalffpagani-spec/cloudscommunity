@@ -660,7 +660,7 @@ export function NotificationsBell({
         <BellIcon s={28} />
         {label && <span>{label}</span>}
         {unreadCount > 0 && (
-          <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#9333EA] px-1 text-[11px] font-bold leading-none text-white ring-2 ring-[#060410]">
+          <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#9333EA] px-1 text-[11px] font-bold leading-none text-white ring-2 ring-black">
             {unreadCount > 99 ? "99+" : unreadCount}
           </span>
         )}

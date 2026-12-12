@@ -24,6 +24,7 @@ export type SparkItem = {
   author: SparkAuthor;
   media: SparkMedia;
   hypesCount: number;
+  commentsCount?: number;
   isHypedByMe: boolean;
 };
 

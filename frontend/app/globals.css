@@ -2,14 +2,13 @@
 /* compose-watch-validation */
 
 :root {
-  /* Nova paleta — roxo escuro */
   --color-primary: #a855f7;
   --color-primary-hover: #9333ea;
   --color-primary-press: #7c3aed;
   --color-primary-light: #c084fc;
   --color-primary-faint: #e9d5ff;
-  --bg-root: #060410;
-  --bg-nav: #060410;
+  --bg-root: #000;
+  --bg-nav: #000;
   --surface-1: #100828;
   --surface-2: #180d38;
   --surface-3: #1e1248;
@@ -28,7 +27,7 @@
 }
 
 html {
-  background: #030208;
+  background: var(--bg-root);
   overflow-x: clip;
 }
 
@@ -37,12 +36,7 @@ body {
   max-width: 100%;
   overflow-x: clip;
   font-family: "DM Sans", "Inter", "Segoe UI", Arial, sans-serif;
-  background: radial-gradient(
-    ellipse at 50% 30%,
-    rgba(40, 10, 120, 0.6) 0%,
-    rgba(12, 4, 40, 0.98) 45%,
-    #030208 100%
-  );
+  background: var(--bg-root);
   color: var(--text-primary);
 }
 
@@ -439,7 +433,7 @@ textarea {
     height: 100dvh;
     overflow: visible;
     border-right: 1px solid rgb(255 255 255 / 9%);
-    background: rgb(6 4 16 / 28%);
+    background: var(--bg-nav);
   }
   .home-sidebar-inner {
     display: flex;

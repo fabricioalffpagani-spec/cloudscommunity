@@ -45,10 +45,12 @@ export type SparkPayload = {
   author: SparkAuthorPayload;
   media: SparkMediaPayload;
   hypesCount: number;
+  commentsCount: number;
   isHypedByMe: boolean;
 };
 
 export type ListSparksQuery = {
+  mine?: boolean;
   cursor?: string;
   offset?: number;
   limit?: number;

@@ -163,7 +163,7 @@ export function ArchivedConversation({ cloudId }: { cloudId: string }) {
 
   let previousDate = "";
 
-  return <main className="flex h-[100dvh] min-h-screen flex-col overflow-hidden text-white" style={{ background: "radial-gradient(ellipse at 50% 30%, rgba(40,10,120,0.60) 0%, rgba(12,4,40,0.98) 45%, #030208 100%)" }}>
+  return <main className="flex h-[100dvh] min-h-screen flex-col overflow-hidden text-white" style={{ background: "#000" }}>
     <header className="flex shrink-0 flex-wrap items-center gap-1.5 bg-black px-3 pb-3 pt-[max(.75rem,env(safe-area-inset-top))] sm:gap-3 sm:px-4 sm:pb-4 sm:pt-4">
       {fromReadFeed ? <button type="button" onClick={() => router.back()} aria-label="Voltar para Leia" className="flex h-8 w-8 shrink-0 items-center justify-center text-white/70 transition hover:text-white sm:h-9 sm:w-9"><BackIcon /></button> : <Link href={`/read?cloud=${encodeURIComponent(cloudId)}&scope=${readScope}`} aria-label="Voltar para Leia" className="flex h-8 w-8 shrink-0 items-center justify-center text-white/70 transition hover:text-white sm:h-9 sm:w-9"><BackIcon /></Link>}
       <div className="flex min-w-0 flex-1 flex-col gap-1 overflow-hidden">

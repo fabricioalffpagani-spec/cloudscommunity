@@ -48,7 +48,9 @@ const dateLabel = (s: string) =>
 
 function Together({ id }: { id: string | null }) {
   const router = useRouter();
-  const linkedSparkId = useSearchParams().get("spark");
+  const searchParams = useSearchParams();
+  const linkedSparkId = searchParams.get("spark");
+  const showPreparation = searchParams.get("prepare") === "1";
   const { user } = useSessionUser();
   const [rooms, setRooms] = useState<Room[] | null>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
@@ -112,16 +114,16 @@ function Together({ id }: { id: string | null }) {
   }, []);
   const room = detail?.room;
   const elapsed = room ? now - Date.parse(room.opensAt) : 0;
-  const live = elapsed >= 0;
+  const live = Boolean(room && elapsed >= 0);
   const queue = detail?.queue ?? [];
   const ownCount = queue.filter((c) => c.mine).length;
-  const destinations = room?.joined && !live
+  const destinations = room?.joined && !room.spectator && !live
     ? [{ ...room, selectedIds: queue.filter(c => c.mine).map(c => c.id) }]
     : [];
   const previousLive = useRef(live);
   useEffect(() => {
     if (room && live && !previousLive.current) {
-      setModal(null);
+      setModal(current => current === "library" || current === "joined" || current === "upload" ? null : current);
       void refresh();
     }
     previousLive.current = live;
@@ -172,6 +174,7 @@ function Together({ id }: { id: string | null }) {
     </p>
   );
   const close = () => {
+    if (showPreparation && id) router.replace(roomUrl(id));
     setModal(null);
     setError("");
   };
@@ -182,14 +185,16 @@ function Together({ id }: { id: string | null }) {
   const joinAs = (role: "spectator" | "collaborator") => void act(async () => {
     if (!joinTarget) return;
     await request("/" + joinTarget.id + "/join", "POST", { role });
+    const canPrepare = role === "collaborator" && Date.parse(joinTarget.opensAt) > Date.now() + skew.current;
     if (!id) {
       setModal(null);
-      router.push(roomUrl(joinTarget.id));
+      router.push(roomUrl(joinTarget.id) + (canPrepare ? "&prepare=1" : ""));
     } else {
-      setModal(!live && role === "collaborator" ? "joined" : null);
+      setModal(canPrepare ? "joined" : null);
     }
   });
   const linkedSpark = queue.find(clip => clip.id === linkedSparkId);
+  const preparationOpen = Boolean(room?.joined && !room.spectator && !live && (modal === "joined" || (!modal && showPreparation)));
   const sparkActions = (clip: Clip) => <div className="mt-2 flex flex-wrap gap-2">
     <button type="button" aria-pressed={clip.liked} className={secondary} disabled={busy}
       onClick={() => void act(async () => { await request("/" + id + "/sparks/" + clip.id + "/like", "POST", { liked: !clip.liked }); })}>
@@ -199,10 +204,11 @@ function Together({ id }: { id: string | null }) {
   </div>;
   const openLibrary = () => void act(async () => {
     setLibrary(await request<LibraryItem[]>("/library"));
+    if (showPreparation && id) router.replace(roomUrl(id));
     setModal("library");
   });
   return (
-    <div className="min-h-dvh bg-[radial-gradient(ellipse_at_top_left,#281442,#0b0812_60%)] px-4 pb-28 pt-4 text-white sm:px-8">
+    <div className="min-h-dvh bg-black px-4 pb-28 pt-4 text-white sm:px-8">
       <nav aria-label="Abas de Sparks" className="mb-10 flex gap-2">
         <Link href="/sparks" className={secondary}>
           Sparks
@@ -220,7 +226,7 @@ function Together({ id }: { id: string | null }) {
             </button>
           </p>
         )}
-        {!modal && alert}
+        {!modal && !preparationOpen && !linkedSpark?.url && alert}
         {!id && (
           <>
             <header className="flex flex-wrap items-end justify-between gap-4">
@@ -483,16 +489,17 @@ function Together({ id }: { id: string | null }) {
               : "A sequência já começou e o prazo de envio terminou."}</span>
           </button>
           <button className={secondary + " text-left"} disabled={busy} onClick={() => joinAs("spectator")}>
-            Participar como expectador
+            Participar como espectador
             <span className="block text-xs font-normal">Assista à sequência, curta os Sparks e converse no chat.</span>
           </button>
         </div>{alert}
       </Dialog>}
       {forward && id && <ForwardSpark clip={forward} roomId={id} onClose={() => setForward(null)} />}
-      {linkedSpark && live && room?.joined && !modal && !forward && <Dialog title="Spark encaminhado" close={() => router.replace(roomUrl(room.id))}>
+      {linkedSpark?.url && live && room?.joined && !modal && !forward && <Dialog title="Spark encaminhado" close={() => router.replace(roomUrl(room.id))}>
         <video src={linkedSpark.url} controls playsInline className="max-h-[55dvh] w-full rounded-xl bg-black" />
         <p>{linkedSpark.caption}</p><p className="text-sm text-purple-200">Enviado por {linkedSpark.author}</p>
         {sparkActions(linkedSpark)}
+        {alert}
       </Dialog>}
       {(modal === "create" || modal === "settings") && (
         <Dialog
@@ -540,7 +547,7 @@ function Together({ id }: { id: string | null }) {
           </form>
         </Dialog>
       )}
-      {modal === "joined" && room && (
+      {preparationOpen && (
         <Dialog title="Você está na sala" close={close}>
           <p>
             Você tem <strong>{remaining(-elapsed)}</strong> para escolher seus

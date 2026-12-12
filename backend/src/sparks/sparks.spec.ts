@@ -75,6 +75,8 @@ function setupSparksService() {
       delete: jest.fn().mockResolvedValue({ id: 'hype-1' }),
       count: jest.fn().mockResolvedValue(1),
     },
+    sparkComment: { findMany: jest.fn().mockResolvedValue([]) },
+    sparkWatchProgress: { findMany: jest.fn().mockResolvedValue([]) },
     $transaction: jest.fn(),
   };
 
@@ -419,9 +421,9 @@ describe('SparksService', () => {
       const { service, prisma, sparkRecord } = setupSparksService();
       const secondRecord = { ...sparkRecord, id: SPARK_UUID_2 };
       prisma.spark.findMany.mockResolvedValueOnce([sparkRecord, secondRecord]);
-      prisma.sparkHype.findMany.mockResolvedValueOnce([
-        { sparkId: SPARK_UUID },
-      ]);
+      prisma.sparkHype.findMany
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([{ sparkId: SPARK_UUID }]);
 
       const result = await service.listFeed('valid-token', { limit: 1 });
 

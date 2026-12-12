@@ -52,7 +52,7 @@ function PreviewContent({ cloudId }: { cloudId: string }) {
     aria-modal="true"
     aria-label="Prévia da Cloud encerrada"
     onClick={(event) => event.stopPropagation()}
-    className="mx-auto flex h-[100dvh] w-full max-w-3xl flex-col overflow-hidden bg-[#080415] md:h-[min(82dvh,780px)] md:rounded-[28px] md:border md:border-white/10 md:shadow-2xl md:shadow-black/70"
+    className="mx-auto flex h-[100dvh] w-full max-w-3xl flex-col overflow-hidden bg-black md:h-[min(82dvh,780px)] md:rounded-[28px] md:border md:border-white/10 md:shadow-2xl md:shadow-black/70"
   >
     <header className="sticky top-0 z-10 border-b border-white/10 bg-[#100828]/95 px-5 py-5 backdrop-blur-md">
       <Link href="/read" className="text-sm text-[#C084FC]">← Voltar para Leia</Link>

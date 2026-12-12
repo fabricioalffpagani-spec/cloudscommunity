@@ -3007,14 +3007,14 @@ export default function CloudChat({ cloudId, title, duration, createdAt, visibil
 
   if (status === "loading" || loadingCloud) {
     return (
-      <div className="flex h-[100dvh] min-h-screen items-center justify-center text-white" style={{ background: "radial-gradient(ellipse at 50% 30%, rgba(40,10,120,0.60) 0%, rgba(12,4,40,0.98) 45%, #030208 100%)" }}>
+      <div className="flex h-[100dvh] min-h-screen items-center justify-center text-white" style={{ background: "#000" }}>
         Carregando a cloud...
       </div>
     );
   }
 
   return (
-    <div onClick={() => setActionMenuOpen(false)} className="flex h-[100dvh] flex-col overflow-hidden overscroll-none text-white" style={{ background: "radial-gradient(ellipse at 50% 30%, rgba(40,10,120,0.60) 0%, rgba(12,4,40,0.98) 45%, #030208 100%)" }}>
+    <div onClick={() => setActionMenuOpen(false)} className="flex h-[100dvh] flex-col overflow-hidden overscroll-none text-white" style={{ background: "#000" }}>
       <div className="grid shrink-0 grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 bg-black px-4 pb-3 pt-[max(.75rem,env(safe-area-inset-top))] sm:grid-cols-[2.25rem_minmax(0,1fr)_auto] sm:gap-x-3 sm:gap-y-1.5 sm:px-4 sm:pb-4 sm:pt-4">
         <button
           type="button"

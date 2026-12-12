@@ -121,7 +121,7 @@ export default function InvitePage() {
 
   if (loading) {
     return (
-      <div className="fixed inset-0 flex items-center justify-center bg-[#030208]">
+      <div className="fixed inset-0 flex items-center justify-center bg-black">
         <SpinnerIcon />
       </div>
     );
@@ -129,7 +129,7 @@ export default function InvitePage() {
 
   if (error || !cloud) {
     return (
-      <div className="fixed inset-0 flex flex-col items-center justify-center gap-4 bg-[#030208] px-6 text-center">
+      <div className="fixed inset-0 flex flex-col items-center justify-center gap-4 bg-black px-6 text-center">
         <div className="flex h-20 w-20 items-center justify-center rounded-full bg-red-500/10">
           <svg viewBox="0 0 24 24" width={40} height={40} fill="none" stroke="#F87171" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <circle cx="12" cy="12" r="10" />
@@ -151,7 +151,7 @@ export default function InvitePage() {
   }
 
   return (
-    <div className="fixed inset-0 flex flex-col items-center justify-center gap-6 bg-[#030208] px-6">
+    <div className="fixed inset-0 flex flex-col items-center justify-center gap-6 bg-black px-6">
       {/* Background glow */}
       <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
         <div className="h-[340px] w-[340px] rounded-full bg-[#7C3AED]/10 blur-[120px]" />

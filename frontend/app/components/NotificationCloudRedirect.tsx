@@ -29,5 +29,5 @@ export function NotificationCloudRedirect({ cloudId }: { cloudId: string }) {
     return () => { cancelled = true; };
   }, [cloudId, messageId, router]);
 
-  return <div className="flex min-h-screen items-center justify-center bg-[#030208] px-6 text-center text-white">{error ? "Não foi possível abrir esta cloud. Ela pode não estar mais disponível." : "Abrindo a cloud..."}</div>;
+  return <div className="flex min-h-screen items-center justify-center bg-black px-6 text-center text-white">{error ? "Não foi possível abrir esta cloud. Ela pode não estar mais disponível." : "Abrindo a cloud..."}</div>;
 }
