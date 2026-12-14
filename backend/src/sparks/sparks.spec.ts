@@ -4,7 +4,7 @@ import {
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
-import { CloudMediaStatus } from '@prisma/client';
+import { CloudMediaStatus, type Prisma } from '@prisma/client';
 import type { Request } from 'express';
 import { AuthService } from '../auth/auth.service';
 import { CloudMediaStorageService } from '../clouds/cloud-media-storage.service';
@@ -83,7 +83,10 @@ function setupSparksService() {
       deleteMany: jest.fn().mockResolvedValue({ count: 1 }),
       count: jest.fn().mockResolvedValue(1),
     },
-    sparkComment: { findMany: jest.fn().mockResolvedValue([]), create: jest.fn().mockResolvedValue({ id: 'comment-1' }) },
+    sparkComment: {
+      findMany: jest.fn().mockResolvedValue([]),
+      create: jest.fn().mockResolvedValue({ id: 'comment-1' }),
+    },
     sparkReport: {
       createMany: jest.fn().mockResolvedValue({ count: 1 }),
       findUniqueOrThrow: jest.fn().mockResolvedValue({
@@ -361,7 +364,9 @@ describe('SparksService', () => {
       });
       expect(result.ok).toBe(true);
       expect(result.spark.media.sizeBytes).toBe(15_000_000);
-      expect(notifications.publication).toHaveBeenCalledWith(prisma, 'user-1', { sparkId: SPARK_UUID });
+      expect(notifications.publication).toHaveBeenCalledWith(prisma, 'user-1', {
+        sparkId: SPARK_UUID,
+      });
       expect(result.spark.author).toEqual({
         id: 'user-1',
         username: 'ana',
@@ -487,20 +492,31 @@ describe('SparksService', () => {
     it('mantém a curtida ao repetir a mesma intenção e permite removê-la pelo botão', async () => {
       const { service, prisma } = setupSparksService();
       prisma.sparkHype.createMany.mockResolvedValue({ count: 0 });
-      await expect(service.toggleHype('valid-token', SPARK_UUID, true)).resolves.toMatchObject({ hyped: true });
-      await expect(service.toggleHype('valid-token', SPARK_UUID, true)).resolves.toMatchObject({ hyped: true });
+      await expect(
+        service.toggleHype('valid-token', SPARK_UUID, true),
+      ).resolves.toMatchObject({ hyped: true });
+      await expect(
+        service.toggleHype('valid-token', SPARK_UUID, true),
+      ).resolves.toMatchObject({ hyped: true });
       expect(prisma.sparkHype.createMany).toHaveBeenCalledWith({
         data: [{ sparkId: SPARK_UUID, userId: 'user-1' }],
         skipDuplicates: true,
       });
       expect(prisma.sparkHype.delete).not.toHaveBeenCalled();
-      await expect(service.toggleHype('valid-token', SPARK_UUID, false)).resolves.toMatchObject({ hyped: false });
-      expect(prisma.sparkHype.deleteMany).toHaveBeenCalledWith({ where: { sparkId: SPARK_UUID, userId: 'user-1' } });
+      await expect(
+        service.toggleHype('valid-token', SPARK_UUID, false),
+      ).resolves.toMatchObject({ hyped: false });
+      expect(prisma.sparkHype.deleteMany).toHaveBeenCalledWith({
+        where: { sparkId: SPARK_UUID, userId: 'user-1' },
+      });
     });
 
     it('incrementa cliques de envio somente em Sparks públicos disponíveis', async () => {
       const { service, prisma } = setupSparksService();
-      await expect(service.recordShare(SPARK_UUID)).resolves.toEqual({ ok: true, sharesCount: 6 });
+      await expect(service.recordShare(SPARK_UUID)).resolves.toEqual({
+        ok: true,
+        sharesCount: 6,
+      });
       expect(prisma.spark.updateManyAndReturn).toHaveBeenCalledWith({
         where: {
           id: SPARK_UUID,
@@ -512,17 +528,28 @@ describe('SparksService', () => {
         select: { sharesCount: true },
       });
       prisma.spark.updateManyAndReturn.mockResolvedValueOnce([]);
-      await expect(service.recordShare(SPARK_UUID)).rejects.toThrow(NotFoundException);
+      await expect(service.recordShare(SPARK_UUID)).rejects.toThrow(
+        NotFoundException,
+      );
     });
 
     it('registra uma denúncia por espectador e impede a autodenúncia', async () => {
       const { service, prisma, sparkRecord } = setupSparksService();
-      await expect(service.report('valid-token', SPARK_UUID, 'spam')).rejects.toThrow(ForbiddenException);
-      await expect(service.report('valid-token', SPARK_UUID, 'invalid')).rejects.toThrow(BadRequestException);
+      await expect(
+        service.report('valid-token', SPARK_UUID, 'spam'),
+      ).rejects.toThrow(ForbiddenException);
+      await expect(
+        service.report('valid-token', SPARK_UUID, 'invalid'),
+      ).rejects.toThrow(BadRequestException);
       expect(prisma.sparkReport.createMany).not.toHaveBeenCalled();
 
-      prisma.spark.findFirst.mockResolvedValue({ ...sparkRecord, authorId: 'outro-autor' });
-      await expect(service.report('valid-token', SPARK_UUID, 'spam')).resolves.toEqual({ ok: true });
+      prisma.spark.findFirst.mockResolvedValue({
+        ...sparkRecord,
+        authorId: 'outro-autor',
+      });
+      await expect(
+        service.report('valid-token', SPARK_UUID, 'spam'),
+      ).resolves.toEqual({ ok: true });
       expect(prisma.sparkReport.createMany).toHaveBeenCalledWith({
         data: [{ sparkId: SPARK_UUID, reporterId: 'user-1', reason: 'spam' }],
         skipDuplicates: true,
@@ -547,38 +574,60 @@ describe('SparksService', () => {
       } as Awaited<ReturnType<SparkRoomsService['list']>>[number];
       const list = jest.spyOn(rooms, 'list').mockResolvedValue([accessible]);
 
-      await expect(controller.comments(request, sequenceId, SPARK_UUID)).resolves.toEqual([]);
-      expect(prisma.spark.findFirst).toHaveBeenCalledWith(expect.objectContaining({
-        where: expect.objectContaining({
-          id: SPARK_UUID,
-          roomEntries: { some: {
-            roomId: sequenceId,
-            room: expect.any(Object),
-            OR: [{ availableUntil: null }, { availableUntil: { gt: expect.any(Date) } }],
-          } },
-        }),
-      }));
+      await expect(
+        controller.comments(request, sequenceId, SPARK_UUID),
+      ).resolves.toEqual([]);
+      const [{ where }] = prisma.spark.findFirst.mock.calls[0] as [
+        Prisma.SparkFindFirstArgs,
+      ];
+      const entry = where?.roomEntries?.some;
+      expect(where?.id).toBe(SPARK_UUID);
+      expect(entry?.roomId).toBe(sequenceId);
+      expect(entry?.room).toEqual(expect.any(Object));
+      expect(entry?.OR?.[0]?.availableUntil).toBeNull();
+      expect(entry?.OR?.[1]?.availableUntil).toHaveProperty(
+        'gt',
+        expect.any(Date),
+      );
 
       prisma.spark.findFirst.mockResolvedValueOnce(null);
-      await expect(controller.comments(request, sequenceId, SPARK_UUID)).rejects.toThrow(NotFoundException);
+      await expect(
+        controller.comments(request, sequenceId, SPARK_UUID),
+      ).rejects.toThrow(NotFoundException);
 
       prisma.spark.findFirst.mockClear();
       list.mockResolvedValueOnce([{ ...accessible, banned: true }]);
-      await expect(controller.comments(request, sequenceId, SPARK_UUID)).rejects.toThrow(NotFoundException);
-      list.mockResolvedValueOnce([{ ...accessible, expiresAt: new Date(Date.now() - 1) }]);
-      await expect(controller.comments(request, sequenceId, SPARK_UUID)).rejects.toThrow(NotFoundException);
+      await expect(
+        controller.comments(request, sequenceId, SPARK_UUID),
+      ).rejects.toThrow(NotFoundException);
+      list.mockResolvedValueOnce([
+        { ...accessible, expiresAt: new Date(Date.now() - 1) },
+      ]);
+      await expect(
+        controller.comments(request, sequenceId, SPARK_UUID),
+      ).rejects.toThrow(NotFoundException);
       expect(prisma.spark.findFirst).not.toHaveBeenCalled();
     });
 
     it('registra o comentário na sequência e entrega o aviso após concluir a transação', async () => {
-      const { service, prisma, notifications, sparkRecord } = setupSparksService();
+      const { service, prisma, notifications, sparkRecord } =
+        setupSparksService();
       const room = { id: SPARK_UUID_2, hostId: 'host', publicSequence: false };
-      prisma.spark.findFirst.mockResolvedValue({ ...sparkRecord, authorId: 'author' });
+      prisma.spark.findFirst.mockResolvedValue({
+        ...sparkRecord,
+        authorId: 'author',
+      });
       const notice = { users: ['host'] };
       notifications.interaction.mockResolvedValueOnce(notice);
-      await expect(service.comment('valid-token', SPARK_UUID, 'Boa sequência', room)).resolves.toEqual({ id: 'comment-1' });
+      await expect(
+        service.comment('valid-token', SPARK_UUID, 'Boa sequência', room),
+      ).resolves.toEqual({ id: 'comment-1' });
       expect(notifications.interaction).toHaveBeenCalledWith(prisma, {
-        actorUserId: 'user-1', authorId: 'author', sparkId: SPARK_UUID, room, commentId: 'comment-1',
+        actorUserId: 'user-1',
+        authorId: 'author',
+        sparkId: SPARK_UUID,
+        room,
+        commentId: 'comment-1',
       });
       expect(notifications.deliver).toHaveBeenCalledWith(notice);
     });

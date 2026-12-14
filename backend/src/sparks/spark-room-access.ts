@@ -13,10 +13,14 @@ export function sparkContributionLimit(
   userId: string | null,
 ) {
   if (!room.expiresAt) return room.perMember;
-  return room.hostId === userId ? SEQUENCE_CREATOR_LIMIT : SEQUENCE_COLLABORATOR_LIMIT;
+  return room.hostId === userId
+    ? SEQUENCE_CREATOR_LIMIT
+    : SEQUENCE_COLLABORATOR_LIMIT;
 }
 
-export function availableRoomEntry(now = new Date()): Prisma.SparkRoomEntryWhereInput {
+export function availableRoomEntry(
+  now = new Date(),
+): Prisma.SparkRoomEntryWhereInput {
   return { OR: [{ availableUntil: null }, { availableUntil: { gt: now } }] };
 }
 
@@ -70,7 +74,12 @@ export async function reserveSparkSlot(
   )
     return room;
   const count = await tx.sparkRoomEntry.count({
-    where: { roomId, contributorId: userId, spark: { deletedAt: null }, ...availableRoomEntry() },
+    where: {
+      roomId,
+      contributorId: userId,
+      spark: { deletedAt: null },
+      ...availableRoomEntry(),
+    },
   });
   const limit = sparkContributionLimit(room, userId);
   if (count >= limit)

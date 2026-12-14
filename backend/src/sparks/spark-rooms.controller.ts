@@ -107,7 +107,10 @@ export class SparkRoomsController {
     @Param('sparkId', ParseUUIDPipe) sparkId: string,
     @Body('body') body: unknown,
   ) {
-    const room = await this.rooms.requireOpenSequence(await this.member(req), id);
+    const room = await this.rooms.requireOpenSequence(
+      await this.member(req),
+      id,
+    );
     return this.sparks.comment(extractSessionToken(req), sparkId, body, room);
   }
 
@@ -129,7 +132,12 @@ export class SparkRoomsController {
     @Param('sparkId', ParseUUIDPipe) sparkId: string,
     @Param('destinationId', ParseUUIDPipe) destinationId: string,
   ) {
-    return this.rooms.addToOwnSequence(await this.member(req), id, sparkId, destinationId);
+    return this.rooms.addToOwnSequence(
+      await this.member(req),
+      id,
+      sparkId,
+      destinationId,
+    );
   }
   @Post(':id/ban/:userId')
   async ban(

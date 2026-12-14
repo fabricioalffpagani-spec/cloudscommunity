@@ -243,52 +243,58 @@ export class SparksService {
     const roomId = input.roomId;
     if (roomId !== undefined && !UUID_RE.test(roomId))
       throw new BadRequestException('Sala inválida.');
-    const { createdSpark, notice } = await this.prisma.$transaction(async (tx) => {
-      if (roomId) await reserveSparkSlot(tx, roomId, current.user.id);
-      const spark = await tx.spark.create({
-        data: {
-          authorId: current.user.id,
-          caption,
-          ...(roomId ? { roomOnly: true } : {}),
-        },
-        select: { id: true },
-      });
-
-      const linked = await tx.sparkMedia.updateMany({
-        where: {
-          id: pendingMedia.id,
-          ownerId: current.user.id,
-          status: CloudMediaStatus.PENDING,
-          sparkId: null,
-          deletedAt: null,
-        },
-        data: {
-          sparkId: spark.id,
-          status: CloudMediaStatus.READY,
-          sizeBytes:
-            head.contentLength !== null
-              ? BigInt(head.contentLength)
-              : pendingMedia.sizeBytes,
-        },
-      });
-
-      if (linked.count !== 1) {
-        throw new BadRequestException({
-          message: 'Vídeo inválido ou já utilizado em outro Spark.',
+    const { createdSpark, notice } = await this.prisma.$transaction(
+      async (tx) => {
+        if (roomId) await reserveSparkSlot(tx, roomId, current.user.id);
+        const spark = await tx.spark.create({
+          data: {
+            authorId: current.user.id,
+            caption,
+            ...(roomId ? { roomOnly: true } : {}),
+          },
+          select: { id: true },
         });
-      }
 
-      if (roomId)
-        await tx.sparkRoomEntry.create({ data: { roomId, sparkId: spark.id, contributorId: current.user.id } });
-      const createdSpark = await tx.spark.findUniqueOrThrow({
-        where: { id: spark.id },
-        include: this.sparkInclude(),
-      });
-      const notice = roomId
-        ? null
-        : await this.notifications.publication(tx, current.user.id, { sparkId: spark.id });
-      return { createdSpark, notice };
-    });
+        const linked = await tx.sparkMedia.updateMany({
+          where: {
+            id: pendingMedia.id,
+            ownerId: current.user.id,
+            status: CloudMediaStatus.PENDING,
+            sparkId: null,
+            deletedAt: null,
+          },
+          data: {
+            sparkId: spark.id,
+            status: CloudMediaStatus.READY,
+            sizeBytes:
+              head.contentLength !== null
+                ? BigInt(head.contentLength)
+                : pendingMedia.sizeBytes,
+          },
+        });
+
+        if (linked.count !== 1) {
+          throw new BadRequestException({
+            message: 'Vídeo inválido ou já utilizado em outro Spark.',
+          });
+        }
+
+        if (roomId)
+          await tx.sparkRoomEntry.create({
+            data: { roomId, sparkId: spark.id, contributorId: current.user.id },
+          });
+        const createdSpark = await tx.spark.findUniqueOrThrow({
+          where: { id: spark.id },
+          include: this.sparkInclude(),
+        });
+        const notice = roomId
+          ? null
+          : await this.notifications.publication(tx, current.user.id, {
+              sparkId: spark.id,
+            });
+        return { createdSpark, notice };
+      },
+    );
     void this.notifications.deliver(notice);
 
     return {
@@ -468,7 +474,11 @@ export class SparksService {
     };
   }
 
-  async comments(sparkId: string, sequenceId?: string, highlightedComment?: string) {
+  async comments(
+    sparkId: string,
+    sequenceId?: string,
+    highlightedComment?: string,
+  ) {
     await this.requireAvailableSpark(sparkId, sequenceId);
     const select = {
       id: true,
@@ -481,7 +491,11 @@ export class SparksService {
       take: 100,
       select,
     });
-    if (!highlightedComment || !UUID_RE.test(highlightedComment) || recent.some(({ id }) => id === highlightedComment)) {
+    if (
+      !highlightedComment ||
+      !UUID_RE.test(highlightedComment) ||
+      recent.some(({ id }) => id === highlightedComment)
+    ) {
       return recent;
     }
     const highlighted = await this.prisma.sparkComment.findFirst({
@@ -532,7 +546,10 @@ export class SparksService {
           select: { id: true },
         });
         const notice = await this.notifications.interaction(tx, {
-          actorUserId: session.user.id, room, sparkId, authorId: spark.authorId,
+          actorUserId: session.user.id,
+          room,
+          sparkId,
+          authorId: spark.authorId,
           commentId: comment.id,
         });
         return { comment, notice };
@@ -547,7 +564,11 @@ export class SparksService {
     });
   }
 
-  private async requireAvailableSpark(id: string, sequenceId?: string, db: Prisma.TransactionClient = this.prisma) {
+  private async requireAvailableSpark(
+    id: string,
+    sequenceId?: string,
+    db: Prisma.TransactionClient = this.prisma,
+  ) {
     const spark = await db.spark.findFirst({
       where: this.availableSparkWhere(id, sequenceId),
       select: { authorId: true, media: { select: { durationMs: true } } },
@@ -556,13 +577,24 @@ export class SparksService {
     return { authorId: spark.authorId, media: spark.media };
   }
 
-  private availableSparkWhere(id: string, sequenceId?: string): Prisma.SparkWhereInput {
+  private availableSparkWhere(
+    id: string,
+    sequenceId?: string,
+  ): Prisma.SparkWhereInput {
     if (!UUID_RE.test(id)) throw new NotFoundException('Spark não encontrado.');
     const now = new Date();
     return {
       id,
       ...(sequenceId
-        ? { roomEntries: { some: { roomId: sequenceId, ...availableRoomEntry(now), room: { opensAt: { lte: now }, expiresAt: { gt: now } } } } }
+        ? {
+            roomEntries: {
+              some: {
+                roomId: sequenceId,
+                ...availableRoomEntry(now),
+                room: { opensAt: { lte: now }, expiresAt: { gt: now } },
+              },
+            },
+          }
         : { roomOnly: false }),
       deletedAt: null,
       media: { is: { status: CloudMediaStatus.READY, deletedAt: null } },
@@ -579,7 +611,12 @@ export class SparksService {
     return { ok: true, sharesCount: spark.sharesCount };
   }
 
-  async report(token: string | null, sparkId: string, reason: unknown, sequenceId?: string) {
+  async report(
+    token: string | null,
+    sparkId: string,
+    reason: unknown,
+    sequenceId?: string,
+  ) {
     const reporter = await this.requireRegisteredSession(token);
     if (typeof reason !== 'string' || !REPORT_REASONS.has(reason)) {
       throw new BadRequestException('Selecione um motivo para a denúncia.');

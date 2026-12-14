@@ -251,10 +251,23 @@ export class SparkRoomsService implements OnModuleInit, OnModuleDestroy {
               _count: { select: { hypes: true, comments: true } },
               author: {
                 select: {
-                  profile: { select: { displayName: true, username: true, avatarUrl: true } },
+                  profile: {
+                    select: {
+                      displayName: true,
+                      username: true,
+                      avatarUrl: true,
+                    },
+                  },
                 },
               },
-              media: { select: { url: true, durationMs: true, width: true, height: true } },
+              media: {
+                select: {
+                  url: true,
+                  durationMs: true,
+                  width: true,
+                  height: true,
+                },
+              },
             },
           },
         },
@@ -327,7 +340,12 @@ export class SparkRoomsService implements OnModuleInit, OnModuleDestroy {
   async requireOpenSequence(userId: string | null, id: string) {
     const [room] = await this.list(userId, id);
     const now = Date.now();
-    if (!room?.expiresAt || room.banned || room.expiresAt.getTime() <= now || room.opensAt.getTime() > now) {
+    if (
+      !room?.expiresAt ||
+      room.banned ||
+      room.expiresAt.getTime() <= now ||
+      room.opensAt.getTime() > now
+    ) {
       throw new NotFoundException('Sequência indisponível.');
     }
     return { ...room, expiresAt: room.expiresAt };
@@ -355,7 +373,11 @@ export class SparkRoomsService implements OnModuleInit, OnModuleDestroy {
         perMember: true,
         host: profile,
         entries: {
-          where: { contributorId: userId, spark: playable, ...availableRoomEntry() },
+          where: {
+            contributorId: userId,
+            spark: playable,
+            ...availableRoomEntry(),
+          },
           select: { sparkId: true },
         },
       },
@@ -414,14 +436,19 @@ export class SparkRoomsService implements OnModuleInit, OnModuleDestroy {
         2000,
         'Descreva a sala e suas regras (até 2000 caracteres).',
       ),
-      perMember: isSequence ? SEQUENCE_COLLABORATOR_LIMIT : positive(input.perMember),
+      perMember: isSequence
+        ? SEQUENCE_COLLABORATOR_LIMIT
+        : positive(input.perMember),
       capacity: input.capacity == null ? null : positive(input.capacity),
       members: { create: { userId: hostId } },
     };
-    if (!isSequence) return this.db.sparkRoom.create({ data, select: { id: true } });
+    if (!isSequence)
+      return this.db.sparkRoom.create({ data, select: { id: true } });
     const { room, notice } = await this.db.$transaction(async (tx) => {
       const room = await tx.sparkRoom.create({ data, select: { id: true } });
-      const notice = await this.notifications.publication(tx, hostId, { sequenceId: room.id });
+      const notice = await this.notifications.publication(tx, hostId, {
+        sequenceId: room.id,
+      });
       return { room, notice };
     });
     void this.notifications.deliver(notice);
@@ -508,7 +535,9 @@ export class SparkRoomsService implements OnModuleInit, OnModuleDestroy {
       const room = await lockRoom(tx, roomId);
       if (room.hostId !== userId) throw new ForbiddenException();
       const capacity = input.capacity == null ? null : positive(input.capacity);
-      const perMember = room.expiresAt ? SEQUENCE_COLLABORATOR_LIMIT : positive(input.perMember);
+      const perMember = room.expiresAt
+        ? SEQUENCE_COLLABORATOR_LIMIT
+        : positive(input.perMember);
       const count = await tx.sparkRoomMember.count({
         where: { roomId, ...active },
       });
@@ -573,12 +602,14 @@ export class SparkRoomsService implements OnModuleInit, OnModuleDestroy {
         const spark = await tx.spark.findFirst({
           where: {
             id: sparkId,
-            ...(canCurate ? {
-              author: {
-                blockedUsers: { none: { blockedId: userId } },
-                blockedByUsers: { none: { blockerId: userId } },
-              },
-            } : { authorId: userId }),
+            ...(canCurate
+              ? {
+                  author: {
+                    blockedUsers: { none: { blockedId: userId } },
+                    blockedByUsers: { none: { blockerId: userId } },
+                  },
+                }
+              : { authorId: userId }),
             roomOnly: false,
             ...playable,
           },
@@ -594,7 +625,12 @@ export class SparkRoomsService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
-  async addToOwnSequence(userId: string, sourceId: string, sparkId: string, destinationId: string) {
+  async addToOwnSequence(
+    userId: string,
+    sourceId: string,
+    sparkId: string,
+    destinationId: string,
+  ) {
     if (sourceId === destinationId) {
       throw new BadRequestException('Escolha outra sequência.');
     }
@@ -618,25 +654,40 @@ export class SparkRoomsService implements OnModuleInit, OnModuleDestroy {
         },
         select: { availableUntil: true, spark: { select: { roomOnly: true } } },
       });
-      if (!entry) throw new NotFoundException('Spark indisponível na sequência.');
+      if (!entry)
+        throw new NotFoundException('Spark indisponível na sequência.');
       if (entry.spark.roomOnly && !source.publicSequence) {
-        throw new ForbiddenException('Este Spark é exclusivo de uma sequência privada.');
+        throw new ForbiddenException(
+          'Este Spark é exclusivo de uma sequência privada.',
+        );
       }
       await reserveSparkSlot(tx, destinationId, userId, sparkId);
       const inserted = await tx.sparkRoomEntry.createMany({
-        data: [{
-          roomId: destinationId,
-          sparkId,
-          contributorId: userId,
-          availableUntil: entry.spark.roomOnly
-            ? new Date(Math.min(source.expiresAt.getTime(), entry.availableUntil?.getTime() ?? Infinity))
-            : null,
-        }],
+        data: [
+          {
+            roomId: destinationId,
+            sparkId,
+            contributorId: userId,
+            availableUntil: entry.spark.roomOnly
+              ? new Date(
+                  Math.min(
+                    source.expiresAt.getTime(),
+                    entry.availableUntil?.getTime() ?? Infinity,
+                  ),
+                )
+              : null,
+          },
+        ],
         skipDuplicates: true,
       });
       if (!inserted.count || source.hostId === userId) return null;
-      const actor = await tx.user.findUnique({ where: { id: userId }, ...profile });
-      const actorName = actor?.profile?.username ? '@' + actor.profile.username : actor?.profile?.displayName ?? 'Um usuário';
+      const actor = await tx.user.findUnique({
+        where: { id: userId },
+        ...profile,
+      });
+      const actorName = actor?.profile?.username
+        ? '@' + actor.profile.username
+        : (actor?.profile?.displayName ?? 'Um usuário');
       const title = 'Spark adicionado a outra sequência';
       const body = `${actorName} adicionou um Spark da sua sequência na própria sequência.`;
       await tx.notification.create({
@@ -653,7 +704,9 @@ export class SparkRoomsService implements OnModuleInit, OnModuleDestroy {
       return { users: [source.hostId], roomId: sourceId, title, body };
     });
     if (notice) {
-      const url = '/sparks/sequencias?' + new URLSearchParams({ id: sourceId, spark: sparkId });
+      const url =
+        '/sparks/sequencias?' +
+        new URLSearchParams({ id: sourceId, spark: sparkId }).toString();
       await this.deliver(notice, url);
     }
     return { ok: true };
@@ -680,7 +733,10 @@ export class SparkRoomsService implements OnModuleInit, OnModuleDestroy {
       });
       if (!created.count || !room.expiresAt) return null;
       return this.notifications.interaction(tx, {
-        actorUserId: userId, room, sparkId, authorId: entry.spark.authorId,
+        actorUserId: userId,
+        room,
+        sparkId,
+        authorId: entry.spark.authorId,
       });
     });
     void this.notifications.deliver(notice);
@@ -746,12 +802,15 @@ export class SparkRoomsService implements OnModuleInit, OnModuleDestroy {
     return { users, title, body, roomId };
   }
 
-  private async deliver(n: {
-    users: string[];
-    title: string;
-    body: string;
-    roomId: string;
-  }, url = '/sparks/juntos?room=' + n.roomId) {
+  private async deliver(
+    n: {
+      users: string[];
+      title: string;
+      body: string;
+      roomId: string;
+    },
+    url = '/sparks/juntos?room=' + n.roomId,
+  ) {
     await Promise.allSettled(
       n.users.map((id) =>
         this.push.send(id, {
