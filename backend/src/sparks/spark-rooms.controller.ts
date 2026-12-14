@@ -7,15 +7,20 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Query,
   Req,
 } from '@nestjs/common';
 import type { Request } from 'express';
 import { extractSessionToken } from './sparks.controller';
 import { SparkRoomsService } from './spark-rooms.service';
+import { SparksService } from './sparks.service';
 
 @Controller('spark-rooms')
 export class SparkRoomsController {
-  constructor(private readonly rooms: SparkRoomsService) {}
+  constructor(
+    private readonly rooms: SparkRoomsService,
+    private readonly sparks: SparksService,
+  ) {}
 
   private async member(req: Request) {
     return (await this.rooms.user(extractSessionToken(req)))!;
@@ -79,6 +84,52 @@ export class SparkRoomsController {
     @Body() input: Record<string, unknown>,
   ) {
     return this.rooms.settings(await this.member(req), id, input);
+  }
+
+  @Get(':id/sparks/:sparkId/comments')
+  async comments(
+    @Req() req: Request,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('sparkId', ParseUUIDPipe) sparkId: string,
+    @Query('highlight') highlight?: string,
+  ) {
+    await this.rooms.requireOpenSequence(
+      await this.rooms.user(extractSessionToken(req), false),
+      id,
+    );
+    return this.sparks.comments(sparkId, id, highlight);
+  }
+
+  @Post(':id/sparks/:sparkId/comments')
+  async comment(
+    @Req() req: Request,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('sparkId', ParseUUIDPipe) sparkId: string,
+    @Body('body') body: unknown,
+  ) {
+    const room = await this.rooms.requireOpenSequence(await this.member(req), id);
+    return this.sparks.comment(extractSessionToken(req), sparkId, body, room);
+  }
+
+  @Post(':id/sparks/:sparkId/reports')
+  async report(
+    @Req() req: Request,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('sparkId', ParseUUIDPipe) sparkId: string,
+    @Body('reason') reason: unknown,
+  ) {
+    await this.rooms.requireOpenSequence(await this.member(req), id);
+    return this.sparks.report(extractSessionToken(req), sparkId, reason, id);
+  }
+
+  @Post(':id/sparks/:sparkId/add-to-sequence/:destinationId')
+  async addToSequence(
+    @Req() req: Request,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('sparkId', ParseUUIDPipe) sparkId: string,
+    @Param('destinationId', ParseUUIDPipe) destinationId: string,
+  ) {
+    return this.rooms.addToOwnSequence(await this.member(req), id, sparkId, destinationId);
   }
   @Post(':id/ban/:userId')
   async ban(

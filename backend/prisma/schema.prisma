@@ -85,6 +85,7 @@ enum NotificationType {
 
 enum NotificationEntityType {
   spark_room
+  spark
   cloud
   cloud_message
   cloud_member
@@ -132,6 +133,8 @@ model User {
   sparks                      Spark[]
   sparkMedias                 SparkMedia[]
   sparkHypes                  SparkHype[]
+  sparkRoomContributions      SparkRoomEntry[]
+  sparkReports                SparkReport[]
   sessions                    Session[]
   emailVerificationTokens     EmailVerificationToken[]
   passwordResetTokens         PasswordResetToken[]
@@ -366,17 +369,33 @@ model Spark {
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
+  sharesCount Int @default(0)
 
   author User        @relation(fields: [authorId], references: [id], onDelete: Cascade)
   media  SparkMedia?
   hypes  SparkHype[]
   comments SparkComment[]
+  reports SparkReport[]
   watchProgress SparkWatchProgress[]
   roomOnly Boolean @default(false)
   roomEntries SparkRoomEntry[]
 
   @@index([authorId, createdAt])
   @@index([createdAt])
+}
+
+model SparkReport {
+  sparkId            String    @db.Uuid
+  reporterId         String    @db.Uuid
+  reason             String    @db.VarChar(40)
+  createdAt          DateTime  @default(now())
+  notificationSentAt DateTime?
+
+  spark    Spark @relation(fields: [sparkId], references: [id], onDelete: Cascade)
+  reporter User  @relation(fields: [reporterId], references: [id], onDelete: Cascade)
+
+  @@id([sparkId, reporterId])
+  @@index([reporterId])
 }
 
 model SparkWatchProgress {
@@ -438,9 +457,13 @@ model SparkRoomEntry {
   position Int @id @default(autoincrement())
   roomId String @db.Uuid
   sparkId String @db.Uuid
+  contributorId String @db.Uuid
+  availableUntil DateTime?
   room SparkRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
   spark Spark @relation(fields: [sparkId], references: [id], onDelete: Cascade)
+  contributor User @relation(fields: [contributorId], references: [id], onDelete: Cascade)
   @@unique([roomId, sparkId])
+  @@index([contributorId])
 }
 
 model SparkRoomReaction {

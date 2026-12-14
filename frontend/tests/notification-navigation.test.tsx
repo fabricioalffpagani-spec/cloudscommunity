@@ -56,4 +56,37 @@ describe("notification navigation", () => {
     render(<NotificationCloudRedirect cloudId="cloud-1" />);
     await waitFor(() => expect(replace).toHaveBeenCalledWith(href));
   });
+
+  it("abre o Spark na sequência de origem e mantém o link das notificações de salas", async () => {
+    const base = { isRead: false, createdAt: new Date().toISOString(), type: "system", entityType: "spark_room", actor: null };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ notifications: [
+      { ...base, id: "added", entityId: "sequence-a", metadata: { sequenceId: "sequence-a", sparkId: "spark-a" }, title: "Spark adicionado", body: "@ana adicionou um Spark da sua sequência na própria sequência." },
+      { ...base, id: "open", entityId: "room-a", metadata: null, title: "Sala aberta", body: "A sala abriu!" },
+    ] }) }));
+    render(<NotificationsPanel onClose={vi.fn()} />);
+    expect(await screen.findByRole("link", { name: /@ana adicionou um Spark/ })).toHaveAttribute("href", "/sparks/sequencias?id=sequence-a&spark=spark-a");
+    expect(screen.getByRole("link", { name: "A sala abriu!" })).toHaveAttribute("href", "/sparks/juntos?room=room-a");
+  });
+
+  it("abre a publicação, o vídeo curtido ou os comentários conforme o aviso", async () => {
+    const base = { isRead: false, createdAt: new Date().toISOString(), type: "system", actor: null };
+    const entries = [
+      { id: "spark", entityType: "spark", entityId: "video", metadata: { sparkId: "video" }, body: "Novo vídeo" },
+      { id: "sequence", entityType: "spark_room", entityId: "seq", metadata: { sequenceId: "seq" }, body: "Nova sequência" },
+      { id: "like", entityType: "spark_room", entityId: "seq", metadata: { sequenceId: "seq", sparkId: "video" }, body: "Nova curtida" },
+      { id: "comment", entityType: "spark_room", entityId: "seq", metadata: { sequenceId: "seq", sparkId: "video", commentId: "recado", sparkEvent: "sequence_comment" }, body: "Novo comentário na sequência" },
+    ];
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ notifications: entries.map((entry) => ({ ...base, title: entry.body, ...entry })) }),
+    }));
+    render(<NotificationsPanel onClose={vi.fn()} />);
+    expect(await screen.findByRole("link", { name: "Abrir Novo vídeo" })).toHaveAttribute("href", "/sparks?spark=video");
+    expect(screen.getByRole("link", { name: "Abrir Nova sequência" })).toHaveAttribute("href", "/sparks/sequencias?id=seq");
+    expect(screen.getByRole("link", { name: "Abrir Nova curtida" })).toHaveAttribute("href", "/sparks/sequencias?id=seq&spark=video");
+    expect(screen.getByRole("link", { name: "Abrir Novo comentário na sequência" })).toHaveAttribute("href", "/sparks/sequencias?id=seq&spark=video&comment=recado");
+    fireEvent.click(screen.getByRole("tab", { name: "Comentários" }));
+    expect(screen.getByRole("link", { name: "Abrir Novo comentário na sequência" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Abrir Nova curtida" })).not.toBeInTheDocument();
+  });
 });

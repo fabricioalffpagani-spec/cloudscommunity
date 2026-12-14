@@ -25,6 +25,7 @@ export type SparkItem = {
   media: SparkMedia;
   hypesCount: number;
   commentsCount?: number;
+  sharesCount?: number;
   isHypedByMe: boolean;
 };
 

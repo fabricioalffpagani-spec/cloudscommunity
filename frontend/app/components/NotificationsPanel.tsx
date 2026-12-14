@@ -36,7 +36,8 @@ function matchesNotificationFilter(
   if (filter === "comments") {
     return (
       notification.type === "cloud_comment" ||
-      notification.type === "cloud_mention"
+      notification.type === "cloud_mention" ||
+      notification.metadata?.sparkEvent === "sequence_comment"
     );
   }
   if (filter === "messages") {
@@ -369,9 +370,21 @@ export function NotificationsPanel({ onClose }: { onClose: () => void }) {
                               ? `/messages?id=${encodeURIComponent(notification.actor.id)}`
                               : "/messages"
                           : null;
-                      const roomHref = notification.entityType === "spark_room" ? `/sparks/juntos?room=${encodeURIComponent(notification.entityId)}` : null;
+                      const roomHref = notification.entityType === "spark_room"
+                        ? notification.metadata?.sequenceId
+                          ? "/sparks/sequencias?" + new URLSearchParams({
+                              id: notification.metadata.sequenceId,
+                              ...(notification.metadata.sparkId ? { spark: notification.metadata.sparkId } : {}),
+                              ...(notification.metadata.commentId ? { comment: notification.metadata.commentId } : {}),
+                            })
+                          : `/sparks/juntos?room=${encodeURIComponent(notification.entityId)}`
+                        : null;
+                      const sparkHref = notification.entityType === "spark"
+                        ? `/sparks?spark=${encodeURIComponent(notification.entityId)}`
+                        : null;
                       const href =
                         roomHref ??
+                        sparkHref ??
                         cloudMessageHref ??
                         cloudHref ??
                         messageHref ??

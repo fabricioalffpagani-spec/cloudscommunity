@@ -482,23 +482,12 @@ describe("cloud media helpers & preview", () => {
     expect(screen.queryByTestId("cloud-video-loading")).not.toBeInTheDocument();
   });
 
-  it("enables both image and video buttons in DesktopFeedComposer", () => {
+  it("opens the desktop Cloud composer without attachment shortcuts", () => {
     const onPublish = vi.fn();
-    const onPublishWithImage = vi.fn();
-    const onPublishWithVideo = vi.fn();
-    render(
-      <DesktopFeedComposer
-        onPublish={onPublish}
-        onPublishWithImage={onPublishWithImage}
-        onPublishWithVideo={onPublishWithVideo}
-      />,
-    );
+    render(<DesktopFeedComposer onPublish={onPublish} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Anexar imagem" }));
-    expect(onPublishWithImage).toHaveBeenCalledTimes(1);
-
-    fireEvent.click(screen.getByRole("button", { name: "Anexar vídeo" }));
-    expect(onPublishWithVideo).toHaveBeenCalledTimes(1);
-    expect(onPublish).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: /anexar/i })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Publicar" }));
+    expect(onPublish).toHaveBeenCalledTimes(1);
   });
 });

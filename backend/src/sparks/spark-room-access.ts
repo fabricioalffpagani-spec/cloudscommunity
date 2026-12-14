@@ -5,6 +5,21 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
+export const SEQUENCE_COLLABORATOR_LIMIT = 5;
+const SEQUENCE_CREATOR_LIMIT = 30;
+
+export function sparkContributionLimit(
+  room: { expiresAt: Date | null; hostId: string; perMember: number },
+  userId: string | null,
+) {
+  if (!room.expiresAt) return room.perMember;
+  return room.hostId === userId ? SEQUENCE_CREATOR_LIMIT : SEQUENCE_COLLABORATOR_LIMIT;
+}
+
+export function availableRoomEntry(now = new Date()): Prisma.SparkRoomEntryWhereInput {
+  return { OR: [{ availableUntil: null }, { availableUntil: { gt: now } }] };
+}
+
 export async function lockRoom(tx: Prisma.TransactionClient, roomId: string) {
   await tx.$queryRaw`SELECT id FROM "SparkRoom" WHERE id = ${roomId}::uuid FOR UPDATE`;
   const room = await tx.sparkRoom.findUnique({ where: { id: roomId } });
@@ -53,12 +68,16 @@ export async function reserveSparkSlot(
       select: { position: true },
     }))
   )
-    return;
+    return room;
   const count = await tx.sparkRoomEntry.count({
-    where: { roomId, spark: { authorId: userId, deletedAt: null } },
+    where: { roomId, contributorId: userId, spark: { deletedAt: null }, ...availableRoomEntry() },
   });
-  if (count >= room.perMember)
+  const limit = sparkContributionLimit(room, userId);
+  if (count >= limit)
     throw new BadRequestException(
-      'Você atingiu o limite de Sparks desta sala.',
+      room.expiresAt
+        ? `Você atingiu seu limite de ${limit} Sparks nesta sequência.`
+        : 'Você atingiu o limite de Sparks desta sala.',
     );
+  return room;
 }

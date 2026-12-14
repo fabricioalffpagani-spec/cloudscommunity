@@ -22,10 +22,18 @@ export type Room = {
 export type Clip = {
   id: string;
   mine: boolean;
+  contributedByMe?: boolean;
+  availableUntil?: string | null;
   caption: string | null;
   author: string;
   liked: boolean;
   likes: number;
+  commentsCount?: number;
+  authorId?: string;
+  authorUsername?: string;
+  authorAvatarUrl?: string | null;
+  width?: number;
+  height?: number;
   roomOnly: boolean;
   url?: string;
   durationMs: number;

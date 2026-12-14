@@ -41,7 +41,9 @@ export class NotificationsService {
             return [item.entityId];
           if (
             (item.type === 'cloud_continuation' ||
-              item.type === 'cloud_recloud') &&
+              item.type === 'cloud_recloud' ||
+              item.entityType === 'spark' ||
+              item.entityType === 'spark_room') &&
             item.metadata &&
             typeof item.metadata === 'object' &&
             !Array.isArray(item.metadata)

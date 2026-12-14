@@ -32,7 +32,7 @@ const cloud = (id: string, title: string) => ({
   href: `/cloud/${id}`,
 });
 
-function setup(deleteSucceeds: boolean, profileClouds: Array<Record<string, unknown>> = [cloud("a", "Cloud A"), cloud("b", "Cloud B")]) {
+function setup(deleteSucceeds: boolean, profileClouds: Array<Record<string, unknown>> = [cloud("a", "Cloud A"), cloud("b", "Cloud B")], avatarUrl: string | null = null) {
   let deleted = false;
   const fetchMock = vi.fn(
     async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -48,7 +48,7 @@ function setup(deleteSucceeds: boolean, profileClouds: Array<Record<string, unkn
               username: "owner",
               name: "Owner",
               displayName: "Owner",
-              avatarUrl: null,
+              avatarUrl,
               bio: null,
               location: null,
               cloudsCount: deleted ? 1 : 2,
@@ -102,6 +102,55 @@ async function requestDeletion() {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("profile Cloud deletion", () => {
+  it("shows the account and navigates the mobile Cloudchats list", async () => {
+    const yesterday = new Date();
+    yesterday.setDate(yesterday.getDate() - 1);
+    const startedAt = new Date(Date.now() - 60_000).toISOString();
+    setup(true, [
+      { ...cloud("archive", "Sessão de cinema"), endedAt: yesterday.toISOString() },
+      {
+        ...cloud("live", "Conversas de madrugada"),
+        status: "active",
+        endedAt: null,
+        startedAt,
+        duration: "2h",
+        media: { kind: "IMAGE", url: "/sessao.jpg" },
+      },
+    ], "/owner.jpg");
+
+    expect(await screen.findByRole("heading", { name: "Owner" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ampliar foto de perfil de Owner" })).toBeInTheDocument();
+    const posts = screen.getByRole("navigation", { name: "Publicações do perfil" });
+    expect(within(posts).getByRole("link", { name: "Sparks" })).toHaveAttribute("href", "/sparks?mine=1");
+    expect(within(posts).getByRole("link", { name: "Sequências" })).toHaveAttribute("href", "/sparks/sequencias?mine=1");
+
+    const live = await screen.findByRole("region", { name: "Ao vivo" });
+    const liveLink = within(live).getByRole("link", { name: /Conversas de madrugada/ });
+    expect(liveLink).toHaveAttribute("href", "/cloud/live");
+    expect(liveLink.querySelector("img")).toHaveAttribute("src", "/sessao.jpg");
+    expect(liveLink).toHaveTextContent("@owner");
+    const archive = within(screen.getByRole("region", { name: "Encerradas" })).getByRole("link", { name: /Sessão de cinema/ });
+    expect(archive).toHaveAttribute("href", "/cloud/archive/conversation");
+    expect(archive.querySelector("img")).toHaveAttribute("src", "/owner.jpg");
+    expect(archive).toHaveTextContent("Encerrada ontem");
+
+    fireEvent.click(screen.getByRole("button", { name: "Opções do perfil" }));
+    expect(screen.getByRole("link", { name: "Configurações" })).toHaveAttribute("href", "/settings");
+    fireEvent.click(screen.getByRole("button", { name: "Reclouds" }));
+    await screen.findByText("Você ainda não republicou nenhuma Cloud.");
+    fireEvent.click(within(posts).getByRole("button", { name: "Cloudchats" }));
+    expect(screen.getByRole("region", { name: "Ao vivo" })).toBeInTheDocument();
+  });
+
+  it("copies the public profile URL when native sharing is unavailable", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { ...navigator, share: undefined, clipboard: { writeText } });
+    setup(true);
+    fireEvent.click(await screen.findByRole("button", { name: "Compartilhar perfil" }));
+    expect(await screen.findByText("Link do perfil copiado.")).toBeInTheDocument();
+    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/users/owner`);
+  });
+
   it.each([375, 1280])("opens Cloud participants on the owner profile at %ipx", async (width) => {
     vi.stubGlobal("innerWidth", width);
     setup(true, [{ ...cloud("a", "Cloud A"), participantProfiles: [{ id: "owner", name: "Owner", username: "owner", avatarUrl: null }, { id: "member", name: "Participante", username: "participante", avatarUrl: null }] }]);

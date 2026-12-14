@@ -8,11 +8,12 @@ import { SparksService } from './sparks.service';
 import { SparkRoomsController } from './spark-rooms.controller';
 import { SparkRoomsService } from './spark-rooms.service';
 import { PushNotificationsModule } from '../infrastructure/push/push-notifications.module';
+import { SparkNotificationsService } from './spark-notifications.service';
 
 @Module({
   imports: [PrismaModule, AuthModule, CloudModule, PushNotificationsModule],
   controllers: [SparksController, SparkRoomsController],
-  providers: [SparksService, SparkRoomsService],
+  providers: [SparksService, SparkRoomsService, SparkNotificationsService],
   exports: [SparksService],
 })
 export class SparksModule {}

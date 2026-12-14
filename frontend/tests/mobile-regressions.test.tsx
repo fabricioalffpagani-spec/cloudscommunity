@@ -19,8 +19,15 @@ vi.mock("../app/components/session-user", () => ({
   SessionUserAvatar: () => null,
 }));
 
-function SwipeProbe() {
-  return <div data-testid="swipe" {...useMobileFeedTabSwipe()} />;
+function SwipeProbe({ enabled = true }: { enabled?: boolean }) {
+  return <div data-testid="swipe" {...useMobileFeedTabSwipe(enabled)}>
+    <dialog open><div data-testid="dialog-content" /></dialog>
+  </div>;
+}
+
+function swipe(target: HTMLElement, fromX: number, toX: number, toY = 104) {
+  fireEvent.touchStart(target, { touches: [{ clientX: fromX, clientY: 100 }] });
+  fireEvent.touchEnd(target, { changedTouches: [{ clientX: toX, clientY: toY }] });
 }
 
 beforeEach(() => {
@@ -38,6 +45,8 @@ afterEach(() => {
   navigation.pathname = "/";
   session.authenticated = true;
   navigation.push.mockClear();
+  navigation.prefetch.mockClear();
+  delete document.documentElement.dataset.mobileTabTransition;
   Object.defineProperty(window.navigator, "userAgent", { configurable: true, value: originalUserAgent });
   if (originalLocalStorageDescriptor) Object.defineProperty(window, "localStorage", originalLocalStorageDescriptor);
   else delete (window as { localStorage?: Storage }).localStorage;
@@ -88,6 +97,8 @@ describe("mobile regressions", () => {
     expect(links[2]).toHaveAttribute("href", "/?create=1");
     expect(links[2]).toHaveClass("bg-[#9333EA]");
     expect(links[3]).toHaveAttribute("href", "/sparks");
+    expect(links[3].querySelectorAll("svg path")).toHaveLength(2);
+    expect(links[3].querySelector('svg path[fill="currentColor"]')).toBeInTheDocument();
   });
 
   it("refreshes the Messages badge when a message arrives", async () => {
@@ -239,21 +250,57 @@ describe("mobile regressions", () => {
     expect(screen.getByRole("dialog")).toBeVisible();
   });
 
-  it("swipes left from Talk to Trending and then Read", () => {
+  it("swipes left from Cloudchats directly to Sparks and right to return", () => {
     vi.useFakeTimers();
     vi.stubGlobal("matchMedia", vi.fn().mockReturnValue({ matches: true }));
     const { getByTestId, rerender } = render(<SwipeProbe />);
-    const swipe = getByTestId("swipe");
-    fireEvent.touchStart(swipe, { touches: [{ clientX: 200, clientY: 100 }] });
-    fireEvent.touchEnd(swipe, { changedTouches: [{ clientX: 80, clientY: 104 }] });
-    expect(navigation.push).toHaveBeenCalledWith("/trending");
-    navigation.pathname = "/trending";
+    const feed = getByTestId("swipe");
+    expect(navigation.prefetch.mock.calls).toEqual([["/sparks"]]);
+    swipe(feed, 200, 80);
+    expect(navigation.push.mock.calls).toEqual([["/sparks"]]);
+
+    navigation.pathname = "/sparks";
     rerender(<SwipeProbe />);
-    // The navigation lock expires after its transition.
     act(() => vi.advanceTimersByTime(400));
-    fireEvent.touchStart(swipe, { touches: [{ clientX: 200, clientY: 100 }] });
-    fireEvent.touchEnd(swipe, { changedTouches: [{ clientX: 80, clientY: 104 }] });
-    expect(navigation.push).toHaveBeenCalledWith("/read");
+    swipe(feed, 80, 200);
+    expect(navigation.push.mock.calls).toEqual([["/sparks"], ["/"]]);
+    act(() => vi.advanceTimersByTime(400));
+  });
+
+  it("swipes left from Sparks to Sequências and right to return", () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("matchMedia", vi.fn().mockReturnValue({ matches: true }));
+    navigation.pathname = "/sparks";
+    const { getByTestId, rerender } = render(<SwipeProbe />);
+    const feed = getByTestId("swipe");
+    swipe(feed, 200, 80);
+
+    navigation.pathname = "/sparks/sequencias";
+    rerender(<SwipeProbe />);
+    act(() => vi.advanceTimersByTime(400));
+    swipe(feed, 200, 80);
+    swipe(feed, 80, 200);
+    expect(navigation.push.mock.calls).toEqual([["/sparks/sequencias"], ["/sparks"]]);
+    act(() => vi.advanceTimersByTime(400));
+  });
+
+  it("does not switch tabs when a sequence player is open", () => {
+    vi.stubGlobal("matchMedia", vi.fn().mockReturnValue({ matches: true }));
+    navigation.pathname = "/sparks/sequencias";
+    const { getByTestId } = render(<SwipeProbe enabled={false} />);
+    swipe(getByTestId("swipe"), 80, 200);
+    expect(navigation.push).not.toHaveBeenCalled();
+  });
+
+  it("leaves vertical scrolling, Cloud creation and desktop navigation alone", () => {
+    const matchMedia = vi.fn().mockReturnValue({ matches: true });
+    vi.stubGlobal("matchMedia", matchMedia);
+    const { getByTestId } = render(<SwipeProbe />);
+    swipe(getByTestId("swipe"), 200, 140, 240);
+    swipe(getByTestId("dialog-content"), 200, 80);
+    matchMedia.mockReturnValue({ matches: false });
+    swipe(getByTestId("swipe"), 200, 80);
+    expect(navigation.push).not.toHaveBeenCalled();
   });
 
 });

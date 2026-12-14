@@ -46,7 +46,10 @@ function LockIcon() {
 export function ArchivedConversation({ cloudId }: { cloudId: string }) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const fromReadFeed = searchParams.get("from") === "read";
+  const fromCloudchats = searchParams.get("from") === "cloudchats";
+  const fromArchiveFeed = fromCloudchats || searchParams.get("from") === "read";
+  const preview = searchParams.get("mobilePreview") === "1" ? "&mobilePreview=1" : "";
+  const cloudchatsHref = `/?topic=ended${preview}`;
   const readScope = searchParams.get("scope") === "following" ? "following" : "for-you";
   const { user } = useSessionUser();
   const [cloud, setCloud] = useState<ArchivePayload["cloud"] | null>(null);
@@ -82,7 +85,7 @@ export function ArchivedConversation({ cloudId }: { cloudId: string }) {
   }, [shareOpen, user?.id]);
 
   const fetchPage = useCallback(async (cursor?: string) => {
-    const suffix = fromReadFeed
+    const suffix = fromArchiveFeed
       ? `?take=100&fromStart=true${cursor ? `&after=${encodeURIComponent(cursor)}` : ""}`
       : cursor ? `?take=100&before=${encodeURIComponent(cursor)}` : "?take=100";
     const response = await fetch(`/api/clouds/${encodeURIComponent(cloudId)}/archive/messages${suffix}`, { cache: "no-store" });
@@ -91,7 +94,7 @@ export function ArchivedConversation({ cloudId }: { cloudId: string }) {
       throw new Error("Não foi possível carregar a conversa.");
     }
     return payload;
-  }, [cloudId, fromReadFeed]);
+  }, [cloudId, fromArchiveFeed]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -123,18 +126,18 @@ export function ArchivedConversation({ cloudId }: { cloudId: string }) {
       return;
     }
     if (initialScrollPending.current) {
-      container.scrollTop = fromReadFeed ? 0 : container.scrollHeight;
+      container.scrollTop = fromArchiveFeed ? 0 : container.scrollHeight;
       initialScrollPending.current = false;
     }
-  }, [messages, fromReadFeed]);
+  }, [messages, fromArchiveFeed]);
 
   const loadOlder = async () => {
     if (!messages[0] || loadingOlder) return;
     setLoadingOlder(true);
-    if (!fromReadFeed) previousScrollHeight.current = scrollRef.current?.scrollHeight ?? null;
+    if (!fromArchiveFeed) previousScrollHeight.current = scrollRef.current?.scrollHeight ?? null;
     try {
-      const payload = await fetchPage(fromReadFeed ? messages[messages.length - 1].createdAt : messages[0].createdAt);
-      setMessages((current) => fromReadFeed ? [...current, ...payload.messages] : [...payload.messages, ...current]);
+      const payload = await fetchPage(fromArchiveFeed ? messages[messages.length - 1].createdAt : messages[0].createdAt);
+      setMessages((current) => fromArchiveFeed ? [...current, ...payload.messages] : [...payload.messages, ...current]);
       setHasOlder(payload.messages.length === 100);
     } catch (cause) {
       previousScrollHeight.current = null;
@@ -165,7 +168,13 @@ export function ArchivedConversation({ cloudId }: { cloudId: string }) {
 
   return <main className="flex h-[100dvh] min-h-screen flex-col overflow-hidden text-white" style={{ background: "#000" }}>
     <header className="flex shrink-0 flex-wrap items-center gap-1.5 bg-black px-3 pb-3 pt-[max(.75rem,env(safe-area-inset-top))] sm:gap-3 sm:px-4 sm:pb-4 sm:pt-4">
-      {fromReadFeed ? <button type="button" onClick={() => router.back()} aria-label="Voltar para Leia" className="flex h-8 w-8 shrink-0 items-center justify-center text-white/70 transition hover:text-white sm:h-9 sm:w-9"><BackIcon /></button> : <Link href={`/read?cloud=${encodeURIComponent(cloudId)}&scope=${readScope}`} aria-label="Voltar para Leia" className="flex h-8 w-8 shrink-0 items-center justify-center text-white/70 transition hover:text-white sm:h-9 sm:w-9"><BackIcon /></Link>}
+      {fromCloudchats ? (
+        <Link href={cloudchatsHref} aria-label="Voltar aos Cloudchats encerrados" className="flex h-8 w-8 shrink-0 items-center justify-center text-white/70 transition hover:text-white sm:h-9 sm:w-9"><BackIcon /></Link>
+      ) : fromArchiveFeed ? (
+        <button type="button" onClick={() => router.back()} aria-label="Voltar para Leia" className="flex h-8 w-8 shrink-0 items-center justify-center text-white/70 transition hover:text-white sm:h-9 sm:w-9"><BackIcon /></button>
+      ) : (
+        <Link href={`/read?cloud=${encodeURIComponent(cloudId)}&scope=${readScope}`} aria-label="Voltar para Leia" className="flex h-8 w-8 shrink-0 items-center justify-center text-white/70 transition hover:text-white sm:h-9 sm:w-9"><BackIcon /></Link>
+      )}
       <div className="flex min-w-0 flex-1 flex-col gap-1 overflow-hidden">
         <CloudTitleMarquee title={cloud?.title ?? "Conversa encerrada"} />
         <div className="hidden items-center gap-2 whitespace-nowrap text-[13px] text-white/50 sm:flex sm:text-[16px]">
@@ -201,7 +210,7 @@ export function ArchivedConversation({ cloudId }: { cloudId: string }) {
         </div>
       )}
       {loading && <div role="status" className="flex h-full items-center justify-center text-white/40">Carregando mensagens...</div>}
-      {hasOlder && !fromReadFeed && <button type="button" disabled={loadingOlder} onClick={() => void loadOlder()} className="mx-auto block rounded-full border border-white/15 px-5 py-2 text-sm text-white/70 transition hover:border-[#A855F7] hover:text-white disabled:opacity-50">{loadingOlder ? "Carregando..." : "Carregar mensagens anteriores"}</button>}
+      {hasOlder && !fromArchiveFeed && <button type="button" disabled={loadingOlder} onClick={() => void loadOlder()} className="mx-auto block rounded-full border border-white/15 px-5 py-2 text-sm text-white/70 transition hover:border-[#A855F7] hover:text-white disabled:opacity-50">{loadingOlder ? "Carregando..." : "Carregar mensagens anteriores"}</button>}
       {!loading && !error && messages.length === 0 && <div className="flex h-full items-center justify-center text-center text-white/40"><div><p className="text-[16px] font-semibold text-white/70">Nenhuma mensagem</p><p className="mt-1 text-[14px]">Esta cloud terminou sem mensagens.</p></div></div>}
       {messages.map((message) => {
         const currentDate = new Date(message.createdAt).toDateString();
@@ -212,15 +221,15 @@ export function ArchivedConversation({ cloudId }: { cloudId: string }) {
           <ReadOnlyCloudMessage message={message} own={Boolean(user?.id && message.sender.id === user.id)} onReply={(target) => { setReplyTo(target as ArchivedMessage); setReplyError(""); }} />
         </div>;
       })}
-      {hasOlder && fromReadFeed && <button type="button" disabled={loadingOlder} onClick={() => void loadOlder()} className="mx-auto block rounded-full border border-white/15 px-5 py-2 text-sm text-white/70 transition hover:border-[#A855F7] hover:text-white disabled:opacity-50">{loadingOlder ? "Carregando..." : "Carregar mensagens seguintes"}</button>}
+      {hasOlder && fromArchiveFeed && <button type="button" disabled={loadingOlder} onClick={() => void loadOlder()} className="mx-auto block rounded-full border border-white/15 px-5 py-2 text-sm text-white/70 transition hover:border-[#A855F7] hover:text-white disabled:opacity-50">{loadingOlder ? "Carregando..." : "Carregar mensagens seguintes"}</button>}
     </section>
 
     {shareOpen && cloud && (() => {
-      const url = `${window.location.origin}/cloud/${encodeURIComponent(cloudId)}/conversation?from=read`;
-          return <ForwardToContactModal title="Compartilhar Cloud" preview={cloud.title} url={url} label={cloud.title} forwarded={false} contacts={contacts} loading={loadingContacts} recloud={recloud.canRecloud ? { reclouded: recloud.reclouded, busy: recloud.busy, error: recloud.error, onToggle: () => void recloud.toggle() } : undefined} externalShareText={`Venha ler a conversa “${cloud.title}” no Clouds!\n${url}`} externalSharePrompt="Convide amigos para ler esta conversa na aba Leia!" onClose={() => setShareOpen(false)} />;
+      const url = `${window.location.origin}/cloud/${encodeURIComponent(cloudId)}/conversation?from=${fromCloudchats ? "cloudchats" : "read"}`;
+          return <ForwardToContactModal title="Compartilhar Cloud" preview={cloud.title} url={url} label={cloud.title} forwarded={false} contacts={contacts} loading={loadingContacts} recloud={recloud.canRecloud ? { reclouded: recloud.reclouded, busy: recloud.busy, error: recloud.error, onToggle: () => void recloud.toggle() } : undefined} externalShareText={`Venha ler a conversa “${cloud.title}” no Clouds!\n${url}`} externalSharePrompt={fromCloudchats ? "Convide amigos para ler esta conversa!" : "Convide amigos para ler esta conversa na aba Leia!"} onClose={() => setShareOpen(false)} />;
     })()}
     {replyTo && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"><div className="w-full max-w-sm rounded-3xl border border-white/10 bg-[#15161C] p-5"><h2 className="text-lg font-bold">Responder a {replyTo.sender.displayName}</h2><p className="mt-2 break-words rounded-xl bg-white/5 p-3 text-sm text-white/60 [overflow-wrap:anywhere]">Em “{cloud?.title}”: “{replyTo.content ?? "Mensagem"}”</p><textarea value={replyText} onChange={(event) => setReplyText(event.target.value)} placeholder="Escreva sua resposta privada..." rows={4} className="mt-3 w-full rounded-xl border border-white/10 bg-white/5 p-3 text-sm outline-none focus:border-[#A855F7]" />{replyError && <p className="mt-2 text-xs text-red-300">{replyError}</p>}<div className="mt-4 flex justify-end gap-3"><button onClick={() => setReplyTo(null)} className="text-sm text-white/60">Cancelar</button><button disabled={sendingReply || !replyText.trim()} onClick={() => void sendReply()} className="rounded-full bg-[#9333EA] px-4 py-2 text-sm font-semibold disabled:opacity-50">{sendingReply ? "Enviando..." : "Enviar"}</button></div></div></div>}
-    {guestLimitOpen && <GuestCloudSignupModal title="Limite de visualização atingido" description="Você já visualizou cinco Clouds no modo visitante. Entre ou crie uma conta para continuar navegando sem esse limite." returnTo={`/cloud/${encodeURIComponent(cloudId)}/conversation${fromReadFeed ? `?from=read&scope=${readScope}` : ""}`} onClose={() => setGuestLimitOpen(false)} />}
+    {guestLimitOpen && <GuestCloudSignupModal title="Limite de visualização atingido" description="Você já visualizou cinco Clouds no modo visitante. Entre ou crie uma conta para continuar navegando sem esse limite." returnTo={`/cloud/${encodeURIComponent(cloudId)}/conversation${fromCloudchats ? `?from=cloudchats${preview}` : fromArchiveFeed ? `?from=read&scope=${readScope}` : ""}`} onClose={() => setGuestLimitOpen(false)} />}
 
     <footer className="shrink-0 border-t border-white/[0.07] bg-black px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4 sm:px-5 sm:py-4">
       <Link href={`/?create=1&originCloudId=${encodeURIComponent(cloudId)}`} className="mx-auto flex min-h-[54px] max-w-3xl items-center justify-center rounded-full bg-[#A855F7] px-7 text-center text-[14px] font-semibold text-white transition hover:bg-[#9333EA]">Continuar essa conversa</Link>

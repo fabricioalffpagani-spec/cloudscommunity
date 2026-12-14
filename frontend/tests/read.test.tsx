@@ -374,6 +374,19 @@ describe("Archived cloud conversation", () => {
     expect(backMock).toHaveBeenCalledOnce();
   });
 
+  it("retorna à lista Encerradas e lê desde o início quando aberta nos Cloudchats", async () => {
+    window.history.replaceState(null, "", "/cloud/cloud-1/conversation?from=cloudchats&mobilePreview=1");
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).includes("/archive/messages")) return { ok: true, json: async () => ({ cloud, messages: [] }) };
+      return { ok: true, json: async () => ({ user: null }) };
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<SessionUserProvider><ArchivedConversation cloudId={cloud.id} /></SessionUserProvider>);
+    await screen.findByText("Nenhuma mensagem");
+    expect(screen.getByRole("link", { name: "Voltar aos Cloudchats encerrados" })).toHaveAttribute("href", "/?topic=ended&mobilePreview=1");
+    expect(fetchMock).toHaveBeenCalledWith("/api/clouds/cloud-1/archive/messages?take=100&fromStart=true", { cache: "no-store" });
+  });
+
   it("uses the active messenger layout without writing or editing controls", async () => {
     const archiveMessages = [
       { id: "text", type: "text", content: "Minha mensagem", mediaUrl: null, createdAt: "2026-09-20T12:00:00Z", sender: { id: "user-1", displayName: "Maria", username: "maria", avatarUrl: null } },

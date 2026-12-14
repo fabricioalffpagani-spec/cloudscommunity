@@ -3,7 +3,7 @@
 import { RecloudCard, type Recloud } from "../components/RecloudCard";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { HeaderBrand } from "../components/HeaderBrand";
 import { FlameIcon } from "../components/FlameIcon";
@@ -20,7 +20,6 @@ import { filterPeople } from "../lib/filter-people";
 import { LongPressHint } from "../components/LongPressHint";
 import {
   SessionUserAvatar,
-  SessionUserLink,
   getSessionUserDisplayName,
   getSessionUserHandle,
   type SessionUser,
@@ -31,10 +30,10 @@ import { NotificationsBell } from "../components/NotificationsPanel";
 import { ProfilePhotoCropper } from "../components/ProfilePhotoCropper";
 import { ProfileAvatarViewer } from "../components/ProfileAvatarViewer";
 
-function PencilIcon() {
+function ShareIcon() {
   return (
-    <svg viewBox="0 0 24 24" width={15} height={15} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M17 3a2.85 2.85 0 0 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+    <svg viewBox="0 0 24 24" width={22} height={22} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 15V3m-4 4 4-4 4 4M7 10H5a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-2" />
     </svg>
   );
 }
@@ -113,6 +112,7 @@ function hasCountryAndCity(location: string) {
 }
 
 const DURATION_SECONDS: Record<string, number> = {
+  "10min": 10 * 60,
   "30min": 30 * 60,
   "1h": 60 * 60,
   "2h": 2 * 60 * 60,
@@ -264,6 +264,7 @@ type ProfileCloud = {
   duration: string;
   visibility: "public" | "private";
   createdAt: string;
+  startedAt?: string | null;
   endedAt: string | null;
   scheduledAt: string | null;
   participantProfiles?: Array<{ id: string; name: string; username: string; avatarUrl: string | null }>;
@@ -273,15 +274,45 @@ type ProfileCloud = {
   href: string;
 };
 
+const CLOUD_SECTIONS = [
+  { status: "live", label: "Ao vivo" },
+  { status: "scheduled", label: "Agendadas" },
+  { status: "ended", label: "Encerradas" },
+] as const;
+
+function profileCloudStatus(cloud: ProfileCloud, now: number) {
+  if (cloud.status === "ended") return "ended";
+  return cloud.scheduledAt && Date.parse(cloud.scheduledAt) > now ? "scheduled" : "live";
+}
+
+function endedLabel(endedAt: string | null, now: number) {
+  if (!endedAt || !Number.isFinite(Date.parse(endedAt))) return "Encerrada";
+  const ended = new Date(endedAt);
+  const today = new Date(now);
+  const localDay = (date: Date) => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+  const days = (localDay(today) - localDay(ended)) / 86_400_000;
+  if (days === 0) return "Encerrada hoje";
+  if (days === 1) return "Encerrada ontem";
+  if (days > 1 && days < 7) return `Encerrada há ${days} dias`;
+  return `Encerrada em ${ended.toLocaleDateString("pt-BR", { day: "2-digit", month: "short", year: "numeric" })}`;
+}
+
+function formatProfileCountdown(seconds: number) {
+  if (seconds < 3600) return formatCountdown(seconds);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  return `${Math.floor(seconds / 3600)}h ${String(minutes).padStart(2, "0")}m`;
+}
+
 const CLOUD_REPORT_REASONS = ["Spam ou publicidade", "Discurso de ódio", "Assédio ou bullying", "Conteúdo violento ou perturbador", "Informação falsa", "Conteúdo sexual inapropriado", "Ameaças", "Outro"];
 
-function ProfileCloudCard({ cloud, now, viewerId, authorAvatarUrl, onDelete, onReminderActivated }: { cloud: ProfileCloud; now: number; viewerId?: string; authorAvatarUrl?: string | null; onDelete?: (cloud: ProfileCloud) => void; onReminderActivated?: (cloud: ProfileCloud) => void }) {
-  const createdAt = new Date(cloud.scheduledAt || cloud.createdAt);
-  const remainingSeconds = Math.max(parseDurationSeconds(cloud.duration) - Math.floor((now - createdAt.getTime()) / 1000), 0);
-  const isEnded = cloud.status === "ended";
+function ProfileCloudCard({ cloud, now, viewerId, authorHandle, authorAvatarUrl, onDelete, onReminderActivated }: { cloud: ProfileCloud; now: number; viewerId?: string; authorHandle: string; authorAvatarUrl?: string | null; onDelete?: (cloud: ProfileCloud) => void; onReminderActivated?: (cloud: ProfileCloud) => void }) {
+  const start = Date.parse(cloud.startedAt || cloud.scheduledAt || cloud.createdAt);
+  const remainingSeconds = Math.max(parseDurationSeconds(cloud.duration) - Math.max(0, Math.floor((now - start) / 1000)), 0);
+  const status = profileCloudStatus(cloud, now);
+  const isEnded = status === "ended";
   const scheduledDate = cloud.scheduledAt ? new Date(cloud.scheduledAt) : null;
-  const isScheduled = Boolean(scheduledDate && scheduledDate.getTime() > now);
-  const isLive = !isEnded && !isScheduled;
+  const isScheduled = status === "scheduled";
+  const isLive = status === "live";
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useDismissMenu(menuOpen, () => setMenuOpen(false));
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -324,15 +355,74 @@ function ProfileCloudCard({ cloud, now, viewerId, authorAvatarUrl, onDelete, onR
   const participants = (cloud.participantProfiles ?? []).filter((participant) => participant.id !== cloud.authorId);
   const visibleParticipants = participants.slice(0, 3);
   return (
-    <article className={`cloud-card relative flex min-w-0 w-full flex-col overflow-visible rounded-2xl border p-2 md:min-h-[180px] md:p-4 shadow-[0_12px_32px_rgba(2,0,12,.22)] backdrop-blur-sm ${isLive ? "border-[#C084FC] bg-[#321066] ring-1 ring-[#A855F7]/50" : "border-[#8B5CF6]/35 bg-[#1a0e3d]/75"} ${menuOpen ? "z-30" : "z-0"}`}>
-      <div className="flex items-center justify-between gap-3">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#7C3AED] text-[13px] font-bold text-white">{authorAvatarUrl ? <img src={authorAvatarUrl} alt="" className="h-full w-full object-cover" /> : cloud.title.slice(0, 1).toUpperCase()}</span>
-        <div className="flex items-center gap-2"><button type="button" className="flex -space-x-2" aria-label="Ver participantes da Cloud" onClick={() => setParticipantsOpen(true)} disabled={!participants.length}>{visibleParticipants.map((participant) => <span key={participant.id} title={participant.name} className="flex h-7 w-7 items-center justify-center overflow-hidden rounded-full border-2 border-[#110825] bg-[#7C3AED] text-[10px] font-bold text-white">{participant.avatarUrl ? <img src={participant.avatarUrl} alt={participant.name} className="h-full w-full object-cover" /> : participant.name.slice(0, 1).toUpperCase()}</span>)}{participants.length > visibleParticipants.length && <span title={`${participants.length - visibleParticipants.length} participantes a mais`} className="flex h-7 w-7 items-center justify-center rounded-full border-2 border-[#110825] bg-[#28134e] text-[10px] font-bold text-white">+{participants.length - visibleParticipants.length}</span>}</button><div ref={menuRef} className="relative"><button type="button" aria-label="Opções da Cloud" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)} className="flex h-8 w-7 items-center justify-center rounded-full text-white/75 transition hover:bg-white/10">⋮</button>{menuOpen && <div className="absolute right-0 top-9 z-50 w-52 overflow-hidden rounded-xl border border-white/10 bg-[#1a0e3d] py-1 shadow-2xl"><button type="button" onClick={() => { setDetailsOpen(true); setMenuOpen(false); }} className="w-full px-4 py-2.5 text-left text-[13px] text-white/80 hover:bg-white/[0.07]">Informações da Cloud</button>{viewerId && !isHost && <button type="button" onClick={() => { setReportOpen(true); setMenuOpen(false); setReportError(""); }} className="w-full px-4 py-2.5 text-left text-[13px] text-red-300 hover:bg-red-500/10">Denunciar</button>}{isHost && onDelete && <button type="button" onClick={() => { onDelete(cloud); setMenuOpen(false); }} className="w-full px-4 py-2.5 text-left text-[13px] text-red-300 hover:bg-red-500/10">Excluir Cloud permanentemente</button>}</div>}</div></div>
+    <article className={`relative grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center md:flex md:min-h-[180px] md:flex-col md:rounded-2xl md:border md:p-4 md:shadow-[0_12px_32px_rgba(2,0,12,.22)] ${isLive ? "md:border-[#C084FC] md:bg-[#321066] md:ring-1 md:ring-[#A855F7]/50" : "md:border-[#8B5CF6]/35 md:bg-[#1a0e3d]/75"} ${menuOpen ? "z-30" : "z-0"}`}>
+      <MobileCloudEntryLink
+        href={isEnded ? `/cloud/${cloud.id}/conversation` : cloud.href}
+        className="flex min-w-0 flex-1 items-center gap-2.5 text-left min-[360px]:gap-3 md:justify-center md:py-5 md:text-center"
+      >
+        {cloud.media?.kind === "IMAGE" ? (
+          <img src={cloud.media.url} alt="" loading="lazy" decoding="async" className="size-[46px] shrink-0 rounded-[4px] object-cover min-[360px]:size-[50px] md:hidden" />
+        ) : (
+          <span className="grid size-[46px] shrink-0 place-items-center overflow-hidden rounded-full bg-[#21112b] text-sm font-semibold min-[360px]:size-[50px] md:hidden">
+            {authorAvatarUrl ? (
+              <img src={authorAvatarUrl} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
+            ) : (authorHandle[1] ?? cloud.title[0])?.toUpperCase()}
+          </span>
+        )}
+        <div className="min-w-0 flex-1 md:flex-none">
+          <h3 lang="pt-BR" className="break-words text-[15px] font-bold leading-snug text-white [overflow-wrap:anywhere] md:text-[24px]">
+            {cloud.title}
+          </h3>
+          <p className={`mt-0.5 text-[13px] leading-snug text-white/75 ${isEnded ? "md:mt-2" : "md:hidden"}`}>
+            {isEnded ? endedLabel(cloud.endedAt, now) : authorHandle}
+          </p>
+        </div>
+        {isLive && (
+          <span aria-label={statusDetail} className="shrink-0 whitespace-nowrap text-xs text-[#efafff] tabular-nums md:hidden">
+            {formatProfileCountdown(remainingSeconds)}
+          </span>
+        )}
+      </MobileCloudEntryLink>
+
+      <div className="flex items-center justify-end md:order-first md:w-full md:justify-between">
+        <span className="hidden size-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#7C3AED] text-[13px] font-bold md:flex">
+          {authorAvatarUrl ? <img src={authorAvatarUrl} alt="" loading="lazy" decoding="async" className="size-full object-cover" /> : cloud.title.slice(0, 1).toUpperCase()}
+        </span>
+        <div className="flex items-center md:gap-2">
+          <button type="button" className="hidden -space-x-2 md:flex" aria-label="Ver participantes da Cloud" onClick={() => setParticipantsOpen(true)} disabled={!participants.length}>
+            {visibleParticipants.map((participant) => (
+              <span key={participant.id} title={participant.name} className="grid size-7 place-items-center overflow-hidden rounded-full border-2 border-[#110825] bg-[#7C3AED] text-[10px] font-bold">
+                {participant.avatarUrl ? <img src={participant.avatarUrl} alt={participant.name} loading="lazy" decoding="async" className="size-full object-cover" /> : participant.name.slice(0, 1).toUpperCase()}
+              </span>
+            ))}
+            {participants.length > visibleParticipants.length && (
+              <span title={`${participants.length - visibleParticipants.length} participantes a mais`} className="grid size-7 place-items-center rounded-full border-2 border-[#110825] bg-[#28134e] text-[10px] font-bold">
+                +{participants.length - visibleParticipants.length}
+              </span>
+            )}
+          </button>
+          <div ref={menuRef} className="relative">
+            <button type="button" aria-label="Opções da Cloud" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)} className="grid h-10 w-7 place-items-center rounded-full text-white/55 transition hover:bg-white/10 hover:text-white md:h-8">⋮</button>
+            {menuOpen && (
+              <div className="absolute right-0 top-full z-50 w-56 overflow-hidden rounded-xl border border-white/15 bg-[#161616] py-1 shadow-2xl">
+                <button type="button" onClick={() => { setDetailsOpen(true); setMenuOpen(false); }} className="block w-full px-4 py-2.5 text-left text-[13px] hover:bg-white/10">Informações da Cloud</button>
+                {participants.length > 0 && (
+                  <button type="button" onClick={() => { setParticipantsOpen(true); setMenuOpen(false); }} className="block w-full px-4 py-2.5 text-left text-[13px] hover:bg-white/10 md:hidden">Participantes da Cloud</button>
+                )}
+                {viewerId && !isHost && <button type="button" onClick={() => { setReportOpen(true); setMenuOpen(false); setReportError(""); }} className="w-full px-4 py-2.5 text-left text-[13px] text-red-300 hover:bg-red-500/10">Denunciar</button>}
+                {isHost && onDelete && <button type="button" onClick={() => { onDelete(cloud); setMenuOpen(false); }} className="w-full px-4 py-2.5 text-left text-[13px] text-red-300 hover:bg-red-500/10">Excluir Cloud permanentemente</button>}
+              </div>
+            )}
+          </div>
+        </div>
       </div>
-      <MobileCloudEntryLink href={isEnded ? `/cloud/${cloud.id}/conversation` : cloud.href} className="flex min-w-0 flex-1 items-center gap-3 py-2 text-left md:justify-center md:py-5 md:text-center">{cloud.media?.kind === "IMAGE" ? <img src={cloud.media.url} alt="" className="size-12 shrink-0 rounded-md object-cover md:hidden" /> : <span className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-full bg-purple-800 md:hidden">{authorAvatarUrl ? <img src={authorAvatarUrl} alt="" className="size-full object-cover" /> : cloud.title.slice(0, 1)}</span>}<h3 lang="pt-BR" className={`min-w-0 break-words [overflow-wrap:anywhere] hyphens-auto font-semibold text-white ${cloud.title.length > 68 ? "text-base leading-[1.2] md:text-[21px]" : "text-base leading-tight md:text-[27px]"}`}>{cloud.title}</h3></MobileCloudEntryLink>
       <div className="hidden md:block"><CloudMediaPreview media={cloud.media} alt={cloud.title} variant="compact" /></div>
-      <p className={`text-center text-[12px] font-semibold ${isLive ? "text-[#e9d5ff]" : "text-white/60"}`}>{statusLabel} {statusDetail}</p>
-      {isScheduled && cloud.scheduledAt && <ProfileScheduleActions cloudId={cloud.id} scheduledAt={cloud.scheduledAt} initiallyReminded={Boolean(viewerId && cloud.participantProfiles?.some((participant) => participant.id === viewerId))} onReminderActivated={() => onReminderActivated?.(cloud)} />}
+      {!isEnded && <p className={`hidden text-center text-xs font-semibold md:block ${isLive ? "text-[#e9d5ff]" : "text-white/60"}`}>{statusLabel} {statusDetail}</p>}
+      {isScheduled && cloud.scheduledAt && (
+        <div className="col-span-2 w-full">
+          <ProfileScheduleActions cloudId={cloud.id} scheduledAt={cloud.scheduledAt} initiallyReminded={Boolean(viewerId && cloud.participantProfiles?.some((participant) => participant.id === viewerId))} onReminderActivated={() => onReminderActivated?.(cloud)} />
+        </div>
+      )}
       {participantsOpen && createPortal(<CloudParticipantsSheet title={cloud.title} participants={cloud.participantProfiles ?? []} onClose={() => setParticipantsOpen(false)} />, document.body)}
       {detailsOpen && <CloudDetailsDialog onClose={() => setDetailsOpen(false)}><div className="mt-4 min-w-0 space-y-2 text-[14px] text-white/70"><p><span className="text-white/40">Duração: </span>{cloud.duration}</p><p><span className="text-white/40">Participantes: </span>{cloud.participantProfiles?.length ?? 0}</p><p><span className="text-white/40">Comentários: </span>{cloud.messagesCount ?? 0}</p><p><span className="text-white/40">Status: </span>{statusLabel}</p><p className="min-w-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere]"><span className="text-white/40">Descrição: </span>{description?.trim() || "Sem descrição."}</p><CloudMediaPreview media={cloud.media} alt={cloud.title} variant="dialog" /></div>{isHost && <CloudDescriptionEditor cloudId={cloud.id} description={description} onSaved={setDescription} />}</CloudDetailsDialog>}
       {reportOpen && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm"><div className="w-full max-w-sm rounded-2xl border border-white/10 bg-[#15161C] p-5"><div className="flex items-center justify-between gap-4"><h2 className="text-[18px] font-bold">Denunciar Cloud</h2><button type="button" onClick={() => setReportOpen(false)} className="text-xl text-white/50">×</button></div><p className="mt-2 text-[13px] leading-relaxed text-white/60">Selecione os motivos. A denúncia será encaminhada para cloudscomunidade@gmail.com.</p><div className="mt-4 space-y-2">{CLOUD_REPORT_REASONS.map((reason) => <label key={reason} className="flex cursor-pointer items-center gap-3 rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-2.5 text-[13px] text-white/80"><input type="checkbox" checked={reportReasons.includes(reason)} onChange={() => setReportReasons((current) => current.includes(reason) ? current.filter((item) => item !== reason) : [...current, reason])} className="h-4 w-4 accent-[#A855F7]" />{reason}</label>)}</div>{reportError && <p role="alert" className="mt-3 text-[13px] text-red-300">{reportError}</p>}<div className="mt-5 flex justify-end gap-3"><button type="button" onClick={() => setReportOpen(false)} className="rounded-full px-4 py-2 text-[13px] text-white/70">Cancelar</button><button type="button" disabled={reportReasons.length === 0 || reporting} onClick={() => void sendReport()} className="rounded-full bg-red-500 px-4 py-2 text-[13px] font-semibold text-white disabled:opacity-50">{reporting ? "Enviando..." : "Enviar denúncia"}</button></div></div></div>}
@@ -343,6 +433,9 @@ function ProfileCloudCard({ cloud, now, viewerId, authorAvatarUrl, onDelete, onR
 export default function ProfilePage() {
   const { user, status, refresh, applyUser, decrementCloudCount } = useSessionUser();
   const [editing, setEditing] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const profileMenuRef = useDismissMenu(profileMenuOpen, () => setProfileMenuOpen(false));
+  const [shareStatus, setShareStatus] = useState<"copied" | "failed" | null>(null);
   const [clouds, setClouds] = useState<ProfileCloud[]>([]);
   const [cloudFilter, setCloudFilter] = useState<"all" | "reclouds" | "invites">("all");
   const [reclouds, setReclouds] = useState<Recloud[]>([]);
@@ -608,19 +701,36 @@ export default function ProfilePage() {
 
   const displayName = getSessionUserDisplayName(user);
   const handle = getSessionUserHandle(user);
-  const initials = displayName.charAt(0).toUpperCase();
   const followers = user?.followersCount ?? 0;
   const following = user?.followingCount ?? 0;
   const cloudsCount = user?.cloudsCount ?? 0;
-  const filteredClouds = useMemo(() => [...clouds].sort((a, b) => {
-    const rank = (cloud: ProfileCloud) => cloud.status === "ended" ? 2 : cloud.scheduledAt && new Date(cloud.scheduledAt).getTime() > now ? 1 : 0;
-    return rank(a) - rank(b);
-  }), [clouds, now]);
   const hypesCount = user?.hypesCount ?? 0;
   const memberSince = formatMemberSince(user?.createdAt);
   const region = user?.location || "Sem região informada";
   const bio = user?.bio?.trim() || "Nenhuma bio cadastrada ainda.";
   const loading = status === "loading" || !user || user.isGuest;
+  const publicProfilePath = user?.username ? `/users/${encodeURIComponent(user.username)}` : null;
+  const profileMenuAction = "block w-full rounded-md px-3 py-2.5 text-left text-sm hover:bg-white/10";
+
+  async function shareProfile() {
+    if (!publicProfilePath) return;
+    setShareStatus(null);
+    const url = new URL(publicProfilePath, window.location.origin).href;
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: displayName, url });
+        return;
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") return;
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      setShareStatus("copied");
+    } catch {
+      setShareStatus("failed");
+    }
+  }
 
   if (loading) {
     return (
@@ -648,91 +758,140 @@ export default function ProfilePage() {
 
   return (
     <div className="min-h-screen bg-black text-white">
-      <div className="sticky top-0 z-30 flex items-center justify-between gap-4 bg-transparent px-5 py-4 md:py-0">
-        <Link href="/" aria-label="Início" className="flex items-center gap-2 text-xl font-bold md:hidden">
-          <img src="/logo_clouds.png" alt="" className="size-9 object-contain" /> Perfil
+      <header className="relative z-40 mx-auto flex max-w-[680px] items-center justify-between px-4 pb-2 pt-[max(1rem,env(safe-area-inset-top))] md:hidden">
+        <Link href="/" aria-label="Início" className="flex items-center gap-3 text-[23px] font-bold">
+          <img src="/logo_clouds.png" alt="" className="size-9 object-contain" />
+          Perfil
         </Link>
-        <div className="flex items-center gap-4">
-          {/* <SessionUserLink showLabel className="hidden sm:inline-flex" /> */}
-          <NotificationsBell openFromUrl buttonClassName="flex h-11 w-11 items-center justify-center rounded-full bg-white/[0.06] text-white/70 transition hover:bg-white/10 md:hidden" />
-          <Link href="/settings" aria-label="Configurações" className="flex h-11 w-11 items-center justify-center rounded-full bg-white/[0.06] text-white/70 transition hover:bg-white/10 md:hidden">
-            <GearIcon s={20} />
-          </Link>
-        </div>
-      </div>
-
-      <div className="mx-auto max-w-[680px] px-6 pb-32 sm:px-5 md:pb-32">
-        <div className="mt-4 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 md:mt-10 md:flex md:flex-col md:text-center">
-          <div className="relative row-span-3 self-center">
-            <ProfileAvatarViewer avatarUrl={user?.avatarUrl} name={displayName}><span className="block rounded-full bg-gradient-to-br from-violet-700 via-purple-500 to-fuchsia-500 p-[3px]"><span className="block rounded-full bg-black p-1"><SessionUserAvatar user={user} size={80} /></span></span></ProfileAvatarViewer>
-            <button
-              type="button"
-              onClick={() => setEditing(true)}
-              aria-label="Editar perfil"
-              className="absolute -bottom-1 -right-1 flex h-7 w-7 items-center justify-center rounded-full bg-[#9333EA] text-white transition hover:bg-[#6D28D9]"
-            >
-              <PencilIcon />
-            </button>
-          </div>
-
-          <h1 className="mt-1 text-[24px] md:mt-4 font-extrabold tracking-tight text-white">{displayName}</h1>
-          <p className="text-[13px] text-white/40">{handle}</p>
-          <p className="mt-1 max-w-[380px] text-[14px] md:mt-3 leading-relaxed text-white/60">{bio}</p>
-
-          <div className="col-span-2 mt-4 flex max-w-full justify-center items-center gap-3 text-center sm:gap-6">
-            <button type="button" onClick={openFollowersModal} className="transition hover:opacity-80">
-              <p className="text-[20px] font-bold text-white">{followers}</p>
-              <p className="text-[11px] uppercase tracking-widest text-white/40">Seguidores</p>
-            </button>
-            <div className="h-8 w-px bg-white/10" />
-            <button type="button" onClick={openFollowingModal} className="transition hover:opacity-80">
-              <p className="text-[20px] font-bold text-white">{following}</p>
-              <p className="text-[11px] uppercase tracking-widest text-white/40">Seguindo</p>
-            </button>
-            <div className="h-8 w-px bg-white/10" />
-            <div>
-              <p className="text-[20px] font-bold text-white">{cloudsCount}</p>
-              <p className="text-[11px] uppercase tracking-widest text-white/40">Clouds</p>
-            </div>
-            <div className="h-8 w-px bg-white/10" />
-            <LongPressHint hint="Total de hypes recebidos em suas Clouds. Você pode ocultar essa informação do seu perfil nas configurações">
-            <button type="button" onClick={openHypesModal} className="group relative transition hover:opacity-80">
-              <p className="text-[20px] font-bold text-white"><HypeCount count={hypesCount} /></p>
-              <p className="text-[11px] uppercase tracking-widest text-white/40">Hypes</p>
-              <span role="tooltip" className="pointer-events-none absolute left-1/2 top-full z-20 mt-2 w-48 -translate-x-1/2 rounded-lg border border-white/10 bg-[#1a0e3d] px-2 py-1.5 text-center text-[11px] leading-snug text-white/80 opacity-0 shadow-xl transition group-hover:opacity-100">Total de hypes recebidos em suas Clouds. Você pode ocultar essa informação do seu perfil nas configurações</span>
-            </button>
-            </LongPressHint>
-          </div>
-
-          <div className="col-span-2 mt-4 flex items-center justify-center gap-3 text-[13px] text-white">
-            <span>{region}</span>
-            <span>·</span>
-            <span>Desde {memberSince}</span>
+        <div ref={profileMenuRef} className="relative">
+          <button
+            type="button"
+            aria-label="Opções do perfil"
+            aria-expanded={profileMenuOpen}
+            onClick={() => setProfileMenuOpen((open) => !open)}
+            className="grid size-11 place-items-center rounded-xl transition hover:bg-white/10"
+          >
+            <GearIcon s={24} />
+          </button>
+          <div hidden={!profileMenuOpen} className="absolute right-0 top-full w-52 rounded-xl border border-white/15 bg-[#161616] p-1 shadow-xl">
+            <Link href="/settings" className={profileMenuAction}>Configurações</Link>
+            <NotificationsBell openFromUrl label="Notificações" buttonClassName={`${profileMenuAction} [&>svg]:hidden`} />
+            <button type="button" className={profileMenuAction} onClick={() => { setCloudFilter("reclouds"); setProfileMenuOpen(false); }}>Reclouds</button>
+            <button type="button" className={profileMenuAction} onClick={() => { setCloudFilter("invites"); setProfileMenuOpen(false); }}>Meus Convites</button>
+            <Link href="/sparks?saved=1" className={profileMenuAction}>Sparks salvos</Link>
+            <button type="button" className={profileMenuAction} onClick={() => { setProfileMenuOpen(false); openHypesModal(); }}>Hypes recebidos</button>
           </div>
         </div>
+      </header>
 
-        <div className="mt-10 border-t border-white/10 pt-6 sm:border-t-0 sm:pt-0">
-          <nav aria-label="Publicações do perfil" className="mb-4 flex items-center justify-between border-b border-white/20 pb-2 md:hidden"><button type="button" onClick={() => setCloudFilter("all")} className="font-semibold">Cloudchats</button><Link href="/sparks?mine=1">Sparks</Link><Link href="/sparks/sequencias?mine=1">Sequências</Link></nav>
-          <Link href="/sparks?saved=1" className="mb-3 inline-block text-sm text-purple-200">Sparks salvos</Link>
-          <div role="tablist" aria-label="Conteúdo do perfil" className="mb-6 flex justify-center gap-2 pb-2">{([['all', 'Minhas Clouds'], ['reclouds', 'Reclouds'], ['invites', 'Meus Convites']] as const).map(([value, label]) => <button key={value} type="button" role="tab" aria-selected={cloudFilter === value} onClick={() => setCloudFilter(value)} className={`min-w-0 flex-1 rounded-full border px-1 py-2 text-center text-[12px] font-semibold leading-tight transition sm:flex-none sm:whitespace-nowrap sm:px-3 ${cloudFilter === value ? 'border-[#A855F7] bg-[#7C3AED] text-white' : 'border-[#8B5CF6]/35 bg-transparent text-white/55 hover:text-white'}`}>{label}</button>)}</div>
-          {cloudFilter === "invites" ? <ProfileInvitation /> : cloudFilter === "reclouds" ? (recloudsLoading ? <p className="text-center text-white/60">Carregando Reclouds...</p> : reclouds.length ? <div className="grid gap-3">{reclouds.map((cloud) => <RecloudCard key={cloud.id} cloud={cloud} onRemoved={(id) => setReclouds((current) => current.filter((item) => item.id !== id))} />)}</div> : <p className="py-8 text-center text-white/60">Você ainda não republicou nenhuma Cloud.</p>) : cloudsLoading ? (
-            <div className="rounded-2xl border border-white/[0.06] bg-[#120a2e] p-6 text-center text-[13px] text-white/45">
-              Carregando suas clouds...
+      <main className="mx-auto max-w-[680px] px-3 pb-[calc(5rem+env(safe-area-inset-bottom))] sm:px-5 md:pb-32">
+        <section aria-label="Sobre o perfil" className="mt-4 px-1 md:mt-10 md:text-center">
+          <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3.5 md:flex md:flex-col md:items-center">
+            <div className="row-span-2 self-center">
+              <ProfileAvatarViewer avatarUrl={user.avatarUrl} name={displayName}>
+                <span className="block rounded-full bg-gradient-to-br from-[#f04cff] via-[#bd00f2] to-[#8e35ff] p-[2.5px]">
+                  <span className="block rounded-full bg-black p-[5px]">
+                    <SessionUserAvatar user={user} size={88} className="max-[359px]:size-[72px]!" />
+                  </span>
+                </span>
+              </ProfileAvatarViewer>
             </div>
-          ) : filteredClouds.length > 0 ? (
-            <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
-              {filteredClouds.map((cloud, index) => (
-                <div key={cloud.id}>
-                {(index === 0 || filteredClouds[index - 1]?.status !== cloud.status) && <h2 className="mb-2 text-base font-bold md:hidden">{cloud.status === "ended" ? "Encerradas" : cloud.scheduledAt && Date.parse(cloud.scheduledAt) > now ? "Agendadas" : "Ao vivo"}</h2>}
-                <ProfileCloudCard cloud={cloud} now={now} viewerId={user?.id} authorAvatarUrl={user?.avatarUrl} onReminderActivated={setQueueCloud} onDelete={(endedCloud) => { setDeleteCloudError(""); setCloudToDelete(endedCloud); }} />
-                </div>
+            <div className="min-w-0 self-end md:mt-3 md:self-auto">
+              <h1 className="break-words text-[23px] font-extrabold leading-tight tracking-tight [overflow-wrap:anywhere] md:text-3xl">{displayName}</h1>
+              <p className="mt-0.5 break-words text-[14px] text-white/75 [overflow-wrap:anywhere]">{handle}</p>
+              <p className="mt-1 max-w-[380px] break-words text-[14px] leading-snug text-white/85 [overflow-wrap:anywhere] md:mt-2">{bio}</p>
+            </div>
+
+            <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-white/85 md:mt-4 md:justify-center md:gap-6">
+              <button type="button" onClick={openFollowersModal} className="text-[13px] transition hover:text-white md:text-sm">
+                <strong className="mr-1 text-base text-white md:block md:text-xl">{followers}</strong> seguidores
+              </button>
+              <button type="button" onClick={openFollowingModal} className="text-[13px] transition hover:text-white md:text-sm">
+                <strong className="mr-1 text-base text-white md:block md:text-xl">{following}</strong> seguindo
+              </button>
+              <div className="hidden text-sm md:block">
+                <strong className="block text-xl text-white">{cloudsCount}</strong> Clouds
+              </div>
+              <div className="hidden md:block">
+                <LongPressHint hint="Total de hypes recebidos em suas Clouds">
+                  <button type="button" onClick={openHypesModal} className="text-sm transition hover:text-white">
+                    <span className="block text-xl font-bold text-white"><HypeCount count={hypesCount} /></span> Hypes
+                  </button>
+                </LongPressHint>
+              </div>
+            </div>
+          </div>
+          <p className="mt-3 hidden text-sm text-white/75 md:block">{region} · Desde {memberSince}</p>
+
+          <div className="mx-auto mt-3 flex max-w-[28rem] gap-2 md:mt-5">
+            <button type="button" onClick={() => setEditing(true)} className="min-h-10 flex-1 rounded-[13px] bg-[#262626] px-4 text-[16px] font-semibold transition hover:bg-[#343434]">
+              Editar perfil
+            </button>
+            <button type="button" aria-label="Compartilhar perfil" disabled={!publicProfilePath} onClick={() => void shareProfile()} className="grid w-11 shrink-0 place-items-center rounded-[13px] bg-[#262626] transition hover:bg-[#343434] disabled:opacity-50">
+              <ShareIcon />
+            </button>
+          </div>
+          {shareStatus && (
+            <p role="status" className="mt-2 text-sm text-white/75">
+              {shareStatus === "copied" ? "Link do perfil copiado." : publicProfilePath && <Link href={publicProfilePath} className="underline">Abrir link público do perfil</Link>}
+            </p>
+          )}
+        </section>
+
+        <div className="mt-4 md:mt-8">
+          <nav aria-label="Publicações do perfil" className="grid grid-cols-3 border-b border-white/25 text-center text-[15px] md:mb-4">
+            <button type="button" aria-current="page" onClick={() => setCloudFilter("all")} className="relative px-1 py-3 font-bold after:absolute after:inset-x-[14%] after:bottom-[-1px] after:h-[3px] after:rounded-t after:bg-[#d889ff]">
+              Cloudchats
+            </button>
+            <Link href="/sparks?mine=1" className="px-1 py-3 text-white/65 hover:text-white">Sparks</Link>
+            <Link href="/sparks/sequencias?mine=1" className="px-1 py-3 text-white/65 hover:text-white">Sequências</Link>
+          </nav>
+          <div className="hidden md:block">
+            <Link href="/sparks?saved=1" className="mb-3 inline-block text-sm text-purple-200">Sparks salvos</Link>
+            <div role="tablist" aria-label="Conteúdo do perfil" className="mb-6 flex justify-center gap-2">
+              {([["all", "Minhas Clouds"], ["reclouds", "Reclouds"], ["invites", "Meus Convites"]] as const).map(([value, label]) => (
+                <button key={value} type="button" role="tab" aria-selected={cloudFilter === value} onClick={() => setCloudFilter(value)} className="rounded-full border border-white/20 px-4 py-2 text-xs font-semibold hover:bg-white/10 aria-selected:border-purple-500 aria-selected:bg-purple-800">{label}</button>
               ))}
+            </div>
+          </div>
+          {cloudFilter !== "all" && <h2 className="px-1.5 pt-4 text-base font-bold md:hidden">{cloudFilter === "invites" ? "Meus Convites" : "Reclouds"}</h2>}
+          {cloudFilter === "invites" ? <ProfileInvitation /> : cloudFilter === "reclouds" ? (
+            recloudsLoading ? <p className="py-5 text-center text-white/60">Carregando Reclouds...</p>
+              : reclouds.length ? <div className="grid gap-3 pt-3">{reclouds.map((cloud) => <RecloudCard key={cloud.id} cloud={cloud} onRemoved={(id) => setReclouds((current) => current.filter((item) => item.id !== id))} />)}</div>
+              : <p className="py-8 text-center text-white/60">Você ainda não republicou nenhuma Cloud.</p>
+          ) : cloudsLoading ? (
+            <p role="status" className="px-4 py-6 text-center text-sm text-white/65">Carregando suas Clouds...</p>
+          ) : clouds.length > 0 ? (
+            <div className="space-y-4 px-1.5 pt-4 min-[360px]:space-y-5 md:space-y-3 md:px-0 md:pt-0">
+              {CLOUD_SECTIONS.map(({ status, label }) => {
+                const entries = clouds.filter((cloud) => profileCloudStatus(cloud, now) === status);
+                if (!entries.length) return null;
+                return (
+                  <section key={status} aria-labelledby={`profile-clouds-${status}`}>
+                    <h2 id={`profile-clouds-${status}`} className="mb-2 text-base font-bold min-[360px]:mb-2.5 md:sr-only">{label}</h2>
+                    <div className="grid gap-2 min-[360px]:gap-2.5 md:gap-3">
+                      {entries.map((cloud) => (
+                        <ProfileCloudCard
+                          key={cloud.id}
+                          cloud={cloud}
+                          now={now}
+                          viewerId={user.id}
+                          authorHandle={handle}
+                          authorAvatarUrl={user.avatarUrl}
+                          onReminderActivated={setQueueCloud}
+                          onDelete={(endedCloud) => { setDeleteCloudError(""); setCloudToDelete(endedCloud); }}
+                        />
+                      ))}
+                    </div>
+                  </section>
+                );
+              })}
             </div>
           ) : (
             <div className="min-h-48 px-4 py-12 text-center"><p className="text-[15px] font-medium text-white">Você ainda não publicou nenhuma Cloud.</p>{user && <Link href="/?create=1" className="mt-5 inline-flex rounded-full bg-[#9333EA] px-5 py-2.5 text-[13px] font-semibold text-white transition hover:bg-[#7C3AED]">Crie uma cloud</Link>}</div>
           )}
         </div>
-      </div>
+      </main>
 
       {queueCloud && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 px-5" role="dialog" aria-modal="true" aria-labelledby="queue-cloud-title"><div className="w-full max-w-sm rounded-3xl border border-white/10 bg-[#171821] p-5 shadow-2xl"><div className="flex items-start justify-between gap-4"><div><div className="mb-2 inline-flex rounded-full bg-[#9333EA]/20 p-2 text-[#D8B4FE]"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" /></svg></div><h2 id="queue-cloud-title" className="text-lg font-bold text-white">Você entrou na fila</h2><p className="mt-1 text-sm leading-relaxed text-white/65">Você será notificado quando “{queueCloud.title}” estrear.</p></div><button type="button" onClick={() => setQueueCloud(null)} aria-label="Fechar" className="text-xl text-white/50">×</button></div><div className="mt-5 border-t border-white/10 pt-4"><p className="text-xs font-semibold uppercase tracking-wider text-white/45">Participantes aguardando</p><div className="mt-3 max-h-48 space-y-2 overflow-y-auto">{[...(queueCloud.participantProfiles ?? []), ...(user?.id && !queueCloud.participantProfiles?.some((participant) => participant.id === user.id) ? [{ id: user.id, name: user.displayName, username: user.username, avatarUrl: user.avatarUrl }] : [])].map((participant) => <div key={participant.id} className="flex items-center gap-3"><span className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full bg-[#9333EA] text-xs font-bold">{participant.avatarUrl ? <img src={participant.avatarUrl} alt="" className="h-full w-full object-cover" /> : participant.name.slice(0, 1)}</span><span className="text-sm font-medium text-white">{participant.name}</span></div>)}</div></div><button type="button" onClick={() => setQueueCloud(null)} className="mt-5 w-full rounded-full bg-[#9333EA] py-2.5 text-sm font-semibold text-white">Entendi</button></div></div>}
 
@@ -854,7 +1013,7 @@ export default function ProfilePage() {
         </div>
       )}
       <ProfilePhotoCropper source={cropSource} onCancel={closeCropper} onConfirm={confirmCrop} />
-      <MobileAppNav active="profile" minimal />
+      <MobileAppNav active="profile" minimal iconOnly />
     </div>
   );
 }

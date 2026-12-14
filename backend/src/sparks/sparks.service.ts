@@ -2,15 +2,18 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { CloudMediaStatus, Prisma } from '@prisma/client';
 import * as crypto from 'crypto';
+import { Resend } from 'resend';
 import { AuthService } from '../auth/auth.service';
 import { CloudMediaStorageService } from '../clouds/cloud-media-storage.service';
 import { PrismaService } from '../infrastructure/prisma/prisma.service';
-import { reserveSparkSlot } from './spark-room-access';
+import { availableRoomEntry, reserveSparkSlot } from './spark-room-access';
+import { SparkNotificationsService } from './spark-notifications.service';
 import { loadSparkAffinity, rankSparks } from './spark-affinity';
 import type {
   CreateSparkInput,
@@ -25,6 +28,13 @@ import type {
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PERSONALIZED_WINDOW = 60;
+const REPORT_REASONS = new Map([
+  ['spam', 'Spam ou publicidade'],
+  ['harassment', 'Assédio ou bullying'],
+  ['violence', 'Violência ou ameaças'],
+  ['inappropriate', 'Conteúdo impróprio'],
+  ['other', 'Outro motivo'],
+]);
 
 export const SPARK_MEDIA_LIMITS = {
   allowedMimeType: 'video/mp4',
@@ -56,10 +66,12 @@ type SparkWithRelations = Prisma.SparkGetPayload<{
 
 @Injectable()
 export class SparksService {
+  private readonly logger = new Logger(SparksService.name);
   constructor(
     private readonly prisma: PrismaService,
     private readonly authService: AuthService,
     private readonly cloudMediaStorage: CloudMediaStorageService,
+    private readonly notifications: SparkNotificationsService,
   ) {}
 
   async presignMedia(
@@ -231,7 +243,7 @@ export class SparksService {
     const roomId = input.roomId;
     if (roomId !== undefined && !UUID_RE.test(roomId))
       throw new BadRequestException('Sala inválida.');
-    const createdSpark = await this.prisma.$transaction(async (tx) => {
+    const { createdSpark, notice } = await this.prisma.$transaction(async (tx) => {
       if (roomId) await reserveSparkSlot(tx, roomId, current.user.id);
       const spark = await tx.spark.create({
         data: {
@@ -267,12 +279,17 @@ export class SparksService {
       }
 
       if (roomId)
-        await tx.sparkRoomEntry.create({ data: { roomId, sparkId: spark.id } });
-      return tx.spark.findUniqueOrThrow({
+        await tx.sparkRoomEntry.create({ data: { roomId, sparkId: spark.id, contributorId: current.user.id } });
+      const createdSpark = await tx.spark.findUniqueOrThrow({
         where: { id: spark.id },
         include: this.sparkInclude(),
       });
+      const notice = roomId
+        ? null
+        : await this.notifications.publication(tx, current.user.id, { sparkId: spark.id });
+      return { createdSpark, notice };
     });
+    void this.notifications.deliver(notice);
 
     return {
       ok: true,
@@ -451,18 +468,27 @@ export class SparksService {
     };
   }
 
-  async comments(sparkId: string) {
-    await this.requirePublicSpark(sparkId);
-    return this.prisma.sparkComment.findMany({
+  async comments(sparkId: string, sequenceId?: string, highlightedComment?: string) {
+    await this.requireAvailableSpark(sparkId, sequenceId);
+    const select = {
+      id: true,
+      body: true,
+      author: { select: { profile: { select: { username: true } } } },
+    } as const;
+    const recent = await this.prisma.sparkComment.findMany({
       where: { sparkId },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: 100,
-      select: {
-        id: true,
-        body: true,
-        author: { select: { profile: { select: { username: true } } } },
-      },
+      select,
     });
+    if (!highlightedComment || !UUID_RE.test(highlightedComment) || recent.some(({ id }) => id === highlightedComment)) {
+      return recent;
+    }
+    const highlighted = await this.prisma.sparkComment.findFirst({
+      where: { id: highlightedComment, sparkId },
+      select,
+    });
+    return highlighted ? [highlighted, ...recent] : recent;
   }
 
   async recordWatch(token: string | null, sparkId: string, watchedMs: unknown) {
@@ -473,7 +499,7 @@ export class SparksService {
       watchedMs < 1
     )
       throw new BadRequestException('Tempo assistido inválido.');
-    const { media } = await this.requirePublicSpark(sparkId);
+    const { media } = await this.requireAvailableSpark(sparkId);
     if (watchedMs > media.durationMs)
       throw new BadRequestException('Tempo assistido excede a duração.');
     await this.prisma.$executeRaw`
@@ -486,38 +512,128 @@ export class SparksService {
     return { ok: true };
   }
 
-  async comment(token: string | null, sparkId: string, value: unknown) {
+  async comment(
+    token: string | null,
+    sparkId: string,
+    value: unknown,
+    room?: { id: string; hostId: string; publicSequence: boolean },
+  ) {
     const session = await this.requireRegisteredSession(token);
     const body = typeof value === 'string' ? value.trim() : '';
     if (!body || body.length > 1000)
       throw new BadRequestException(
         'Escreva um comentário de até 1000 caracteres.',
       );
-    await this.requirePublicSpark(sparkId);
+    if (room) {
+      const { comment, notice } = await this.prisma.$transaction(async (tx) => {
+        const spark = await this.requireAvailableSpark(sparkId, room.id, tx);
+        const comment = await tx.sparkComment.create({
+          data: { sparkId, authorId: session.user.id, body },
+          select: { id: true },
+        });
+        const notice = await this.notifications.interaction(tx, {
+          actorUserId: session.user.id, room, sparkId, authorId: spark.authorId,
+          commentId: comment.id,
+        });
+        return { comment, notice };
+      });
+      void this.notifications.deliver(notice);
+      return comment;
+    }
+    await this.requireAvailableSpark(sparkId);
     return this.prisma.sparkComment.create({
       data: { sparkId, authorId: session.user.id, body },
       select: { id: true },
     });
   }
 
-  private async requirePublicSpark(id: string) {
-    if (!UUID_RE.test(id)) throw new NotFoundException('Spark não encontrado.');
-    const spark = await this.prisma.spark.findFirst({
-      where: {
-        id,
-        roomOnly: false,
-        deletedAt: null,
-        media: { is: { status: 'READY', deletedAt: null } },
-      },
-      select: { media: { select: { durationMs: true } } },
+  private async requireAvailableSpark(id: string, sequenceId?: string, db: Prisma.TransactionClient = this.prisma) {
+    const spark = await db.spark.findFirst({
+      where: this.availableSparkWhere(id, sequenceId),
+      select: { authorId: true, media: { select: { durationMs: true } } },
     });
     if (!spark?.media) throw new NotFoundException('Spark não encontrado.');
-    return { media: spark.media };
+    return { authorId: spark.authorId, media: spark.media };
+  }
+
+  private availableSparkWhere(id: string, sequenceId?: string): Prisma.SparkWhereInput {
+    if (!UUID_RE.test(id)) throw new NotFoundException('Spark não encontrado.');
+    const now = new Date();
+    return {
+      id,
+      ...(sequenceId
+        ? { roomEntries: { some: { roomId: sequenceId, ...availableRoomEntry(now), room: { opensAt: { lte: now }, expiresAt: { gt: now } } } } }
+        : { roomOnly: false }),
+      deletedAt: null,
+      media: { is: { status: CloudMediaStatus.READY, deletedAt: null } },
+    };
+  }
+
+  async recordShare(id: string): Promise<{ ok: true; sharesCount: number }> {
+    const [spark] = await this.prisma.spark.updateManyAndReturn({
+      where: this.availableSparkWhere(id),
+      data: { sharesCount: { increment: 1 } },
+      select: { sharesCount: true },
+    });
+    if (!spark) throw new NotFoundException('Spark não encontrado.');
+    return { ok: true, sharesCount: spark.sharesCount };
+  }
+
+  async report(token: string | null, sparkId: string, reason: unknown, sequenceId?: string) {
+    const reporter = await this.requireRegisteredSession(token);
+    if (typeof reason !== 'string' || !REPORT_REASONS.has(reason)) {
+      throw new BadRequestException('Selecione um motivo para a denúncia.');
+    }
+    const spark = await this.requireAvailableSpark(sparkId, sequenceId);
+    const reporterId = reporter.user.id;
+    if (spark.authorId === reporterId) {
+      throw new ForbiddenException('Você não pode denunciar o próprio Spark.');
+    }
+    const where = { sparkId_reporterId: { sparkId, reporterId } };
+    await this.prisma.sparkReport.createMany({
+      data: [{ sparkId, reporterId, reason }],
+      skipDuplicates: true,
+    });
+    const report = await this.prisma.sparkReport.findUniqueOrThrow({ where });
+
+    const apiKey = process.env.RESEND_API_KEY?.trim();
+    if (apiKey && !report.notificationSentAt) {
+      try {
+        const resend = new Resend(apiKey);
+        const { error } = await resend.emails.send(
+          {
+            from:
+              process.env.RESEND_FROM_EMAIL?.trim() ||
+              'Clouds <no-reply@cloudscommunity.com.br>',
+            to: ['cloudscomunidade@gmail.com'],
+            subject: 'DENÚNCIA DE SPARK',
+            text: [
+              `Spark: ${sparkId}`,
+              `Criador: ${spark.authorId}`,
+              `Denunciante: ${reporterId}`,
+              `Motivo: ${REPORT_REASONS.get(report.reason)}`,
+            ].join('\n'),
+          },
+          { idempotencyKey: `spark-report/${sparkId}/${reporterId}` },
+        );
+        if (error) throw new Error(error.message);
+        await this.prisma.sparkReport.update({
+          where,
+          data: { notificationSentAt: new Date() },
+        });
+      } catch {
+        this.logger.warn(
+          `A denúncia do Spark ${sparkId} foi registrada, mas o aviso à moderação falhou.`,
+        );
+      }
+    }
+    return { ok: true };
   }
 
   async toggleHype(
     token: string | null,
     sparkId: string,
+    liked?: boolean,
   ): Promise<ToggleSparkHypeResponse> {
     const current = await this.requireRegisteredSession(token);
     const id = sparkId?.trim() ?? '';
@@ -545,25 +661,29 @@ export class SparksService {
     }
 
     const result = await this.prisma.$transaction(async (tx) => {
-      const existing = await tx.sparkHype.findUnique({
-        where: { sparkId_userId: { sparkId: id, userId: current.user.id } },
-        select: { id: true },
-      });
-
+      const userId = current.user.id;
       let hyped: boolean;
-      if (existing) {
-        await tx.sparkHype.delete({
-          where: { id: existing.id },
-        });
-        hyped = false;
+      if (liked !== undefined) {
+        hyped = liked;
+        if (liked) {
+          await tx.sparkHype.createMany({
+            data: [{ sparkId: id, userId }],
+            skipDuplicates: true,
+          });
+        } else {
+          await tx.sparkHype.deleteMany({ where: { sparkId: id, userId } });
+        }
       } else {
-        await tx.sparkHype.create({
-          data: {
-            sparkId: id,
-            userId: current.user.id,
-          },
+        const existing = await tx.sparkHype.findUnique({
+          where: { sparkId_userId: { sparkId: id, userId } },
+          select: { id: true },
         });
-        hyped = true;
+        hyped = !existing;
+        if (existing) {
+          await tx.sparkHype.delete({ where: { id: existing.id } });
+        } else {
+          await tx.sparkHype.create({ data: { sparkId: id, userId } });
+        }
       }
 
       const hypesCount = await tx.sparkHype.count({
@@ -697,6 +817,7 @@ export class SparksService {
       },
       hypesCount: spark._count.hypes,
       commentsCount: spark._count.comments ?? 0,
+      sharesCount: spark.sharesCount,
       isHypedByMe,
     };
   }

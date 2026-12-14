@@ -5,20 +5,15 @@ import { useSearchParams } from "next/navigation";
 import { useSessionUser } from "../components/session-user";
 import { ReadFeed, type ReadCloud } from "../components/ReadFeed";
 import { SearchModal } from "../components/SearchModal";
-import {
-  MobileAppNav,
-  MobileFeedHeader,
-  useMobileFeedTabSwipe,
-} from "../components/MobileAppChrome";
+import { MobileAppNav, MobileFeedHeader } from "../components/MobileAppChrome";
 import { CloudScopeTabs, type CloudScope } from "../components/CloudScopeTabs";
 import { cacheFeed, getCachedFeed } from "../lib/feed-cache";
+import { requestReadFeed, type ReadFeedPage } from "../lib/cloud-read-feed";
 import { GuestCloudSignupModal } from "../components/GuestCloudSignupModal";
 import {
   DesktopFeedComposer,
   DesktopFeedHeader,
 } from "../components/HomeSidePanels";
-
-type ReadFeedPage = { clouds: ReadCloud[]; nextOffset: number | null };
 
 function getCachedReadPage(key: string): ReadFeedPage | null {
   const cached = getCachedFeed<unknown>(key);
@@ -41,7 +36,6 @@ export default function ReadPage() {
 
 function ReadPageContent() {
   const searchParams = useSearchParams();
-  const mobileFeedTabSwipe = useMobileFeedTabSwipe();
   const { user } = useSessionUser();
   const initialScope =
     searchParams.get("scope") === "following" ? "following" : "for-you";
@@ -98,20 +92,7 @@ function ReadPageContent() {
     const currentCacheKey = user?.id ? `read:${user.id}:${cloudScope}` : "";
     setLoadingMore(true);
     try {
-      const params = new URLSearchParams({ offset: String(nextOffset) });
-      if (cloudScope === "following") params.set("scope", "following");
-      const response = await fetch(`/api/clouds/read?${params.toString()}`, {
-        cache: "no-store",
-      });
-      const payload = (await response
-        .json()
-        .catch(() => null)) as ReadFeedPage | null;
-      if (
-        !response.ok ||
-        !Array.isArray(payload?.clouds) ||
-        (typeof payload.nextOffset !== "number" && payload.nextOffset !== null)
-      )
-        throw new Error("Não foi possível carregar mais clouds encerradas.");
+      const payload = await requestReadFeed({ scope: cloudScope, offset: nextOffset });
       setClouds((current) => {
         const existing = new Set(current.map((cloud) => cloud.id));
         const next = [
@@ -149,21 +130,7 @@ function ReadPageContent() {
       setLoadMoreError(false);
 
       try {
-        const endpoint =
-          cloudScope === "following"
-            ? "/api/clouds/read?scope=following"
-            : "/api/clouds/read";
-        const response = await fetch(endpoint, { cache: "no-store" });
-        const payload = (await response
-          .json()
-          .catch(() => null)) as ReadFeedPage | null;
-        if (
-          !response.ok ||
-          !Array.isArray(payload?.clouds) ||
-          (typeof payload.nextOffset !== "number" &&
-            payload.nextOffset !== null)
-        )
-          throw new Error("Não foi possível carregar as clouds encerradas.");
+        const payload = await requestReadFeed({ scope: cloudScope });
 
         if (!cancelled) {
           cacheFeed(currentCacheKey, payload);
@@ -192,7 +159,6 @@ function ReadPageContent() {
   return (
     <div
       className="read-page-shell flex h-[100dvh] min-h-screen flex-col overflow-hidden text-white"
-      {...mobileFeedTabSwipe}
     >
       {searchOpen && <SearchModal onClose={() => setSearchOpen(false)} />}
       <div className="read-desktop-header">

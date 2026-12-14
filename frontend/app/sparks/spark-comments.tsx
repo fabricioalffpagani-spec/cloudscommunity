@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Dialog, btn, field } from "./juntos/room-ui";
 
 type Comment = { id: string; body: string; author: { profile: { username: string } | null } };
 
-export function SparkComments({ id, canComment, close, onComment }: {
+export function SparkComments({ id, sequenceId, highlightedComment, canComment, close, onComment }: {
   id: string;
+  sequenceId?: string;
+  highlightedComment?: string;
   canComment: boolean;
   close: () => void;
   onComment: () => void;
@@ -14,16 +16,26 @@ export function SparkComments({ id, canComment, close, onComment }: {
   const [comments, setComments] = useState<Comment[]>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const endpoint = "/api/sparks/" + encodeURIComponent(id) + "/comments";
+  const highlighted = useRef<HTMLLIElement>(null);
+  const sparkPath = sequenceId
+    ? `/api/spark-rooms/${encodeURIComponent(sequenceId)}/sparks`
+    : "/api/sparks";
+  const endpoint = `${sparkPath}/${encodeURIComponent(id)}/comments`;
+  const readUrl = sequenceId && highlightedComment
+    ? `${endpoint}?highlight=${encodeURIComponent(highlightedComment)}`
+    : endpoint;
   useEffect(() => {
     const controller = new AbortController();
-    void fetch(endpoint, { signal: controller.signal, cache: "no-store" })
+    void fetch(readUrl, { signal: controller.signal, cache: "no-store" })
       .then(async response => {
         if (!response.ok) throw new Error("Não foi possível carregar os comentários.");
         setComments(await response.json() as Comment[]);
       }).catch(e => { if (!controller.signal.aborted) setError(e.message); });
     return () => controller.abort();
-  }, [endpoint]);
+  }, [readUrl]);
+  useEffect(() => {
+    highlighted.current?.scrollIntoView?.({ block: "nearest" });
+  }, [comments, highlightedComment]);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
@@ -38,14 +50,18 @@ export function SparkComments({ id, canComment, close, onComment }: {
       if (!response.ok) throw new Error(result.message || "Não foi possível comentar.");
       form.reset();
       onComment();
-      const latest = await fetch(endpoint, { cache: "no-store" });
+      const latest = await fetch(readUrl, { cache: "no-store" });
       if (latest.ok) setComments(await latest.json() as Comment[]);
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
   return <Dialog title="Comentários do Spark" close={close}>
     {error && <p role="alert" className="text-red-300">{error}</p>}
     {comments ? <ul className="max-h-72 space-y-2 overflow-auto">{comments.map(item =>
-      <li key={item.id} className="break-words"><strong className="text-purple-200">@{item.author.profile?.username ?? "usuário"}</strong> {item.body}</li>
+      <li key={item.id} ref={item.id === highlightedComment ? highlighted : undefined}
+        aria-current={item.id === highlightedComment ? "true" : undefined}
+        className={`break-words ${item.id === highlightedComment ? "rounded-lg bg-fuchsia-500/15 p-2" : ""}`}>
+        <strong className="text-purple-200">@{item.author.profile?.username ?? "usuário"}</strong> {item.body}
+      </li>
     )}{!comments.length && <li>Nenhum comentário.</li>}</ul> : !error && <p role="status">Carregando…</p>}
     {canComment ? <form onSubmit={submit} className="mt-3 space-y-2">
       <input required name="body" aria-label="Comentário" maxLength={1000} className={field} />

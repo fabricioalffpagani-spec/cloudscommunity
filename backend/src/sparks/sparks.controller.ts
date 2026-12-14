@@ -116,8 +116,30 @@ export class SparksController {
   }
 
   @Post(':id/hype')
-  async toggleHype(@Param('id') id: string, @Req() req: Request) {
-    return this.sparksService.toggleHype(extractSessionToken(req), id);
+  async toggleHype(
+    @Param('id') id: string,
+    @Req() req: Request,
+    @Body('liked') liked?: unknown,
+  ) {
+    return this.sparksService.toggleHype(
+      extractSessionToken(req),
+      id,
+      typeof liked === 'boolean' ? liked : undefined,
+    );
+  }
+
+  @Post(':id/share')
+  share(@Param('id') id: string) {
+    return this.sparksService.recordShare(id);
+  }
+
+  @Post(':id/reports')
+  report(
+    @Param('id') id: string,
+    @Body('reason') reason: unknown,
+    @Req() req: Request,
+  ) {
+    return this.sparksService.report(extractSessionToken(req), id, reason);
   }
 
   @Delete(':id')

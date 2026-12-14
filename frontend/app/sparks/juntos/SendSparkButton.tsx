@@ -7,6 +7,7 @@ export type Destination = {
   id: string;
   title: string;
   hostName: string;
+  hostId?: string;
   opensAt: string;
   expiresAt?: string | null;
   perMember: number;
@@ -37,10 +38,11 @@ export function useSparkDestinations(userId?: string) {
   return { rooms, refresh };
 }
 
-export function SendSparkButton({ sparkId, rooms, refresh }: {
+export function SendSparkButton({ sparkId, rooms, refresh, railClass }: {
   sparkId: string;
   rooms: Destination[];
   refresh: () => Promise<void>;
+  railClass?: string;
 }) {
   const [choice, setChoice] = useState("");
   const [pending, setPending] = useState(false);
@@ -50,6 +52,7 @@ export function SendSparkButton({ sparkId, rooms, refresh }: {
   if (!room) return null;
   const sent = room.selectedIds.includes(sparkId);
   const left = Math.max(0, room.perMember - room.selectedIds.length);
+  const remainingLabel = left === 1 ? "1 Spark restante" : `${left} Sparks restantes`;
   async function send(target: Destination) {
     if (lock.current) return;
     lock.current = true;
@@ -66,6 +69,17 @@ export function SendSparkButton({ sparkId, rooms, refresh }: {
       setPending(false);
     }
   }
+  if (railClass) {
+    const label = sent ? "Adicionado à sequência" : "Adicionar à sequência";
+    return <button type="button" disabled={pending || sent || left === 0} onClick={() => void send(room)}
+      aria-label={label} aria-description={remainingLabel} title={remainingLabel} className={`${railClass} text-xs disabled:opacity-55`}>
+      <svg aria-hidden="true" viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <path d={sent ? "m5 12 4 4L19 6" : "M12 21V3m-7 7 7-7 7 7"} />
+      </svg>
+      {pending ? "…" : sent ? "Adicionado" : "Sequência"}
+      <span className="text-[10px] tabular-nums">{left} {left === 1 ? "restante" : "restantes"}</span>
+    </button>;
+  }
   return <div className="mt-2 flex min-w-0 flex-col items-start gap-1">
     {available.length > 1 && <select aria-label="Sala de destino" value={room.id} disabled={pending}
       onChange={event => setChoice(event.target.value)} className="max-w-full rounded-lg bg-[#251c32] p-1 text-xs text-white">
@@ -75,7 +89,7 @@ export function SendSparkButton({ sparkId, rooms, refresh }: {
       title={room.title + " · " + room.hostName}
       className="rounded-xl bg-purple-700 px-3 py-2 text-left text-xs font-semibold text-white hover:bg-purple-600 disabled:bg-[#40364e]">
       <span className="block">{pending ? "Enviando…" : sent ? "Na sequência" : "Enviar para a sequência"}</span>{" "}
-      <span className="block font-normal">{left === 1 ? "1 Spark restante" : left + " Sparks restantes"}</span>
+      <span className="block font-normal">{remainingLabel}</span>
     </button>
   </div>;
 }

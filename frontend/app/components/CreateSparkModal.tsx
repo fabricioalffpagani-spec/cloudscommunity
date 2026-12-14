@@ -66,11 +66,13 @@ type VideoDimensionsMeta = {
 
 export function CreateSparkForm({
   roomId,
+  submitLabel = roomId ? "Enviar para a sala" : "Publicar Spark",
   onPublished,
   onSubmittingChange,
 }: {
   onPublished: (spark: SparkItem) => void;
   roomId?: string;
+  submitLabel?: string;
   onSubmittingChange?: (submitting: boolean) => void;
 }) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -431,7 +433,7 @@ export function CreateSparkForm({
           ? submitPhase === "uploading"
             ? uploadingLabel
             : "Publicando Spark..."
-          : roomId ? "Enviar para a sala" : "Publicar Spark"}
+          : submitLabel}
       </button>
     </div>
   );
@@ -439,14 +441,17 @@ export function CreateSparkForm({
 
 export function CreateSparkModal({
   roomId,
+  sequenceId,
   onClose,
   onPublished,
 }: {
   onClose: () => void;
   roomId?: string;
+  sequenceId?: string;
   onPublished: (spark: SparkItem) => void;
 }) {
   const [submitting, setSubmitting] = useState(false);
+  const destination = sequenceId ? "a sequência" : roomId ? "a sala" : null;
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -462,7 +467,7 @@ export function CreateSparkModal({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={roomId ? "Enviar vídeo para a sala" : "Publicar Spark"}
+      aria-label={destination ? `Enviar vídeo para ${destination}` : "Publicar Spark"}
       className="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto px-4 py-4 sm:items-center"
       onClick={() => {
         if (!submitting) onClose();
@@ -479,7 +484,7 @@ export function CreateSparkModal({
               <SparkBoltIcon s={20} />
             </span>
             <h2 className="text-[22px] font-bold tracking-tight text-white sm:text-[26px]">
-              {roomId ? "Enviar Spark para a sala" : "Publicar Spark"}
+              {destination ? `Enviar Spark para ${destination}` : "Publicar Spark"}
             </h2>
           </div>
           <button
@@ -494,7 +499,8 @@ export function CreateSparkModal({
         </div>
 
         <CreateSparkForm
-          roomId={roomId}
+          roomId={sequenceId ?? roomId}
+          submitLabel={destination ? `Enviar para ${destination}` : undefined}
           onPublished={onPublished}
           onSubmittingChange={setSubmitting}
         />

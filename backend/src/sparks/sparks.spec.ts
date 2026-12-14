@@ -10,6 +10,10 @@ import { AuthService } from '../auth/auth.service';
 import { CloudMediaStorageService } from '../clouds/cloud-media-storage.service';
 import { PrismaService } from '../infrastructure/prisma/prisma.service';
 import { SparksController } from './sparks.controller';
+import { SparkRoomsController } from './spark-rooms.controller';
+import { SparkRoomsService } from './spark-rooms.service';
+import type { SparkNotificationsService } from './spark-notifications.service';
+import type { PushNotificationsService } from '../infrastructure/push/push-notifications.service';
 import { SPARK_MEDIA_LIMITS, SparksService } from './sparks.service';
 
 const MEDIA_UUID = '11111111-1111-4111-8111-111111111111';
@@ -25,6 +29,7 @@ function setupSparksService() {
     createdAt: now,
     updatedAt: now,
     deletedAt: null,
+    sharesCount: 5,
     author: {
       id: 'user-1',
       profile: {
@@ -61,6 +66,7 @@ function setupSparksService() {
       findMany: jest.fn().mockResolvedValue([sparkRecord]),
       findFirst: jest.fn().mockResolvedValue(sparkRecord),
       update: jest.fn().mockResolvedValue(sparkRecord),
+      updateManyAndReturn: jest.fn().mockResolvedValue([{ sharesCount: 6 }]),
     },
     sparkMedia: {
       create: jest.fn().mockResolvedValue({ id: MEDIA_UUID }),
@@ -72,10 +78,19 @@ function setupSparksService() {
       findMany: jest.fn().mockResolvedValue([]),
       findUnique: jest.fn().mockResolvedValue(null),
       create: jest.fn().mockResolvedValue({ id: 'hype-1' }),
+      createMany: jest.fn().mockResolvedValue({ count: 1 }),
       delete: jest.fn().mockResolvedValue({ id: 'hype-1' }),
+      deleteMany: jest.fn().mockResolvedValue({ count: 1 }),
       count: jest.fn().mockResolvedValue(1),
     },
-    sparkComment: { findMany: jest.fn().mockResolvedValue([]) },
+    sparkComment: { findMany: jest.fn().mockResolvedValue([]), create: jest.fn().mockResolvedValue({ id: 'comment-1' }) },
+    sparkReport: {
+      createMany: jest.fn().mockResolvedValue({ count: 1 }),
+      findUniqueOrThrow: jest.fn().mockResolvedValue({
+        reason: 'spam',
+        notificationSentAt: new Date(),
+      }),
+    },
     sparkWatchProgress: { findMany: jest.fn().mockResolvedValue([]) },
     $transaction: jest.fn(),
   };
@@ -110,14 +125,20 @@ function setupSparksService() {
     }),
     deleteObject: jest.fn().mockResolvedValue(undefined),
   };
+  const notifications = {
+    publication: jest.fn().mockResolvedValue(null),
+    interaction: jest.fn().mockResolvedValue(null),
+    deliver: jest.fn().mockResolvedValue(undefined),
+  };
 
   const service = new SparksService(
     prisma as unknown as PrismaService,
     auth as unknown as AuthService,
     storage as unknown as CloudMediaStorageService,
+    notifications as unknown as SparkNotificationsService,
   );
 
-  return { service, prisma, auth, storage, sparkRecord };
+  return { service, prisma, auth, storage, sparkRecord, notifications };
 }
 
 describe('SparksService', () => {
@@ -291,7 +312,7 @@ describe('SparksService', () => {
 
   describe('create', () => {
     it('cria Spark e vincula SparkMedia PENDING -> READY em transação após headObject', async () => {
-      const { service, prisma, storage } = setupSparksService();
+      const { service, prisma, storage, notifications } = setupSparksService();
       prisma.sparkMedia.findUnique.mockResolvedValueOnce({
         id: MEDIA_UUID,
         sparkId: null,
@@ -340,6 +361,7 @@ describe('SparksService', () => {
       });
       expect(result.ok).toBe(true);
       expect(result.spark.media.sizeBytes).toBe(15_000_000);
+      expect(notifications.publication).toHaveBeenCalledWith(prisma, 'user-1', { sparkId: SPARK_UUID });
       expect(result.spark.author).toEqual({
         id: 'user-1',
         username: 'ana',
@@ -430,6 +452,7 @@ describe('SparksService', () => {
       expect(result.ok).toBe(true);
       expect(result.sparks).toHaveLength(1);
       expect(result.sparks[0].isHypedByMe).toBe(true);
+      expect(result.sparks[0].sharesCount).toBe(5);
       expect(result.hasMore).toBe(true);
       expect(result.nextCursor).toBe(SPARK_UUID);
     });
@@ -459,6 +482,105 @@ describe('SparksService', () => {
       prisma.sparkHype.count.mockResolvedValueOnce(3);
       const hypedOff = await service.toggleHype('valid-token', SPARK_UUID);
       expect(hypedOff).toEqual({ ok: true, hyped: false, hypesCount: 3 });
+    });
+
+    it('mantém a curtida ao repetir a mesma intenção e permite removê-la pelo botão', async () => {
+      const { service, prisma } = setupSparksService();
+      prisma.sparkHype.createMany.mockResolvedValue({ count: 0 });
+      await expect(service.toggleHype('valid-token', SPARK_UUID, true)).resolves.toMatchObject({ hyped: true });
+      await expect(service.toggleHype('valid-token', SPARK_UUID, true)).resolves.toMatchObject({ hyped: true });
+      expect(prisma.sparkHype.createMany).toHaveBeenCalledWith({
+        data: [{ sparkId: SPARK_UUID, userId: 'user-1' }],
+        skipDuplicates: true,
+      });
+      expect(prisma.sparkHype.delete).not.toHaveBeenCalled();
+      await expect(service.toggleHype('valid-token', SPARK_UUID, false)).resolves.toMatchObject({ hyped: false });
+      expect(prisma.sparkHype.deleteMany).toHaveBeenCalledWith({ where: { sparkId: SPARK_UUID, userId: 'user-1' } });
+    });
+
+    it('incrementa cliques de envio somente em Sparks públicos disponíveis', async () => {
+      const { service, prisma } = setupSparksService();
+      await expect(service.recordShare(SPARK_UUID)).resolves.toEqual({ ok: true, sharesCount: 6 });
+      expect(prisma.spark.updateManyAndReturn).toHaveBeenCalledWith({
+        where: {
+          id: SPARK_UUID,
+          roomOnly: false,
+          deletedAt: null,
+          media: { is: { status: CloudMediaStatus.READY, deletedAt: null } },
+        },
+        data: { sharesCount: { increment: 1 } },
+        select: { sharesCount: true },
+      });
+      prisma.spark.updateManyAndReturn.mockResolvedValueOnce([]);
+      await expect(service.recordShare(SPARK_UUID)).rejects.toThrow(NotFoundException);
+    });
+
+    it('registra uma denúncia por espectador e impede a autodenúncia', async () => {
+      const { service, prisma, sparkRecord } = setupSparksService();
+      await expect(service.report('valid-token', SPARK_UUID, 'spam')).rejects.toThrow(ForbiddenException);
+      await expect(service.report('valid-token', SPARK_UUID, 'invalid')).rejects.toThrow(BadRequestException);
+      expect(prisma.sparkReport.createMany).not.toHaveBeenCalled();
+
+      prisma.spark.findFirst.mockResolvedValue({ ...sparkRecord, authorId: 'outro-autor' });
+      await expect(service.report('valid-token', SPARK_UUID, 'spam')).resolves.toEqual({ ok: true });
+      expect(prisma.sparkReport.createMany).toHaveBeenCalledWith({
+        data: [{ sparkId: SPARK_UUID, reporterId: 'user-1', reason: 'spam' }],
+        skipDuplicates: true,
+      });
+    });
+
+    it('permite comentários de Sparks da sequência somente durante a exibição e para vídeos da fila', async () => {
+      const { service, prisma, auth, notifications } = setupSparksService();
+      const rooms = new SparkRoomsService(
+        prisma as unknown as PrismaService,
+        auth as unknown as AuthService,
+        {} as PushNotificationsService,
+        notifications as unknown as SparkNotificationsService,
+      );
+      const controller = new SparkRoomsController(rooms, service);
+      const request = { headers: {} } as Request;
+      const sequenceId = SPARK_UUID_2;
+      const accessible = {
+        expiresAt: new Date(Date.now() + 60_000),
+        opensAt: new Date(Date.now() - 60_000),
+        banned: false,
+      } as Awaited<ReturnType<SparkRoomsService['list']>>[number];
+      const list = jest.spyOn(rooms, 'list').mockResolvedValue([accessible]);
+
+      await expect(controller.comments(request, sequenceId, SPARK_UUID)).resolves.toEqual([]);
+      expect(prisma.spark.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+        where: expect.objectContaining({
+          id: SPARK_UUID,
+          roomEntries: { some: {
+            roomId: sequenceId,
+            room: expect.any(Object),
+            OR: [{ availableUntil: null }, { availableUntil: { gt: expect.any(Date) } }],
+          } },
+        }),
+      }));
+
+      prisma.spark.findFirst.mockResolvedValueOnce(null);
+      await expect(controller.comments(request, sequenceId, SPARK_UUID)).rejects.toThrow(NotFoundException);
+
+      prisma.spark.findFirst.mockClear();
+      list.mockResolvedValueOnce([{ ...accessible, banned: true }]);
+      await expect(controller.comments(request, sequenceId, SPARK_UUID)).rejects.toThrow(NotFoundException);
+      list.mockResolvedValueOnce([{ ...accessible, expiresAt: new Date(Date.now() - 1) }]);
+      await expect(controller.comments(request, sequenceId, SPARK_UUID)).rejects.toThrow(NotFoundException);
+      expect(prisma.spark.findFirst).not.toHaveBeenCalled();
+    });
+
+    it('registra o comentário na sequência e entrega o aviso após concluir a transação', async () => {
+      const { service, prisma, notifications, sparkRecord } = setupSparksService();
+      const room = { id: SPARK_UUID_2, hostId: 'host', publicSequence: false };
+      prisma.spark.findFirst.mockResolvedValue({ ...sparkRecord, authorId: 'author' });
+      const notice = { users: ['host'] };
+      notifications.interaction.mockResolvedValueOnce(notice);
+      await expect(service.comment('valid-token', SPARK_UUID, 'Boa sequência', room)).resolves.toEqual({ id: 'comment-1' });
+      expect(notifications.interaction).toHaveBeenCalledWith(prisma, {
+        actorUserId: 'user-1', authorId: 'author', sparkId: SPARK_UUID, room, commentId: 'comment-1',
+      });
+      expect(notifications.deliver).toHaveBeenCalledWith(notice);
     });
 
     it('permite delete apenas ao autor, marca SparkMedia como DELETED e chama deleteObject no R2', async () => {

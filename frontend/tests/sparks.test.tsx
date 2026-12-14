@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import SparksPage from "../app/sparks/page";
 import { CreateSparkForm } from "../app/components/CreateSparkModal";
@@ -17,6 +17,7 @@ import * as cloudMedia from "../app/lib/cloud-media";
 import * as trimmerLib from "../app/lib/spark-video-trimmer";
 
 const sessionState = vi.hoisted(() => ({
+  sparkSearch: "",
   user: {
     id: "user-1",
     username: "@ana",
@@ -29,7 +30,7 @@ const sessionState = vi.hoisted(() => ({
 vi.mock("next/navigation", () => ({
   usePathname: () => "/sparks",
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(sessionState.sparkSearch),
 }));
 
 vi.mock("../app/components/session-user", () => ({
@@ -38,7 +39,8 @@ vi.mock("../app/components/session-user", () => ({
   UserAvatar: () => <span data-testid="spark-author-avatar" />,
 }));
 
-vi.mock("../app/components/MobileAppChrome", () => ({
+vi.mock("../app/components/MobileAppChrome", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../app/components/MobileAppChrome")>(),
   MobileAppNav: () => <nav aria-label="Navegação móvel" />,
 }));
 
@@ -104,12 +106,85 @@ function installMockXhr(options: {
   return calls;
 }
 
+const sparkItem = {
+  id: "spark-1",
+  caption: "Spark vertical incrível",
+  createdAt: "2026-11-22T15:00:00.000Z",
+  author: {
+    id: "user-1",
+    username: "@ana",
+    displayName: "Ana Paula",
+    avatarUrl: null,
+  },
+  media: {
+    id: "sm-1",
+    url: "https://media.cloudscommunity.com.br/sparks/2026/11/v.mp4",
+    mimeType: "video/mp4",
+    sizeBytes: 5_000_000,
+    width: 1080,
+    height: 1920,
+    durationMs: 18_000,
+  },
+  hypesCount: 2,
+  commentsCount: 7,
+  sharesCount: 4,
+  isHypedByMe: false,
+};
+
 afterEach(() => {
+  sessionState.sparkSearch = "";
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
 describe("Sparks helpers, creation & feed", () => {
+  it("mostra a seta somente no fluxo de criação e adiciona o vídeo ao destino confirmado", async () => {
+    const spark = { ...sparkItem, author: { ...sparkItem.author, id: "other" } };
+    let selected = false;
+    const fetchMock = vi.fn(async (url: string, options?: RequestInit) => {
+      if (url === "/api/spark-rooms/destinations") {
+        return Response.json([{
+          id: "nova", hostId: "user-1", hostName: "Ana", perMember: 30,
+          expiresAt: "2099-12-14T00:00:00Z", selectedIds: selected ? [spark.id] : [],
+        }]);
+      }
+      if (url === "/api/spark-rooms/nova/queue/spark-1" && options?.method === "POST") {
+        selected = true;
+        return Response.json({ ok: true });
+      }
+      return Response.json({ ok: true, sparks: [spark], nextCursor: null });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    vi.spyOn(window, "alert").mockImplementation(() => undefined);
+    const { rerender } = render(<SparksPage />);
+    await screen.findByRole("article");
+    expect(screen.queryByRole("button", { name: "Adicionar à sequência" })).not.toBeInTheDocument();
+
+    sessionState.sparkSearch = "sequence=nova";
+    rerender(<SparksPage />);
+    const add = await screen.findByRole("button", { name: "Adicionar à sequência" });
+    expect(add).toHaveAccessibleDescription("30 Sparks restantes");
+    fireEvent.click(add);
+    const added = await screen.findByRole("button", { name: "Adicionado à sequência" });
+    expect(added).toBeDisabled();
+    expect(added).toHaveAccessibleDescription("29 Sparks restantes");
+    expect(screen.getByRole("link", { name: "Concluir sequência" })).toHaveAttribute("href", "/sparks/sequencias?id=nova");
+  });
+
+  it("opens the notified Spark first even when it is missing from the feed page", async () => {
+    sessionState.sparkSearch = "spark=linked";
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url === "/api/spark-rooms/destinations") return Response.json([]);
+      if (url === "/api/sparks/linked") {
+        return Response.json({ ok: true, spark: { ...sparkItem, id: "linked", caption: "Spark da notificação" } });
+      }
+      return Response.json({ ok: true, sparks: [sparkItem], nextCursor: null });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<SparksPage />);
+    await screen.findAllByText("Spark da notificação");
+    expect(screen.getAllByRole("article").map((card) => card.getAttribute("data-spark-id"))).toEqual(["linked", sparkItem.id]);
+  });
   it("normalizes usernames without duplicate @", () => {
     expect(formatSparkHandle("ana")).toBe("@ana");
     expect(formatSparkHandle("@ana")).toBe("@ana");
@@ -279,30 +354,7 @@ describe("Sparks helpers, creation & feed", () => {
     expect(onPublished).not.toHaveBeenCalled();
   });
 
-  it("renders Sparks vertical feed with preload=metadata, single @ handle, hype toggle, and delete", async () => {
-    const sparkItem = {
-      id: "spark-1",
-      caption: "Spark vertical incrível",
-      createdAt: "2026-11-22T15:00:00.000Z",
-      author: {
-        id: "user-1",
-        username: "@ana",
-        displayName: "Ana Paula",
-        avatarUrl: null,
-      },
-      media: {
-        id: "sm-1",
-        url: "https://media.cloudscommunity.com.br/sparks/2026/11/v.mp4",
-        mimeType: "video/mp4",
-        sizeBytes: 5_000_000,
-        width: 1080,
-        height: 1920,
-        durationMs: 18_000,
-      },
-      hypesCount: 2,
-      isHypedByMe: false,
-    };
-
+  it("likes a Spark with two video taps and keeps deletion in the creator's options", async () => {
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce({
@@ -354,22 +406,63 @@ describe("Sparks helpers, creation & feed", () => {
     expect(video?.className).toContain("md:object-contain");
     expect(video?.parentElement?.className).toContain("bg-[#1C1D22]");
 
-    // Optimistic Hype toggle
-    const hypeButton = screen.getAllByRole("button", { name: "Hypar Spark" })[0];
-    fireEvent.click(hypeButton);
-    await waitFor(() => {
-      expect(screen.getAllByText("3").length).toBeGreaterThan(0);
-    });
+    const like = screen.getByRole("button", { name: "Curtir Spark" });
+    expect(like).toHaveTextContent(/^2$/);
+    expect(screen.getByRole("button", { name: "Comentários do Spark" })).toHaveTextContent(/^7$/);
+    expect(within(screen.getByRole("article")).queryByRole("link", { name: "Sequências" })).not.toBeInTheDocument();
+    fireEvent.click(video!);
+    fireEvent.click(video!);
+    const liked = await screen.findByRole("button", { name: "Remover curtida" });
+    await waitFor(() => expect(liked).toBeEnabled());
+    expect(liked).toHaveTextContent(/^3$/);
+    expect(liked.querySelector("svg")).toHaveAttribute("fill", "currentColor");
+    expect(liked).toHaveClass("text-red-500");
+    fireEvent.doubleClick(video!);
+    expect(fetchMock.mock.calls.filter(([url]) => url === "/api/sparks/spark-1/hype")).toHaveLength(1);
+    expect(fetchMock).toHaveBeenCalledWith("/api/sparks/spark-1/hype", expect.objectContaining({
+      body: JSON.stringify({ liked: true }),
+    }));
 
-    // Delete Spark (author-only)
-    const deleteButton = screen.getAllByRole("button", {
-      name: "Excluir Spark",
-    })[0];
-    fireEvent.click(deleteButton);
+    expect(screen.queryByRole("button", { name: "Excluir Spark" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Mais opções do Spark" }));
+    expect(screen.queryByRole("button", { name: "Denunciar Spark" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Excluir Spark" }));
 
     expect(
       await screen.findByText("Nenhum Spark publicado ainda"),
     ).toBeInTheDocument();
+  });
+
+  it("counts share clicks and lets a spectator report the Spark", async () => {
+    const viewerSpark = { ...sparkItem, author: { ...sparkItem.author, id: "another-author" } };
+    const fetchMock = vi.fn(async (url: string, _options?: RequestInit) => {
+      if (url === "/api/spark-rooms/destinations") return Response.json([]);
+      if (url === "/api/sparks/spark-1/share") return Response.json({ ok: true, sharesCount: 5 });
+      if (url === "/api/sparks/spark-1/reports") return Response.json({ ok: true });
+      return Response.json({ ok: true, sparks: [viewerSpark] });
+    });
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("fetch", fetchMock);
+    vi.stubGlobal("navigator", { ...navigator, share: undefined, clipboard: { writeText } });
+    render(<SparksPage />);
+
+    const share = await screen.findByRole("button", { name: "Compartilhar Spark" });
+    expect(share).toHaveTextContent(/^4$/);
+    fireEvent.click(share);
+    expect(await screen.findByText("Link copiado")).toBeInTheDocument();
+    await waitFor(() => expect(share).toHaveTextContent(/^5$/));
+    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/sparks?spark=spark-1`);
+
+    fireEvent.click(screen.getByRole("button", { name: "Mais opções do Spark" }));
+    expect(screen.queryByRole("button", { name: "Excluir Spark" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Denunciar Spark" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Motivo da denúncia" }), { target: { value: "spam" } });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar denúncia" }));
+    expect(await screen.findByText("Denúncia registrada.")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith("/api/sparks/spark-1/reports", expect.objectContaining({
+      method: "POST",
+      body: JSON.stringify({ reason: "spam" }),
+    }));
   });
 
   it("clamps trim window strictly between 1s and 60s and formats clip times", () => {

@@ -8,11 +8,7 @@ import {
   type MutualFollower,
 } from "../components/MutualFollowers";
 import { useSessionUser } from "../components/session-user";
-import {
-  MobileAppNav,
-  MobileFeedHeader,
-  useMobileFeedTabSwipe,
-} from "../components/MobileAppChrome";
+import { MobileAppNav, MobileFeedHeader } from "../components/MobileAppChrome";
 import { GuestCloudSignupModal } from "../components/GuestCloudSignupModal";
 
 type PublicUserProfile = {
@@ -296,7 +292,6 @@ export default function MeetPage() {
 function MeetPageContent() {
   const { user, refresh: refreshSessionUser } = useSessionUser();
   const router = useRouter();
-  const mobileFeedTabSwipe = useMobileFeedTabSwipe();
   const meetSwipeStart = useRef<{ x: number; y: number } | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [guestSignupOpen, setGuestSignupOpen] = useState(false);
@@ -467,7 +462,6 @@ function MeetPageContent() {
       style={{
         background: "#000",
       }}
-      {...mobileFeedTabSwipe}
     >
       <MobileFeedHeader active="meet" />
       <main

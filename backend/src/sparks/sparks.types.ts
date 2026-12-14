@@ -46,6 +46,7 @@ export type SparkPayload = {
   media: SparkMediaPayload;
   hypesCount: number;
   commentsCount: number;
+  sharesCount: number;
   isHypedByMe: boolean;
 };
 

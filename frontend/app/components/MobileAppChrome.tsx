@@ -9,27 +9,32 @@ import { MessagesNavLink } from "./MessagesNavLink";
 
 type FeedTab = "for-you" | "trending" | "following" | "meet";
 
-function isTextInput(target: EventTarget | null) {
+const MOBILE_FEED_PAGES = ["/", "/sparks", "/sparks/sequencias"];
+
+function blocksFeedSwipe(target: EventTarget | null) {
   return (
     target instanceof Element &&
-    Boolean(target.closest("input, textarea, select"))
+    Boolean(target.closest('input, textarea, select, dialog, [role="dialog"]'))
   );
 }
 
 /** Horizontal mobile navigation that leaves vertical scrolling and controls alone. */
-export function useMobileFeedTabSwipe() {
+export function useMobileFeedTabSwipe(enabled = true) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const start = useRef<{ x: number; y: number } | null>(null);
   const swipeHandled = useRef(false);
+  const pageIndex = MOBILE_FEED_PAGES.indexOf(pathname);
+  const previousPage = pageIndex > 0 ? MOBILE_FEED_PAGES[pageIndex - 1] : undefined;
+  const nextPage = pageIndex >= 0 ? MOBILE_FEED_PAGES[pageIndex + 1] : undefined;
   // Links and buttons deliberately participate: a confirmed swipe cancels their click below.
 
   useEffect(() => {
-    ["/", "/trending", "/read"]
-      .filter((page) => page !== pathname)
-      .forEach((page) => router.prefetch(page));
-  }, [pathname, router]);
+    if (!enabled) return;
+    if (previousPage) router.prefetch(previousPage);
+    if (nextPage) router.prefetch(nextPage);
+  }, [enabled, previousPage, nextPage, router]);
 
   const completeSwipe = useCallback(
     (target: EventTarget | null, x: number, y: number) => {
@@ -38,43 +43,35 @@ export function useMobileFeedTabSwipe() {
       if (
         swipeHandled.current ||
         !initial ||
-        isTextInput(target) ||
+        blocksFeedSwipe(target) ||
         !window.matchMedia("(max-width: 767px)").matches
       )
         return;
       const deltaX = x - initial.x;
       const deltaY = y - initial.y;
       if (Math.abs(deltaX) < 48 || Math.abs(deltaX) <= Math.abs(deltaY)) return;
-      const pages = ["/", "/trending", "/read"];
-      const currentIndex = pages.indexOf(pathname);
-      const nextIndex = currentIndex + (deltaX < 0 ? 1 : -1);
-      if (currentIndex < 0 || nextIndex < 0 || nextIndex >= pages.length)
-        return;
+      const destination = deltaX < 0 ? nextPage : previousPage;
+      if (!destination) return;
       swipeHandled.current = true;
       document.documentElement.dataset.mobileTabTransition =
         deltaX < 0 ? "forward" : "back";
       router.push(
-        `${pages[nextIndex]}${searchParams.get("mobilePreview") === "1" ? "?mobilePreview=1" : ""}`,
+        `${destination}${searchParams.get("mobilePreview") === "1" ? "?mobilePreview=1" : ""}`,
       );
       window.setTimeout(() => {
         swipeHandled.current = false;
         delete document.documentElement.dataset.mobileTabTransition;
       }, 360);
     },
-    [pathname, router, searchParams],
+    [nextPage, previousPage, router, searchParams],
   );
 
   useEffect(() => {
+    if (!enabled) return;
     // Capture native touch events so a feed scroller cannot swallow the swipe.
     const onStart = (event: TouchEvent) => {
-      const target = event.target;
-      if (
-        isTextInput(target) ||
-        (target instanceof Element && target.closest('[role="dialog"]'))
-      )
-        return;
-      const touch = event.touches[0];
-      if (touch) start.current = { x: touch.clientX, y: touch.clientY };
+      const touch = event.touches.length === 1 && !blocksFeedSwipe(event.target) ? event.touches[0] : null;
+      start.current = touch ? { x: touch.clientX, y: touch.clientY } : null;
     };
     const onEnd = (event: TouchEvent) => {
       const touch = event.changedTouches[0];
@@ -92,11 +89,11 @@ export function useMobileFeedTabSwipe() {
       document.removeEventListener("touchstart", onStart, true);
       document.removeEventListener("touchend", onEnd, true);
     };
-  }, [completeSwipe]);
+  }, [enabled, completeSwipe]);
 
   return {
     onPointerDown: (event: React.PointerEvent<HTMLElement>) => {
-      if (event.pointerType !== "mouse" || isTextInput(event.target)) return;
+      if (event.pointerType !== "mouse" || blocksFeedSwipe(event.target)) return;
       start.current = { x: event.clientX, y: event.clientY };
     },
     onPointerUp: (event: React.PointerEvent<HTMLElement>) => {
@@ -192,7 +189,7 @@ function SparkIcon() {
   return (
     <svg
       viewBox="0 0 24 24"
-      width="22"
+      width="25"
       height="22"
       fill="none"
       stroke="currentColor"
@@ -201,7 +198,8 @@ function SparkIcon() {
       strokeLinejoin="round"
       aria-hidden="true"
     >
-      <path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z" />
+      <path d="M6 19h12a4.7 4.7 0 0 0 .3-9.4 6.4 6.4 0 0 0-12.6 0A4.7 4.7 0 0 0 6 19Z" />
+      <path d="m10.5 10.7 5.3 3.2-5.3 3.2Z" fill="currentColor" stroke="none" />
     </svg>
   );
 }
@@ -312,10 +310,12 @@ function MobileAppNavContent({
   active,
   force = false,
   minimal = false,
+  iconOnly = false,
 }: {
   active?: "home" | "messages" | "sparks" | "trending" | "profile";
   force?: boolean;
   minimal?: boolean;
+  iconOnly?: boolean;
 }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -378,7 +378,7 @@ function MobileAppNavContent({
 
   return (
     <nav
-      className={`fixed inset-x-0 bottom-0 z-50 grid ${minimal ? "grid-cols-4 bg-black" : "grid-cols-5 bg-black"} items-center border-t border-white/[.12] px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur-md ${force ? "" : "md:hidden"}`}
+      className={`fixed inset-x-0 bottom-0 z-50 grid ${minimal ? "grid-cols-4" : "grid-cols-5"} items-center border-t border-white/[.12] bg-black px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur-md ${iconOnly ? "min-h-16" : ""} ${force ? "" : "md:hidden"}`}
       aria-label="Navegação móvel"
     >
       <Link
@@ -387,11 +387,12 @@ function MobileAppNavContent({
         className={`flex flex-col items-center justify-center gap-1 py-1 transition hover:text-[#C084FC] ${color("home")}`}
       >
         <HomeIcon />
-        <span className="text-[11px] font-semibold leading-none">Início</span>
+        {!iconOnly && <span className="text-[11px] font-semibold leading-none">Início</span>}
       </Link>
       <div className={`flex justify-center py-1 ${minimal ? "order-3" : ""} ${color("messages")}`}>
         <MessagesNavLink
           compact
+          iconOnly={iconOnly}
           active={isActive("messages")}
           href={`/messages${previewSuffix}`}
           text="Mensagens"
@@ -419,7 +420,7 @@ function MobileAppNavContent({
         className={`flex flex-col items-center justify-center gap-1 py-1 transition hover:text-[#C084FC] ${minimal ? "order-2" : ""} ${color("sparks")}`}
       >
         <SparkIcon />
-        <span className="text-[11px] font-semibold leading-none">Sparks</span>
+        {!iconOnly && <span className="text-[11px] font-semibold leading-none">Sparks</span>}
       </Link>
       <Link
         href={`/profile${previewSuffix}`}
@@ -428,9 +429,10 @@ function MobileAppNavContent({
             ? "Meu perfil, notificações não visualizadas"
             : "Meu perfil"
         }
+        aria-current={isActive("profile") ? "page" : undefined}
         className={`flex flex-col items-center justify-center gap-1 py-1 transition hover:text-[#C084FC] ${minimal ? "order-4" : ""} ${color("profile")}`}
       >
-        <span className="relative inline-flex rounded-full">
+        <span className={`relative inline-flex rounded-full ${iconOnly && isActive("profile") ? "p-0.5 ring-1 ring-[#e497ff]" : ""}`}>
           <SessionUserAvatar user={user} size={24} className="rounded-full" />
           {unreadNotifications && (
             <span
@@ -439,7 +441,7 @@ function MobileAppNavContent({
             />
           )}
         </span>
-        <span className="text-[11px] font-semibold leading-none">Perfil</span>
+        {!iconOnly && <span className="text-[11px] font-semibold leading-none">Perfil</span>}
       </Link>
     </nav>
   );

@@ -811,25 +811,6 @@ textarea {
     font-size: 15px;
     color: rgb(255 255 255 / 70%);
   }
-  .home-composer-media {
-    flex: none;
-    color: rgb(255 255 255 / 30%);
-  }
-  .home-composer-media-button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 999px;
-    padding: 6px;
-    color: rgb(255 255 255 / 70%);
-    transition:
-      color 150ms ease,
-      background-color 150ms ease;
-  }
-  .home-composer-media-button:hover {
-    color: #c084fc;
-    background: rgb(168 85 247 / 14%);
-  }
   .home-composer-publish {
     flex: none;
     padding: 9px 18px;

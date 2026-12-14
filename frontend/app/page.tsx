@@ -18,7 +18,9 @@ import { useFeedPosition } from "./lib/feed-position";
 import { cacheFeed, getCachedFeed } from "./lib/feed-cache";
 import { requestCloudFeed } from "./lib/cloud-feed-request";
 import { cloudRemainingSeconds } from "./lib/cloud-countdown";
-import { TrendingTopicSuggestions } from "./components/TrendingTopicSuggestions";
+import { CreateCloudModal } from "./components/CreateCloudModal";
+import { ArchivedCloudchatFeed } from "./components/ArchivedCloudchatFeed";
+import { CloudchatRowContent } from "./components/CloudchatRowContent";
 import { recordedAudioBlob } from "./lib/recorded-audio";
 
 const CloudChat = dynamic(() => import("./cloud/[id]/CloudChat"), {
@@ -58,10 +60,9 @@ import { SearchModal } from "./components/SearchModal";
 import { CloudReportModal } from "./components/CloudReportModal";
 import { InviteCloudsButton } from "./components/InviteCloudsButton";
 import { DesktopScheduledCloudActions } from "./components/DesktopScheduledCloudActions";
-import type { SparkItem } from "./lib/sparks";
 
-const CreateSparkForm = dynamic(
-  () => import("./components/CreateSparkModal").then((m) => m.CreateSparkForm),
+const CreateSparkModal = dynamic(
+  () => import("./components/CreateSparkModal").then((m) => m.CreateSparkModal),
   {
     ssr: false,
     loading: () => (
@@ -75,16 +76,7 @@ const CreateSparkForm = dynamic(
 import { GuestCloudSignupModal } from "./components/GuestCloudSignupModal";
 import { CloudFeedNavigation } from "./components/CloudFeedNavigation";
 import { CloudMediaPreview } from "./components/CloudMediaPreview";
-import {
-  formatMediaDuration,
-  readImageDimensions,
-  readVideoMetadata,
-  uploadCloudMedia,
-  validateCloudMediaFile,
-  type CloudMedia,
-  type CloudMediaKind,
-  type CloudMediaMetadata,
-} from "./lib/cloud-media";
+import type { CloudMedia } from "./lib/cloud-media";
 import {
   CloudEditDialog,
   type EditableCloud,
@@ -1307,1118 +1299,6 @@ function ShareIcon() {
       <path d="M16 6l-4-4-4 4" />
       <path d="M12 2v13" />
     </svg>
-  );
-}
-
-function CloudsCalendar({
-  value,
-  onChange,
-  onDaySelect,
-  onTimeComplete,
-}: {
-  value: string;
-  onChange: (value: string) => void;
-  onDaySelect: () => void;
-  onTimeComplete: () => void;
-}) {
-  const initial = value ? new Date(value) : new Date(Date.now() + 3_600_000);
-  const [month, setMonth] = useState(
-    new Date(initial.getFullYear(), initial.getMonth(), 1),
-  );
-  const [hour, setHour] = useState("");
-  const [minute, setMinute] = useState("");
-  const [selectedDay, setSelectedDay] = useState<number | null>(
-    value ? new Date(value).getDate() : null,
-  );
-  const days = Array.from(
-    {
-      length: new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate(),
-    },
-    (_, i) => i + 1,
-  );
-  const start = new Date(month.getFullYear(), month.getMonth(), 1).getDay();
-  const latest = new Date(Date.now() + 15 * 24 * 60 * 60 * 1000);
-  const earliest = new Date();
-  const emit = (day: number, nextHour = hour, nextMinute = minute) =>
-    onChange(
-      `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}T${nextHour || "00"}:${nextMinute || "00"}`,
-    );
-  const choose = (day: number) => {
-    setSelectedDay(day);
-    onDaySelect();
-    emit(day);
-  };
-  const updateHour = (nextHour: string) => {
-    setHour(nextHour);
-    if (selectedDay !== null) emit(selectedDay, nextHour, minute);
-    if (minute) onTimeComplete();
-  };
-  const updateMinute = (nextMinute: string) => {
-    setMinute(nextMinute);
-    if (selectedDay !== null) emit(selectedDay, hour, nextMinute);
-    if (hour) onTimeComplete();
-  };
-  const canAdvance =
-    month.getFullYear() < latest.getFullYear() ||
-    month.getMonth() < latest.getMonth();
-  return (
-    <div className="rounded-2xl border border-[#A855F7]/40 bg-[#151027] p-3 shadow-2xl">
-      <div className="relative mb-3 flex items-center justify-center">
-        <strong className="text-sm capitalize">
-          {month.toLocaleDateString("pt-BR", {
-            month: "long",
-            year: "numeric",
-          })}
-        </strong>
-        {canAdvance && (
-          <button
-            type="button"
-            onClick={() =>
-              setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))
-            }
-            className="absolute right-0"
-          >
-            ›
-          </button>
-        )}
-      </div>
-      <div className="grid grid-cols-7 gap-1 text-center text-[11px] text-white/45">
-        {"DSTQQSS".split("").map((d, i) => (
-          <span key={i}>{d}</span>
-        ))}
-        {days.map((day) => {
-          const date = new Date(month.getFullYear(), month.getMonth(), day);
-          return date <
-            new Date(
-              earliest.getFullYear(),
-              earliest.getMonth(),
-              earliest.getDate(),
-            ) || date > latest ? (
-            <span key={day} />
-          ) : (
-            <button
-              key={day}
-              type="button"
-              onClick={() => choose(day)}
-              className={`h-8 w-8 rounded-full ${selectedDay === day ? "bg-[#9333EA] text-white shadow-[0_0_0_2px_rgba(216,180,254,.35)]" : "hover:bg-white/10"}`}
-            >
-              {day}
-            </button>
-          );
-        })}
-      </div>
-      <div className="mt-3 flex items-center justify-between">
-        <span>Horário</span>
-        <div className="flex items-center gap-2">
-          <CloudsTimeWheel value={hour} max={23} onChange={updateHour} />
-          <span>:</span>
-          <CloudsTimeWheel value={minute} max={59} onChange={updateMinute} />
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function toLocalDateTimeValue(date: Date) {
-  const pad = (value: number) => String(value).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
-
-function toScheduledInstant(value: string) {
-  return value ? new Date(value).toISOString() : undefined;
-}
-
-function CloudsTimeWheel({
-  value,
-  max,
-  onChange,
-}: {
-  value: string;
-  max: number;
-  onChange: (value: string) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const values = Array.from({ length: max + 1 }, (_, index) =>
-    String(index).padStart(2, "0"),
-  );
-  if (!open && !value)
-    return (
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="flex h-12 w-14 items-center justify-center rounded-xl border border-white/10 bg-[#252840] text-sm text-white/50"
-      >
-        {max === 23 ? "Hr" : "Mn"}
-      </button>
-    );
-  return (
-    <div className="h-24 w-14 snap-y snap-mandatory overflow-y-auto rounded-xl border border-white/10 bg-[#252840] text-center scrollbar-none">
-      {values.map((item) => (
-        <button
-          key={item}
-          type="button"
-          onClick={() => {
-            onChange(item);
-            setOpen(false);
-          }}
-          className={`block h-8 w-full snap-center text-sm transition ${item === value ? "bg-[#9333EA] font-bold text-white" : "text-white/50 hover:bg-white/10"}`}
-        >
-          {item}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function CreateCloudModal({
-  onClose,
-  onPublish,
-  autoOpenMediaPicker = null,
-  initialPublishMode = "cloud",
-  onSparkPublished,
-}: {
-  onClose: () => void;
-  onPublish: (
-    cloud: Omit<Cloud, "id" | "createdAt" | "mode"> & {
-      scheduledAt?: string;
-      invitedUserIds?: string[];
-      mediaFile?: File | null;
-      mediaKind?: CloudMediaKind | null;
-      mediaMetadata?: CloudMediaMetadata | null;
-      onStageChange?: (stage: "uploading" | "publishing") => void;
-      onUploadProgress?: (percent: number) => void;
-    },
-  ) => Promise<Cloud>;
-  autoOpenMediaPicker?: "image" | "video" | null;
-  initialPublishMode?: "cloud" | "spark";
-  onSparkPublished?: (spark: SparkItem) => void;
-}) {
-  const [publishMode, setPublishMode] = useState<"cloud" | "spark">(
-    initialPublishMode,
-  );
-  const [sparkSubmitting, setSparkSubmitting] = useState(false);
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [duration, setDuration] = useState(DURATIONS[0]);
-  const [visibility, setVisibility] = useState<"public" | "private">("public");
-  const [scheduledAt, setScheduledAt] = useState("");
-  const [calendarOpen, setCalendarOpen] = useState(false);
-  const [scheduleTimeComplete, setScheduleTimeComplete] = useState(false);
-  const [selectedMediaFile, setSelectedMediaFile] = useState<File | null>(null);
-  const [selectedMediaKind, setSelectedMediaKind] =
-    useState<CloudMediaKind | null>(null);
-  const [mediaPreviewUrl, setMediaPreviewUrl] = useState<string | null>(null);
-  const [mediaMetadata, setMediaMetadata] = useState<CloudMediaMetadata | null>(
-    null,
-  );
-  const [mediaError, setMediaError] = useState<string | null>(null);
-  const imageInputRef = useRef<HTMLInputElement | null>(null);
-  const videoInputRef = useRef<HTMLInputElement | null>(null);
-  const autoOpenedPickerRef = useRef(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [submitPhase, setSubmitPhase] = useState<
-    "idle" | "uploading" | "publishing"
-  >("idle");
-  const [uploadPercent, setUploadPercent] = useState<number | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [showFollowersPopup, setShowFollowersPopup] = useState(false);
-  const [followers, setFollowers] = useState<
-    Array<{
-      id: string;
-      username: string;
-      displayName: string;
-      avatarUrl: string | null;
-    }>
-  >([]);
-  const [selectedFollowers, setSelectedFollowers] = useState<Set<string>>(
-    new Set(),
-  );
-  const [loadingFollowers, setLoadingFollowers] = useState(false);
-  const [followersError, setFollowersError] = useState<string | null>(null);
-  const isPrivateVisibility = visibility === "private";
-
-  useEffect(() => {
-    if (!selectedMediaFile) {
-      setMediaPreviewUrl(null);
-      return;
-    }
-    const objectUrl = URL.createObjectURL(selectedMediaFile);
-    setMediaPreviewUrl(objectUrl);
-    return () => {
-      URL.revokeObjectURL(objectUrl);
-    };
-  }, [selectedMediaFile]);
-
-  useEffect(() => {
-    if (!autoOpenMediaPicker || autoOpenedPickerRef.current) return;
-    autoOpenedPickerRef.current = true;
-    const frame = window.requestAnimationFrame(() => {
-      if (autoOpenMediaPicker === "video") {
-        videoInputRef.current?.click();
-      } else {
-        imageInputRef.current?.click();
-      }
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [autoOpenMediaPicker]);
-
-  const handleMediaFileChange = async (
-    kind: CloudMediaKind,
-    event: React.ChangeEvent<HTMLInputElement>,
-  ) => {
-    const file = event.target.files?.[0] ?? null;
-    event.target.value = "";
-    if (!file) return;
-
-    const validationError = validateCloudMediaFile(file, kind);
-    if (validationError) {
-      setMediaError(validationError);
-      return;
-    }
-
-    setMediaError(null);
-    setError(null);
-    setSelectedMediaFile(file);
-    setSelectedMediaKind(kind);
-    setMediaMetadata(null);
-    const metadata =
-      kind === "VIDEO"
-        ? await readVideoMetadata(file)
-        : await readImageDimensions(file);
-    setMediaMetadata(metadata);
-  };
-
-  const clearSelectedMedia = () => {
-    setSelectedMediaFile(null);
-    setSelectedMediaKind(null);
-    setMediaMetadata(null);
-    setMediaError(null);
-    setUploadPercent(null);
-    if (imageInputRef.current) {
-      imageInputRef.current.value = "";
-    }
-    if (videoInputRef.current) {
-      videoInputRef.current.value = "";
-    }
-  };
-
-  const uploadingLabel =
-    selectedMediaKind === "VIDEO"
-      ? uploadPercent !== null
-        ? `Enviando vídeo... ${uploadPercent}%`
-        : "Enviando vídeo..."
-      : uploadPercent !== null
-        ? `Enviando imagem... ${uploadPercent}%`
-        : "Enviando imagem...";
-
-  const fetchFollowers = async () => {
-    setLoadingFollowers(true);
-    setFollowersError(null);
-    try {
-      const response = await fetch("/api/users/following", {
-        cache: "no-store",
-      });
-      if (!response.ok) throw new Error("Failed to fetch followers");
-      const data = await response.json();
-      setFollowers(data.users || []);
-    } catch (err) {
-      setFollowersError("Não foi possível carregar seus seguidores.");
-    } finally {
-      setLoadingFollowers(false);
-    }
-  };
-
-  const handleVisibilityChange = (option: "public" | "private") => {
-    setVisibility(option);
-    if (option === "private") {
-      setShowFollowersPopup(true);
-      fetchFollowers();
-    } else {
-      setShowFollowersPopup(false);
-      setSelectedFollowers(new Set());
-    }
-  };
-
-  const toggleFollowerSelection = (followerId: string) => {
-    setSelectedFollowers((prev) => {
-      const newSet = new Set(prev);
-      if (newSet.has(followerId)) {
-        newSet.delete(followerId);
-      } else {
-        newSet.add(followerId);
-      }
-      return newSet;
-    });
-  };
-
-  const handlePublishPrivate = async () => {
-    if (!title.trim()) {
-      setError("Por favor, forneça um título para a cloud.");
-      return;
-    }
-    if (title.trim().length > 40) {
-      setError("O título deve ter até 40 caracteres.");
-      return;
-    }
-
-    if (!duration) {
-      setError("Selecione uma duração para a cloud.");
-      return;
-    }
-
-    if (selectedFollowers.size === 0) {
-      setError("Selecione ao menos um contato para a cloud privada.");
-      return;
-    }
-
-    if (submitting) return;
-    setSubmitting(true);
-    setSubmitPhase(selectedMediaFile ? "uploading" : "publishing");
-    setUploadPercent(selectedMediaFile ? 0 : null);
-    setError(null);
-
-    try {
-      const invitedUserIds = Array.from(selectedFollowers);
-      if (scheduledAt && !scheduleTimeComplete) {
-        setError("Escolha a hora e os minutos para agendar a Cloud.");
-        return;
-      }
-      const cloudData = {
-        title: title.trim(),
-        category: "general",
-        description: description.trim() || undefined,
-        duration: duration.trim(),
-        visibility: "private" as const,
-        scheduledAt: toScheduledInstant(scheduledAt),
-        invitedUserIds,
-        mediaFile: selectedMediaFile,
-        mediaKind: selectedMediaKind,
-        mediaMetadata,
-        onStageChange: setSubmitPhase,
-        onUploadProgress: setUploadPercent,
-      };
-
-      // Criar cloud privada com os usuários convidados como membros
-      const publishedCloud = await onPublish(cloudData);
-
-      // Enviar convites para os seguidores selecionados
-      await sendCloudInvitations(cloudData, publishedCloud.id);
-
-      onClose();
-    } catch (publishError) {
-      setError(
-        publishError instanceof Error
-          ? publishError.message
-          : "Não foi possível criar a cloud privada.",
-      );
-    } finally {
-      setSubmitting(false);
-      setSubmitPhase("idle");
-      setUploadPercent(null);
-    }
-  };
-
-  const handlePublish = async () => {
-    const normalizedTitle = title.trim();
-    const normalizedDescription = description.trim();
-
-    if (!normalizedTitle) {
-      setError("Informe um título para a cloud.");
-      return;
-    }
-    if (normalizedTitle.length > 40) {
-      setError("O título deve ter até 40 caracteres.");
-      return;
-    }
-
-    if (!duration) {
-      setError("Selecione uma duração para a cloud.");
-      return;
-    }
-
-    if (visibility === "private") {
-      setError(
-        "Para clouds privadas, clique em 'Confirmar convidados' para criar.",
-      );
-      return;
-    }
-
-    if (submitting) return;
-    setSubmitting(true);
-    setSubmitPhase(selectedMediaFile ? "uploading" : "publishing");
-    setUploadPercent(selectedMediaFile ? 0 : null);
-    setError(null);
-
-    try {
-      if (scheduledAt && !scheduleTimeComplete) {
-        setError("Escolha a hora e os minutos para agendar a Cloud.");
-        return;
-      }
-      const cloudData = {
-        title: normalizedTitle,
-        category: "general",
-        description: normalizedDescription || undefined,
-        duration: duration.trim(),
-        visibility,
-        scheduledAt: toScheduledInstant(scheduledAt),
-        mediaFile: selectedMediaFile,
-        mediaKind: selectedMediaKind,
-        mediaMetadata,
-        onStageChange: setSubmitPhase,
-        onUploadProgress: setUploadPercent,
-      };
-
-      await onPublish(cloudData);
-      onClose();
-    } catch (publishError) {
-      setError(
-        publishError instanceof Error
-          ? publishError.message
-          : "Nao foi possivel criar a cloud.",
-      );
-    } finally {
-      setSubmitting(false);
-      setSubmitPhase("idle");
-      setUploadPercent(null);
-    }
-  };
-
-  const sendCloudInvitations = async (
-    cloudData: { title: string; duration: string; visibility: string },
-    cloudId: string,
-  ) => {
-    const followerIds = Array.from(selectedFollowers);
-
-    const origin =
-      typeof window !== "undefined"
-        ? window.location.origin
-        : "https://clouds.community";
-    // Invited users are already Cloud members. Open the Cloud directly so a
-    // stale or unavailable invite token cannot block their entry.
-    const shareUrl = `${origin}/cloud/${cloudId}?join=1`;
-
-    for (const followerId of followerIds) {
-      try {
-        // Create conversation with follower
-        const conversationResponse = await fetch(
-          "/api/direct-messages/conversations",
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ peerUserId: followerId }),
-          },
-        );
-
-        if (!conversationResponse.ok) {
-          const errorText = await conversationResponse.text();
-          console.error(
-            `Failed to create conversation with ${followerId}:`,
-            conversationResponse.statusText,
-            errorText,
-          );
-          continue;
-        }
-
-        const conversationData = await conversationResponse.json();
-
-        // Handle different response formats
-        const conversationId =
-          conversationData.id || conversationData.conversation?.id;
-
-        if (!conversationId) {
-          console.error(
-            `No conversation ID found in response for ${followerId}:`,
-            conversationData,
-          );
-          continue;
-        }
-
-        const invitationContent = JSON.stringify({
-          type: "cloud_invitation",
-          cloudId: cloudId,
-          cloudTitle: cloudData.title,
-          cloudDuration: cloudData.duration,
-          cloudVisibility: cloudData.visibility,
-        });
-
-        const messageResponse = await fetch(
-          `/api/direct-messages/conversations/${encodeURIComponent(conversationId)}/link`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              url: shareUrl,
-              label: invitationContent,
-              clientMessageId: `invitation-${Date.now()}-${Math.random().toString(36).slice(2)}`,
-            }),
-          },
-        );
-
-        if (!messageResponse.ok) {
-          const errorText = await messageResponse.text();
-          console.error(
-            `Failed to send invitation to ${followerId}:`,
-            messageResponse.statusText,
-            errorText,
-          );
-        }
-      } catch (error) {
-        console.error(`Error sending invitation to ${followerId}:`, error);
-      }
-    }
-  };
-
-  return (
-    <div
-      className="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto px-4 py-4 sm:items-center"
-      onClick={() => {
-        if (!submitting && !sparkSubmitting) onClose();
-      }}
-    >
-      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
-      <div
-        className="relative my-auto max-h-[calc(100dvh-2rem)] w-full max-w-[920px] overflow-y-auto rounded-[28px] border border-white/[0.16] bg-[radial-gradient(circle_at_top_left,rgba(70,80,115,0.32),transparent_42%),linear-gradient(145deg,rgba(29,35,52,0.98),rgba(17,20,34,0.98))] p-5 shadow-[0_28px_80px_rgba(0,0,0,.55)] sm:p-8 md:p-11"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="mb-4 flex items-center justify-between sm:mb-5">
-          <h2 className="text-[24px] font-bold tracking-tight text-white sm:text-[32px]">
-            {publishMode === "spark" ? "Publicar Spark" : "Criar nova Cloud"}
-          </h2>
-          <button
-            aria-label="Fechar"
-            disabled={submitting || sparkSubmitting}
-            onClick={onClose}
-            className="rounded-full p-2 text-white/45 transition hover:bg-white/10 hover:text-white disabled:opacity-40"
-          >
-            <XIcon s={25} />
-          </button>
-        </div>
-
-        <div
-          role="tablist"
-          aria-label="Tipo de publicação"
-          className="mb-5 grid grid-cols-2 gap-2 rounded-2xl border border-white/[0.1] bg-[#161a2b]/80 p-1.5 sm:mb-6"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={publishMode === "cloud"}
-            disabled={submitting || sparkSubmitting}
-            onClick={() => setPublishMode("cloud")}
-            className={`flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-[14px] font-semibold transition sm:text-[15px] ${
-              publishMode === "cloud"
-                ? "bg-[#9333EA] text-white shadow-[0_4px_16px_rgba(147,51,234,0.4)]"
-                : "text-white/60 hover:bg-white/[0.06] hover:text-white"
-            }`}
-          >
-            <CloudIcon s={18} />
-            Cloud
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={publishMode === "spark"}
-            disabled={submitting || sparkSubmitting}
-            onClick={() => setPublishMode("spark")}
-            className={`flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-[14px] font-semibold transition sm:text-[15px] ${
-              publishMode === "spark"
-                ? "bg-[#9333EA] text-white shadow-[0_4px_16px_rgba(147,51,234,0.4)]"
-                : "text-white/60 hover:bg-white/[0.06] hover:text-white"
-            }`}
-          >
-            <svg
-              width="17"
-              height="17"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z" />
-            </svg>
-            Spark
-          </button>
-        </div>
-
-        {publishMode === "spark" ? (
-          <CreateSparkForm
-            onPublished={(spark) => {
-              onSparkPublished?.(spark);
-            }}
-            onSubmittingChange={setSparkSubmitting}
-          />
-        ) : (
-        <div className="space-y-5 sm:space-y-6">
-          <TrendingTopicSuggestions
-            selectedTitle={title}
-            onSelect={(topic) => {
-              setTitle(topic.name.slice(0, 40));
-              setError(null);
-            }}
-          />
-          <div>
-            <label
-              htmlFor="new-cloud-title"
-              className="mb-2 block text-[12px] font-semibold uppercase tracking-wider text-white/60 sm:mb-3 sm:text-[15px]"
-            >
-              Título
-            </label>
-            <textarea
-              id="new-cloud-title"
-              autoFocus
-              name="new-cloud-topic-title"
-              autoComplete="off"
-              data-lpignore="true"
-              data-1p-ignore="true"
-              autoCorrect="off"
-              autoCapitalize="sentences"
-              spellCheck={false}
-              inputMode="text"
-              rows={1}
-              value={title}
-              onChange={(e) =>
-                setTitle(e.target.value.replace(/\n/g, "").slice(0, 40))
-              }
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  if (!isPrivateVisibility) handlePublish();
-                }
-              }}
-              placeholder="Fale sobre qualquer coisa..."
-              maxLength={40}
-              className="w-full resize-none overflow-hidden rounded-2xl border border-white/[0.16] bg-[#20263a]/80 px-4 py-3 text-[15px] leading-6 text-white placeholder:text-white/35 outline-none transition focus:border-[#A855F7] focus:ring-1 focus:ring-[#A855F7]/45 sm:px-6 sm:py-5 sm:text-[23px]"
-            />
-            <div className="mt-2 flex justify-end text-[11px] text-white/40 sm:text-[14px]">
-              {title.length}/40
-            </div>
-          </div>
-          <div>
-            <label
-              htmlFor="new-cloud-description"
-              className="mb-2 block text-[12px] font-semibold uppercase tracking-wider text-white/60 sm:mb-3 sm:text-[15px]"
-            >
-              Descrição (opcional)
-            </label>
-            <textarea
-              id="new-cloud-description"
-              name="cloud-description"
-              autoComplete="off"
-              data-lpignore="true"
-              data-1p-ignore="true"
-              value={description}
-              onChange={(e) => setDescription(e.target.value.slice(0, 2000))}
-              placeholder="Conte sobre o assunto, contexto ou objetivo da Cloud..."
-              rows={7}
-              className="w-full resize-none rounded-2xl border border-white/[0.16] bg-[#20263a]/80 px-4 py-3 text-[15px] text-white placeholder:text-white/35 outline-none transition focus:border-[#A855F7] focus:ring-1 focus:ring-[#A855F7]/45 sm:min-h-[230px] sm:px-6 sm:py-5 sm:text-[22px]"
-            />
-            <div className="mt-2 flex items-center justify-between text-[11px] text-white/40 sm:text-[14px]">
-              <span>Até 2000 caracteres.</span>
-              <span>{description.length}/2000</span>
-            </div>
-          </div>
-          <div>
-            <label className="mb-2 block text-[12px] font-semibold uppercase tracking-wider text-white/60 sm:mb-3 sm:text-[15px]">
-              Mídia (opcional)
-            </label>
-            <input
-              ref={imageInputRef}
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              onChange={(event) => void handleMediaFileChange("IMAGE", event)}
-              disabled={submitting}
-              className="hidden"
-            />
-            <input
-              ref={videoInputRef}
-              type="file"
-              accept="video/mp4"
-              onChange={(event) => void handleMediaFileChange("VIDEO", event)}
-              disabled={submitting}
-              className="hidden"
-            />
-            {mediaPreviewUrl && selectedMediaFile && selectedMediaKind ? (
-              <div className="overflow-hidden rounded-2xl border border-white/[0.14] bg-[#20263a]/70 p-3">
-                <div className="flex h-[240px] w-full items-center justify-center overflow-hidden rounded-xl border border-white/[0.08] bg-[#1C1D22] sm:h-[280px]">
-                  {selectedMediaKind === "VIDEO" ? (
-                    <video
-                      src={mediaPreviewUrl}
-                      controls
-                      playsInline
-                      preload="metadata"
-                      className="block h-full w-full object-contain object-center"
-                    />
-                  ) : (
-                    /* eslint-disable-next-line @next/next/no-img-element */
-                    <img
-                      src={mediaPreviewUrl}
-                      alt="Prévia da imagem selecionada"
-                      className="block h-full w-full object-contain object-center"
-                    />
-                  )}
-                </div>
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                  <span className="truncate text-[12px] text-white/60 sm:text-[13px]">
-                    {selectedMediaFile.name} ·{" "}
-                    {(selectedMediaFile.size / (1024 * 1024)).toFixed(2)} MB
-                    {selectedMediaKind === "VIDEO" &&
-                    formatMediaDuration(mediaMetadata?.durationMs)
-                      ? ` · ${formatMediaDuration(mediaMetadata?.durationMs)}`
-                      : ""}
-                  </span>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={submitting}
-                      onClick={() => imageInputRef.current?.click()}
-                      className="rounded-full border border-white/15 bg-white/[0.06] px-3.5 py-1.5 text-[12px] font-semibold text-white/85 transition hover:bg-white/[0.12] disabled:opacity-40"
-                    >
-                      {selectedMediaKind === "IMAGE"
-                        ? "Trocar imagem"
-                        : "Usar imagem"}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={submitting}
-                      onClick={() => videoInputRef.current?.click()}
-                      className="rounded-full border border-white/15 bg-white/[0.06] px-3.5 py-1.5 text-[12px] font-semibold text-white/85 transition hover:bg-white/[0.12] disabled:opacity-40"
-                    >
-                      {selectedMediaKind === "VIDEO"
-                        ? "Trocar vídeo"
-                        : "Usar vídeo"}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={submitting}
-                      onClick={clearSelectedMedia}
-                      className="rounded-full border border-red-400/30 bg-red-500/15 px-3.5 py-1.5 text-[12px] font-semibold text-red-200 transition hover:bg-red-500/25 disabled:opacity-40"
-                    >
-                      Remover
-                    </button>
-                  </div>
-                </div>
-                {submitting &&
-                  submitPhase === "uploading" &&
-                  uploadPercent !== null && (
-                    <div className="mt-3">
-                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
-                        <div
-                          className="h-full rounded-full bg-[#A855F7] transition-[width] duration-150"
-                          style={{ width: `${uploadPercent}%` }}
-                        />
-                      </div>
-                      <p className="mt-1.5 text-[12px] font-medium text-[#D8B4FE]">
-                        {uploadingLabel}
-                      </p>
-                    </div>
-                  )}
-              </div>
-            ) : (
-              <div className="space-y-2">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <button
-                    type="button"
-                    disabled={submitting}
-                    onClick={() => imageInputRef.current?.click()}
-                    className="inline-flex items-center gap-2 rounded-full border border-white/[0.14] bg-[#252840] px-4 py-2 text-[13px] font-medium text-white/85 transition hover:border-[#A855F7] hover:text-white disabled:opacity-40 sm:px-5 sm:py-2.5 sm:text-[15px]"
-                  >
-                    <svg
-                      viewBox="0 0 24 24"
-                      width="18"
-                      height="18"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      aria-hidden="true"
-                    >
-                      <rect x="3" y="4" width="18" height="16" rx="2" />
-                      <circle cx="8" cy="9" r="1" />
-                      <path d="m4 18 6-6 4 4 3-3 4 4" />
-                    </svg>
-                    Adicionar imagem
-                  </button>
-                  <button
-                    type="button"
-                    disabled={submitting}
-                    onClick={() => videoInputRef.current?.click()}
-                    className="inline-flex items-center gap-2 rounded-full border border-white/[0.14] bg-[#252840] px-4 py-2 text-[13px] font-medium text-white/85 transition hover:border-[#A855F7] hover:text-white disabled:opacity-40 sm:px-5 sm:py-2.5 sm:text-[15px]"
-                  >
-                    <svg
-                      viewBox="0 0 24 24"
-                      width="18"
-                      height="18"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      aria-hidden="true"
-                    >
-                      <rect x="2" y="5" width="15" height="14" rx="2" />
-                      <path d="m17 10 5-3v10l-5-3" />
-                    </svg>
-                    Adicionar vídeo
-                  </button>
-                </div>
-                <p className="text-[12px] text-white/40 sm:text-[13px]">
-                  1 imagem (JPEG, PNG, WebP · até 10 MB) ou 1 vídeo (MP4 · até
-                  100 MB)
-                </p>
-              </div>
-            )}
-            {mediaError && (
-              <p
-                role="alert"
-                className="mt-2 text-[12px] text-red-300 sm:text-[13px]"
-              >
-                {mediaError}
-              </p>
-            )}
-          </div>
-          <div>
-            <label className="mb-2 block text-[12px] font-semibold uppercase tracking-wider text-white/60 sm:mb-3 sm:text-[15px]">
-              Duração
-            </label>
-            <div className="flex gap-2 flex-wrap">
-              {DURATIONS.map((d) => (
-                <button
-                  key={d}
-                  type="button"
-                  onClick={() => setDuration(d)}
-                  className={`rounded-full px-4 py-2 text-[13px] font-medium transition sm:px-6 sm:py-3 sm:text-[18px] ${
-                    duration === d
-                      ? "bg-[#9333EA] text-white border border-[#9333EA]"
-                      : "bg-[#252840] border border-white/[0.08] text-white/60 hover:border-[#9333EA] hover:text-white"
-                  }`}
-                >
-                  {d}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div>
-            <label className="mb-2 block text-[12px] font-semibold uppercase tracking-wider text-white/60 sm:mb-3 sm:text-[15px]">
-              Lançamento
-            </label>
-            <div className="mb-2 flex gap-2">
-              <button
-                type="button"
-                onClick={() => setScheduledAt("")}
-                className={`rounded-full px-3 py-1.5 text-[12px] sm:px-5 sm:py-2.5 sm:text-[17px] ${!scheduledAt ? "bg-[#9333EA] text-white" : "bg-[#252840] text-white/60"}`}
-              >
-                Abrir agora
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setScheduledAt(
-                    toLocalDateTimeValue(new Date(Date.now() + 60 * 60 * 1000)),
-                  );
-                  setScheduleTimeComplete(false);
-                  setCalendarOpen(true);
-                }}
-                className={`rounded-full px-3 py-1.5 text-[12px] sm:px-5 sm:py-2.5 sm:text-[17px] ${scheduledAt ? "bg-[#9333EA] text-white" : "bg-[#252840] text-white/60"}`}
-              >
-                Agendar
-              </button>
-            </div>
-            {scheduledAt && (
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => setCalendarOpen((v) => !v)}
-                  className="w-full rounded-xl border border-white/[0.08] bg-[#252840] px-4 py-3 text-left text-[14px] text-white"
-                >
-                  {new Date(scheduledAt).toLocaleString("pt-BR", {
-                    dateStyle: "short",
-                    timeStyle: "short",
-                  })}
-                </button>
-                {calendarOpen && (
-                  <div className="absolute bottom-[calc(100%+8px)] left-0 right-0 z-20">
-                    <CloudsCalendar
-                      value={scheduledAt}
-                      onChange={setScheduledAt}
-                      onDaySelect={() => setScheduleTimeComplete(false)}
-                      onTimeComplete={() => {
-                        setScheduleTimeComplete(true);
-                        setCalendarOpen(false);
-                      }}
-                    />
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-          <div>
-            <label className="mb-2 block text-[12px] font-semibold uppercase tracking-wider text-white/60 sm:mb-3 sm:text-[15px]">
-              Visibilidade
-            </label>
-            <div className="flex gap-2 flex-wrap">
-              {(["public", "private"] as const).map((option) => (
-                <button
-                  key={option}
-                  type="button"
-                  onClick={() => handleVisibilityChange(option)}
-                  className={`rounded-full px-4 py-2 text-[13px] font-medium transition sm:px-6 sm:py-3 sm:text-[18px] ${
-                    visibility === option
-                      ? "bg-[#9333EA] text-white border border-[#9333EA]"
-                      : "bg-[#252840] border border-white/[0.08] text-white/60 hover:border-[#9333EA] hover:text-white"
-                  }`}
-                >
-                  {option === "public" ? "Público" : "Privado"}
-                </button>
-              ))}
-            </div>
-          </div>
-          <button
-            onClick={handlePublish}
-            disabled={
-              isPrivateVisibility || !title.trim() || !duration || submitting
-            }
-            className={`mt-2 w-full rounded-full py-3 text-[15px] font-semibold transition sm:py-4 sm:text-[21px] ${
-              isPrivateVisibility
-                ? "bg-[#3B3048] text-white/40 cursor-not-allowed opacity-70"
-                : "bg-[#9333EA] text-white hover:bg-[#7C3AED] disabled:opacity-40 disabled:cursor-not-allowed"
-            }`}
-          >
-            {isPrivateVisibility
-              ? submitting
-                ? submitPhase === "uploading"
-                  ? uploadingLabel
-                  : "Publicando..."
-                : "Cloud privada - confirme convidados"
-              : submitting
-                ? submitPhase === "uploading"
-                  ? uploadingLabel
-                  : "Publicando..."
-                : "Publicar Cloud"}
-          </button>
-          {error && (
-            <p role="alert" className="text-[12px] text-red-300 sm:text-[13px]">
-              {error}
-            </p>
-          )}
-        </div>
-        )}
-      </div>
-
-      {/* Followers Popup */}
-      {showFollowersPopup && (
-        <div
-          className="fixed inset-0 z-[110] flex items-end p-3 sm:items-center sm:justify-center sm:p-6"
-          onClick={(event) => {
-            event.stopPropagation();
-            setShowFollowersPopup(false);
-          }}
-        >
-          <div className="absolute inset-0 bg-black/65 backdrop-blur-sm" />
-          <div
-            className="relative flex max-h-[calc(100dvh-1.5rem)] w-full max-w-[420px] flex-col rounded-2xl border border-white/10 bg-[#1C1F2E] p-4 shadow-2xl sm:max-h-[min(640px,calc(100dvh-3rem))] sm:p-6"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="mb-4 flex shrink-0 items-center justify-between">
-              <h3 className="text-[16px] font-bold text-white">
-                Convidar seguidores
-              </h3>
-              <button
-                onClick={() => setShowFollowersPopup(false)}
-                className="text-white/40 hover:text-white p-1"
-              >
-                <XIcon s={16} />
-              </button>
-            </div>
-
-            <div className="mb-3 flex shrink-0 items-center justify-between gap-3 border-b border-white/10 pb-3">
-              <span className="text-[13px] text-white/60">
-                Participantes: {selectedFollowers.size}
-              </span>
-              <button
-                onClick={async () => {
-                  if (selectedFollowers.size === 0 || submitting) return;
-
-                  setShowFollowersPopup(false);
-
-                  // Para clouds privadas, não publicar no feed, apenas criar
-                  if (visibility === "private") {
-                    await handlePublishPrivate();
-                  } else {
-                    await handlePublish();
-                  }
-                }}
-                disabled={selectedFollowers.size === 0 || submitting}
-                className="shrink-0 rounded-full bg-[#9333EA] px-3 py-2 text-[12px] font-medium text-white transition hover:bg-[#7C3AED] disabled:cursor-not-allowed disabled:opacity-40 sm:px-4 sm:text-[13px]"
-              >
-                {submitting
-                  ? submitPhase === "uploading"
-                    ? uploadingLabel
-                    : "Publicando..."
-                  : "Confirmar convidados"}
-              </button>
-            </div>
-
-            {loadingFollowers ? (
-              <p className="text-[13px] text-white/50 text-center py-4">
-                Carregando seguidores...
-              </p>
-            ) : followersError ? (
-              <p className="text-[13px] text-red-300 text-center py-4">
-                {followersError}
-              </p>
-            ) : followers.length === 0 ? (
-              <p className="text-[13px] text-white/50 text-center py-4">
-                Você ainda não segue ninguém.
-              </p>
-            ) : (
-              <div className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain pr-1">
-                {followers.map((follower) => (
-                  <div
-                    key={follower.id}
-                    className="flex items-center justify-between p-3 rounded-xl bg-[#252840] border border-white/[0.08] hover:border-white/20 transition"
-                  >
-                    <div className="flex items-center gap-3">
-                      {follower.avatarUrl ? (
-                        <img
-                          src={follower.avatarUrl}
-                          alt={follower.displayName}
-                          className="h-10 w-10 rounded-full object-cover"
-                        />
-                      ) : (
-                        <div className="h-10 w-10 rounded-full bg-[#A855F7] flex items-center justify-center text-sm font-semibold text-white">
-                          {follower.displayName.slice(0, 2).toUpperCase()}
-                        </div>
-                      )}
-                      <div>
-                        <p className="text-[14px] font-semibold text-white">
-                          {follower.displayName}
-                        </p>
-                        <p className="text-[12px] text-white/50">
-                          @{follower.username}
-                        </p>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => toggleFollowerSelection(follower.id)}
-                      className={`px-3 py-1.5 rounded-full text-[12px] font-medium transition ${
-                        selectedFollowers.has(follower.id)
-                          ? "bg-[#9333EA] text-white"
-                          : "bg-white/10 text-white/60 hover:bg-white/20"
-                      }`}
-                    >
-                      {selectedFollowers.has(follower.id)
-                        ? "Convidado"
-                        : "Convidar"}
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-    </div>
   );
 }
 
@@ -4511,10 +3391,12 @@ function MobileCloudFeed({
               />
             )}
             <button type="button" aria-label={`${cloud.title} @${profile.handle}, ${isScheduled ? "agendada" : formatCountdown(remaining) + " restantes"}`} onClick={() => isScheduled ? void activateReminder() : onEnter(cloud)} className="flex min-h-12 w-full items-center gap-3 py-1 text-left">
-              {cloud.media?.kind === "IMAGE" ? <img src={cloud.media.url} alt="" loading="lazy" className="size-11 shrink-0 rounded-md object-cover" /> :
-                <UserAvatar size={44} user={{ id: cloud.authorId ?? cloud.id, displayName: profile.name, username: profile.handle, avatarUrl: profile.avatar }} />}
-              <span className="min-w-0 flex-1"><span className="block truncate text-[15px] font-semibold">{cloud.title}</span><span className="block truncate text-sm text-white/75">@{profile.handle}</span></span>
-              <span className="text-xs tabular-nums text-fuchsia-300">{isScheduled ? "Agendada" : formatCountdown(remaining)}</span>
+              <CloudchatRowContent
+                title={cloud.title}
+                author={{ id: cloud.authorId ?? cloud.id, displayName: profile.name, username: profile.handle, avatarUrl: profile.avatar }}
+                imageUrl={cloud.media?.kind === "IMAGE" ? cloud.media.url : undefined}
+                detail={isScheduled ? "Agendada" : formatCountdown(remaining)}
+              />
             </button>
             <details className="relative shrink-0 self-center">
               <summary className="grid size-7 cursor-pointer list-none place-items-center text-white/60" aria-label={"Detalhes de " + cloud.title}>⋯</summary>
@@ -4898,9 +3780,6 @@ function PageContent() {
   >(null);
   const [authPromptOpen, setAuthPromptOpen] = useState(false);
   const [originCloudId, setOriginCloudId] = useState<string | null>(null);
-  const [createAutoAttachKind, setCreateAutoAttachKind] = useState<
-    "image" | "video" | null
-  >(null);
   const [createInitialMode, setCreateInitialMode] = useState<"cloud" | "spark">(
     "cloud",
   );
@@ -4968,10 +3847,6 @@ function PageContent() {
       return;
     }
     setOriginCloudId(searchParams.get("originCloudId"));
-    const attach = searchParams.get("attach");
-    setCreateAutoAttachKind(
-      attach === "video" ? "video" : attach === "image" ? "image" : null,
-    );
     setCreateInitialMode(
       searchParams.get("mode") === "spark" ? "spark" : "cloud",
     );
@@ -4984,30 +3859,10 @@ function PageContent() {
       setAuthPromptOpen(true);
       return;
     }
-    setCreateAutoAttachKind(null);
     setCreateInitialMode("cloud");
     setModal("create");
   };
 
-  const requestCreateWithImage = () => {
-    if (!user || user.isGuest) {
-      setAuthPromptOpen(true);
-      return;
-    }
-    setCreateAutoAttachKind("image");
-    setCreateInitialMode("cloud");
-    setModal("create");
-  };
-
-  const requestCreateWithVideo = () => {
-    if (!user || user.isGuest) {
-      setAuthPromptOpen(true);
-      return;
-    }
-    setCreateAutoAttachKind("video");
-    setCreateInitialMode("cloud");
-    setModal("create");
-  };
   const changeCloudScope = (scope: CloudScope) => {
     if (scope === "following" && (!user || user.isGuest)) {
       setAuthPromptOpen(true);
@@ -5213,7 +4068,6 @@ function PageContent() {
   const closeModal = () => {
     setModal(null);
     setOriginCloudId(null);
-    setCreateAutoAttachKind(null);
     setCreateInitialMode("cloud");
   };
 
@@ -5221,11 +4075,6 @@ function PageContent() {
     data: Omit<Cloud, "id" | "createdAt" | "mode"> & {
       audioUrl?: string;
       invitedUserIds?: string[];
-      mediaFile?: File | null;
-      mediaKind?: CloudMediaKind | null;
-      mediaMetadata?: CloudMediaMetadata | null;
-      onStageChange?: (stage: "uploading" | "publishing") => void;
-      onUploadProgress?: (percent: number) => void;
     },
   ) => {
     if (data.audioUrl) {
@@ -5244,19 +4093,6 @@ function PageContent() {
       return cloud;
     }
 
-    let mediaId: string | undefined;
-    if (data.mediaFile && data.mediaKind) {
-      data.onStageChange?.("uploading");
-      const uploaded = await uploadCloudMedia({
-        file: data.mediaFile,
-        kind: data.mediaKind,
-        metadata: data.mediaMetadata,
-        onProgress: data.onUploadProgress,
-      });
-      mediaId = uploaded.mediaId;
-    }
-
-    data.onStageChange?.("publishing");
     const response = await fetch("/api/clouds", {
       method: "POST",
       headers: {
@@ -5270,7 +4106,6 @@ function PageContent() {
         invitedUserIds: data.invitedUserIds,
         originCloudId: originCloudId ?? undefined,
         scheduledAt: data.scheduledAt,
-        ...(mediaId ? { mediaId } : {}),
       }),
     });
 
@@ -5385,8 +4220,11 @@ function PageContent() {
         )
       : allItems;
   const activeClouds = orderedClouds.filter(isCloudActive);
-  const [mobileTopic, setMobileTopic] = useState<"affinity" | "recent" | "local" | "trending">("affinity");
-  const [mobileTopicsOpen, setMobileTopicsOpen] = useState(false);
+  const returnToArchive = searchParams.get("topic") === "ended";
+  const [mobileTopic, setMobileTopic] = useState<"affinity" | "recent" | "local" | "trending" | "ended">(
+    () => returnToArchive ? "ended" : "affinity",
+  );
+  const [mobileTopicsOpen, setMobileTopicsOpen] = useState(() => returnToArchive);
   const location = user?.location?.trim().toLocaleLowerCase("pt-BR");
   const mobileClouds = mobileTopic === "local"
     ? activeClouds.filter(cloud => location && cloud.authorLocation?.trim().toLocaleLowerCase("pt-BR") === location)
@@ -5438,11 +4276,7 @@ function PageContent() {
               onScopeChange={changeCloudScope}
               onSearch={() => setModal("search")}
             />
-            <DesktopFeedComposer
-              onPublish={requestCreate}
-              onPublishWithImage={requestCreateWithImage}
-              onPublishWithVideo={requestCreateWithVideo}
-            />
+            <DesktopFeedComposer onPublish={requestCreate} />
             <div role="status" className="p-8 text-center text-white/55">
               Carregando Clouds...
             </div>
@@ -5458,13 +4292,13 @@ function PageContent() {
     >
       {/* ── Modals ── */}
       {modal === "search" && <SearchModal onClose={closeModal} />}
-      {modal === "create" && (
-        <CreateCloudModal
+      {modal === "create" && createInitialMode === "cloud" && (
+        <CreateCloudModal onClose={closeModal} onPublish={publishCloud} />
+      )}
+      {modal === "create" && createInitialMode === "spark" && (
+        <CreateSparkModal
           onClose={closeModal}
-          onPublish={publishCloud}
-          autoOpenMediaPicker={createAutoAttachKind}
-          initialPublishMode={createInitialMode}
-          onSparkPublished={(spark) => {
+          onPublished={(spark) => {
             closeModal();
             router.push(`/sparks?spark=${encodeURIComponent(spark.id)}`);
           }}
@@ -5576,27 +4410,53 @@ function PageContent() {
             <Image src="/cloud-plus-compact.png" alt="" width={32} height={32} className="object-contain" />
           </button>
         </div>
-        <button
-          type="button"
-          aria-label={mobileTopicsOpen ? "Recolher tópicos" : "Tópicos"}
-          aria-expanded={mobileTopicsOpen}
-          aria-controls="cloudchat-topic-filters"
-          onClick={() => setMobileTopicsOpen(open => !open)}
-          className="inline-flex min-h-10 min-w-10 items-center justify-center gap-2 rounded-full bg-white/10 px-3 text-sm hover:bg-white/15"
-        >
-          {!mobileTopicsOpen && <span>Tópicos</span>}
-          <span aria-hidden="true" className={`text-lg leading-none motion-safe:transition-transform motion-safe:duration-200 ${mobileTopicsOpen ? "rotate-180" : ""}`}>→</span>
-        </button>
         <div
-          id="cloudchat-topic-filters"
-          aria-hidden={!mobileTopicsOpen}
-          inert={!mobileTopicsOpen}
-          className={`grid motion-safe:transition-[grid-template-rows,opacity] motion-safe:duration-300 motion-safe:ease-in-out ${mobileTopicsOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}
+          className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-1.5 sm:gap-x-2"
+          role={mobileTopicsOpen ? "group" : undefined}
+          aria-label={mobileTopicsOpen ? "Filtrar Cloudchats" : undefined}
         >
-          <div className="min-h-0 overflow-hidden">
-            <div role="group" aria-label="Filtrar Cloudchats" className="flex flex-wrap gap-2 pt-2">
-          {([["affinity","Para você"],["recent","Recentes"],["local","Locais"],["trending","Em alta"]] as const).map(([value,label]) => <button key={value} type="button" aria-pressed={mobileTopic === value} onClick={() => setMobileTopic(value)} className="rounded-full border border-white/20 px-3 py-1.5 text-sm aria-pressed:bg-purple-800">{label}</button>)}
-          {mobileTopic === "local" && !location && <Link href="/settings" className="w-full text-sm text-purple-200">Informe sua localização no perfil para ver Cloudchats locais.</Link>}
+          <button
+            type="button"
+            aria-label={mobileTopicsOpen ? "Recolher tópicos" : "Tópicos"}
+            aria-expanded={mobileTopicsOpen}
+            aria-controls="cloudchat-primary-filters cloudchat-secondary-filters"
+            onClick={() => setMobileTopicsOpen(open => !open)}
+            className="inline-flex min-h-10 min-w-10 items-center justify-center gap-2 rounded-full bg-white/10 px-3 text-sm hover:bg-white/15"
+          >
+            {!mobileTopicsOpen && <span>Tópicos</span>}
+            <span aria-hidden="true" className={`text-lg leading-none motion-safe:transition-transform motion-safe:duration-200 ${mobileTopicsOpen ? "rotate-180" : ""}`}>→</span>
+          </button>
+          <div
+            id="cloudchat-primary-filters"
+            aria-hidden={!mobileTopicsOpen}
+            inert={!mobileTopicsOpen}
+            className={`grid min-w-0 motion-safe:transition-[grid-template-columns,opacity] motion-safe:duration-300 ${mobileTopicsOpen ? "grid-cols-[1fr] opacity-100" : "grid-cols-[0fr] opacity-0"}`}
+          >
+            <div className="flex min-w-0 items-center gap-1 overflow-hidden min-[375px]:gap-1.5 sm:gap-2">
+              {([["affinity", "Para você"], ["recent", "Recentes"], ["local", "Locais"]] as const).map(([value, label]) => (
+                <button key={value} type="button" aria-pressed={mobileTopic === value} onClick={() => setMobileTopic(value)}
+                  className="min-h-9 shrink-0 whitespace-nowrap rounded-full border border-white/20 px-[5px] text-[13px] aria-pressed:bg-purple-800 min-[375px]:px-3 min-[375px]:text-sm">
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div
+            id="cloudchat-secondary-filters"
+            aria-hidden={!mobileTopicsOpen}
+            inert={!mobileTopicsOpen}
+            className={`col-span-2 grid motion-safe:transition-[grid-template-rows,opacity] motion-safe:duration-300 ${mobileTopicsOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}
+          >
+            <div className="min-h-0 overflow-hidden">
+              <div className="flex items-center gap-2 pt-2">
+                {([["trending", "Em alta"], ["ended", "Encerradas"]] as const).map(([value, label]) => (
+                  <button key={value} type="button" aria-pressed={mobileTopic === value} onClick={() => setMobileTopic(value)}
+                    className="min-h-9 whitespace-nowrap rounded-full border border-white/20 px-3 text-sm aria-pressed:bg-purple-800">
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {mobileTopic === "local" && !location && <Link href="/settings" className="mt-2 block text-sm text-purple-200">Informe sua localização no perfil para ver Cloudchats locais.</Link>}
             </div>
           </div>
         </div>
@@ -5605,7 +4465,9 @@ function PageContent() {
         className={`${mobilePreview ? "flex" : "flex md:hidden"} cloud-feed-main`}
       >
         <div className="relative flex h-full min-h-0 flex-1 flex-col">
-          <MobileCloudFeed
+          {mobileTopic === "ended" ? (
+            <ArchivedCloudchatFeed key={user?.id ?? "guest"} mobilePreview={mobilePreview} />
+          ) : <MobileCloudFeed
             key={`${cloudScope}:${feedOrder}`}
             clouds={mobileClouds}
             focusCloudId={mobileFocusCloudId}
@@ -5631,7 +4493,7 @@ function PageContent() {
             }}
             onDelete={deleteScheduledCloud}
             onEdit={setEditingCloud}
-          />
+          />}
         </div>
       </main>
 
@@ -5644,11 +4506,7 @@ function PageContent() {
               onScopeChange={changeCloudScope}
               onSearch={() => setModal("search")}
             />
-            <DesktopFeedComposer
-              onPublish={requestCreate}
-              onPublishWithImage={requestCreateWithImage}
-              onPublishWithVideo={requestCreateWithVideo}
-            />
+            <DesktopFeedComposer onPublish={requestCreate} />
             {!trendingQuery && (
               <button
                 type="button"
