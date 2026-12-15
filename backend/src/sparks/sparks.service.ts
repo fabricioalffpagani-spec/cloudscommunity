@@ -13,6 +13,10 @@ import { AuthService } from '../auth/auth.service';
 import { CloudMediaStorageService } from '../clouds/cloud-media-storage.service';
 import { PrismaService } from '../infrastructure/prisma/prisma.service';
 import { availableRoomEntry, reserveSparkSlot } from './spark-room-access';
+import {
+  visibleSequenceSpark,
+  visibleSparkProfile,
+} from './spark-profile-visibility';
 import { SparkNotificationsService } from './spark-notifications.service';
 import { loadSparkAffinity, rankSparks } from './spark-affinity';
 import type {
@@ -312,6 +316,12 @@ export class SparksService {
 
     if (query.mine && !viewerId)
       throw new UnauthorizedException('Entre para ver seus Sparks.');
+    if (
+      query.authorId !== undefined &&
+      (typeof query.authorId !== 'string' || !UUID_RE.test(query.authorId))
+    )
+      throw new BadRequestException('Perfil inválido.');
+    const authorId = query.mine ? viewerId : query.authorId;
     const rawLimit = query.limit;
     const limit =
       typeof rawLimit === 'number' && Number.isInteger(rawLimit) && rawLimit > 0
@@ -325,7 +335,7 @@ export class SparksService {
     if (
       personalized &&
       (!viewerId ||
-        query.mine ||
+        authorId ||
         personalized.length < 2 ||
         personalized.length > PERSONALIZED_WINDOW + 1 ||
         (personalized[0] !== '-' && !UUID_RE.test(personalized[0])) ||
@@ -348,7 +358,8 @@ export class SparksService {
     const where: Prisma.SparkWhereInput = {
       deletedAt: null,
       roomOnly: false,
-      ...(query.mine && viewerId ? { authorId: viewerId } : {}),
+      ...(authorId ? { authorId } : {}),
+      author: visibleSparkProfile(viewerId),
       media: {
         is: {
           status: CloudMediaStatus.READY,
@@ -357,7 +368,7 @@ export class SparksService {
       },
     };
     const affinity =
-      viewerId && !query.mine && !cursor && offset === undefined
+      viewerId && !authorId && !cursor && offset === undefined
         ? await loadSparkAffinity(this.prisma, viewerId)
         : null;
     let pageRows: SparkWithRelations[];
@@ -445,6 +456,7 @@ export class SparksService {
         id,
         deletedAt: null,
         roomOnly: false,
+        author: visibleSparkProfile(viewerId),
         media: {
           is: {
             status: CloudMediaStatus.READY,
@@ -478,8 +490,16 @@ export class SparksService {
     sparkId: string,
     sequenceId?: string,
     highlightedComment?: string,
+    token?: string | null,
   ) {
-    await this.requireAvailableSpark(sparkId, sequenceId);
+    const session = token ? await this.authService.resolveSession(token) : null;
+    const viewerId = session && !session.user.isGuest ? session.user.id : null;
+    await this.requireAvailableSpark(
+      sparkId,
+      sequenceId,
+      this.prisma,
+      viewerId,
+    );
     const select = {
       id: true,
       body: true,
@@ -540,7 +560,12 @@ export class SparksService {
       );
     if (room) {
       const { comment, notice } = await this.prisma.$transaction(async (tx) => {
-        const spark = await this.requireAvailableSpark(sparkId, room.id, tx);
+        const spark = await this.requireAvailableSpark(
+          sparkId,
+          room.id,
+          tx,
+          session.user.id,
+        );
         const comment = await tx.sparkComment.create({
           data: { sparkId, authorId: session.user.id, body },
           select: { id: true },
@@ -557,7 +582,12 @@ export class SparksService {
       void this.notifications.deliver(notice);
       return comment;
     }
-    await this.requireAvailableSpark(sparkId);
+    await this.requireAvailableSpark(
+      sparkId,
+      undefined,
+      this.prisma,
+      session.user.id,
+    );
     return this.prisma.sparkComment.create({
       data: { sparkId, authorId: session.user.id, body },
       select: { id: true },
@@ -568,9 +598,17 @@ export class SparksService {
     id: string,
     sequenceId?: string,
     db: Prisma.TransactionClient = this.prisma,
+    viewerId?: string | null,
   ) {
     const spark = await db.spark.findFirst({
-      where: this.availableSparkWhere(id, sequenceId),
+      where: {
+        ...this.availableSparkWhere(id, sequenceId),
+        ...(viewerId === undefined
+          ? {}
+          : sequenceId
+            ? visibleSequenceSpark(viewerId)
+            : { author: visibleSparkProfile(viewerId) }),
+      },
       select: { authorId: true, media: { select: { durationMs: true } } },
     });
     if (!spark?.media) throw new NotFoundException('Spark não encontrado.');

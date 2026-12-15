@@ -63,6 +63,7 @@ export class SparksController {
     @Query('offset') offset?: string,
     @Query('limit') limit?: string,
     @Query('mine') mine?: string,
+    @Query('authorId') authorId?: string,
   ) {
     const parsedOffset =
       offset !== undefined ? Number.parseInt(offset, 10) : undefined;
@@ -71,6 +72,7 @@ export class SparksController {
 
     return this.sparksService.listFeed(extractSessionToken(req), {
       ...(mine === '1' ? { mine: true } : {}),
+      ...(authorId !== undefined ? { authorId } : {}),
       cursor: cursor?.trim() || undefined,
       offset:
         parsedOffset !== undefined && Number.isFinite(parsedOffset)
@@ -89,8 +91,13 @@ export class SparksController {
   }
 
   @Get(':id/comments')
-  comments(@Param('id') id: string) {
-    return this.sparksService.comments(id);
+  comments(@Param('id') id: string, @Req() req: Request) {
+    return this.sparksService.comments(
+      id,
+      undefined,
+      undefined,
+      extractSessionToken(req),
+    );
   }
 
   @Post(':id/watch')

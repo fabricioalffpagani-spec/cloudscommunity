@@ -14,7 +14,7 @@ const MOBILE_FEED_PAGES = ["/", "/sparks", "/sparks/sequencias"];
 function blocksFeedSwipe(target: EventTarget | null) {
   return (
     target instanceof Element &&
-    Boolean(target.closest('input, textarea, select, dialog, [role="dialog"]'))
+    Boolean(target.closest('input, textarea, select, dialog, [role="dialog"], [data-feed-swipe-ignore]'))
   );
 }
 
@@ -188,8 +188,8 @@ function HomeIcon() {
 function SparkIcon() {
   return (
     <svg
-      viewBox="0 0 24 24"
-      width="25"
+      viewBox="0 0 24 22"
+      width="24"
       height="22"
       fill="none"
       stroke="currentColor"
@@ -199,7 +199,7 @@ function SparkIcon() {
       aria-hidden="true"
     >
       <path d="M6 19h12a4.7 4.7 0 0 0 .3-9.4 6.4 6.4 0 0 0-12.6 0A4.7 4.7 0 0 0 6 19Z" />
-      <path d="m10.5 10.7 5.3 3.2-5.3 3.2Z" fill="currentColor" stroke="none" />
+      <path d="m10.25 9.75 5.25 3.05-5.25 3.05Z" fill="currentColor" stroke="none" />
     </svg>
   );
 }

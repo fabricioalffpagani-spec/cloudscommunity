@@ -21,6 +21,7 @@ type Props = {
   initialCommentId?: string;
   timeLeft: string;
   closeHref: string;
+  onClose?: () => void;
   viewerId?: string;
   requireAccount: () => boolean;
   suspended: boolean;
@@ -37,7 +38,7 @@ const actionClass = "grid min-h-10 min-w-11 justify-items-center gap-1 rounded-l
 const menuClass = "block w-full rounded-lg px-3 py-2.5 text-left text-sm hover:bg-white/10";
 
 export function SequencePlayer({
-  room, queue, clip, initialCommentId, timeLeft, closeHref, viewerId, requireAccount, suspended,
+  room, queue, clip, initialCommentId, timeLeft, closeHref, onClose, viewerId, requireAccount, suspended,
   busy, error, choose, like, forward, add, upload,
 }: Props) {
   const index = clip ? queue.findIndex((item) => item.id === clip.id) : -1;
@@ -94,6 +95,7 @@ export function SequencePlayer({
   }, [clipId, clipUrl, playBlocked]);
 
   function step(direction: 1 | -1) {
+    if (panel === "comments") return;
     setMenuOpen(false);
     const next = index + direction;
     if (next < 0 || index < 0) return;
@@ -122,6 +124,7 @@ export function SequencePlayer({
   }
 
   function tapVideo() {
+    if (panel === "comments") return;
     if (Date.now() < suppressTapUntil.current) return;
     if (tapTimer.current !== null) {
       window.clearTimeout(tapTimer.current);
@@ -199,9 +202,11 @@ export function SequencePlayer({
     }
   }
 
+  const Container = onClose ? "section" : "main";
+  const closeClass = "pointer-events-auto grid size-10 shrink-0 place-items-center rounded-lg hover:bg-white/10";
   return (
-    <main aria-label={room.title} className="grid min-h-dvh place-items-center bg-black text-white">
-      <div className="relative isolate flex h-dvh w-full max-w-[540px] flex-col justify-between overflow-hidden bg-black">
+    <Container aria-label={room.title} className={`relative flex items-center justify-center bg-black text-white md:gap-4 ${onClose ? "overflow-hidden rounded-xl border border-white/10" : "min-h-dvh"}`}>
+      <div className={`relative isolate flex w-full min-w-0 max-w-[540px] flex-col justify-between overflow-hidden bg-black ${onClose ? "h-[min(90dvh,48rem)]" : "h-dvh"}`}>
         {clipUrl && (
           <>
             <video
@@ -252,9 +257,8 @@ export function SequencePlayer({
             {index >= 0 && <p className="text-xs tabular-nums">{index + 1} de {queue.length}</p>}
           </div>
           <p className="shrink-0 whitespace-nowrap text-xs text-white/90 tabular-nums drop-shadow sm:text-sm">Expira em {timeLeft}</p>
-          <Link href={closeHref} aria-label="Fechar sequência" className="pointer-events-auto grid size-10 shrink-0 place-items-center rounded-lg hover:bg-white/10">
-            <XIcon s={26} />
-          </Link>
+          {onClose ? <button type="button" onClick={onClose} aria-label="Fechar sequência" className={closeClass}><XIcon s={26} /></button>
+            : <Link href={closeHref} aria-label="Fechar sequência" className={closeClass}><XIcon s={26} /></Link>}
         </header>
 
         {!clipUrl && (
@@ -287,7 +291,7 @@ export function SequencePlayer({
                   </svg>
                   {clip.likes}
                 </button>
-                <button type="button" aria-label="Comentários do Spark" onClick={() => setPanel("comments")} className={actionClass}>
+                <button type="button" aria-label="Comentários do Spark" aria-expanded={panel === "comments"} onClick={() => setPanel(panel === "comments" ? null : "comments")} className={actionClass}>
                   <svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l1.5-4A8.5 8.5 0 1 1 21 11.5Z" /></svg>
                   {commentsCount}
                 </button>
@@ -357,6 +361,6 @@ export function SequencePlayer({
         <AddToSequenceDialog key={clip.id} sourceId={room.id} sparkId={clip.id} viewerId={viewerId}
           restricted={clip.roomOnly && !room.publicSequence} onClose={() => setPanel(null)} />
       )}
-    </main>
+    </Container>
   );
 }

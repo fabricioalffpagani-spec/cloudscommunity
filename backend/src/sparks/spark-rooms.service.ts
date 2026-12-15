@@ -23,6 +23,10 @@ import {
 
 import { loadSparkAffinity, sparkRelevance } from './spark-affinity';
 import { SparkNotificationsService } from './spark-notifications.service';
+import {
+  visibleSequenceSpark,
+  visibleSparkProfile,
+} from './spark-profile-visibility';
 
 type Input = Record<string, unknown>;
 const profile = {
@@ -82,7 +86,12 @@ export class SparkRoomsService implements OnModuleInit, OnModuleDestroy {
     return id;
   }
 
-  async list(userId: string | null, roomId?: string, sequences = false) {
+  async list(
+    userId: string | null,
+    roomId?: string,
+    sequences = false,
+    hostId?: string,
+  ) {
     const following =
       userId && (sequences || roomId)
         ? await this.db.follow.findMany({
@@ -93,14 +102,8 @@ export class SparkRoomsService implements OnModuleInit, OnModuleDestroy {
     const followedHosts = new Set(following.map((entry) => entry.followingId));
     const visibleSequence: Prisma.SparkRoomWhereInput = {
       expiresAt: { gt: new Date() },
-      ...(userId
-        ? {
-            host: {
-              blockedUsers: { none: { blockedId: userId } },
-              blockedByUsers: { none: { blockerId: userId } },
-            },
-          }
-        : {}),
+      ...(hostId ? { hostId } : {}),
+      host: visibleSparkProfile(userId),
       OR: [
         { publicSequence: true },
         {
@@ -154,8 +157,9 @@ export class SparkRoomsService implements OnModuleInit, OnModuleDestroy {
     }));
   }
 
-  async sequences(userId: string | null) {
-    const rooms = await this.list(userId, undefined, true);
+  async sequences(userId: string | null, hostId?: string) {
+    const rooms = await this.list(userId, undefined, true, hostId);
+    if (hostId) return rooms.filter((room) => !room.banned);
     const affinity = await loadSparkAffinity(this.db, userId);
     const entries = await this.db.sparkRoomEntry.findMany({
       where: {
@@ -233,7 +237,13 @@ export class SparkRoomsService implements OnModuleInit, OnModuleDestroy {
       return { room, serverTime: Date.now() };
     const [queue, messages, members, reactions] = await Promise.all([
       this.db.sparkRoomEntry.findMany({
-        where: { roomId: id, spark: playable, ...availableRoomEntry() },
+        where: {
+          roomId: id,
+          spark: room.expiresAt
+            ? { ...playable, ...visibleSequenceSpark(userId) }
+            : playable,
+          ...availableRoomEntry(),
+        },
         orderBy: { position: 'asc' },
         select: {
           contributorId: true,

@@ -23,6 +23,9 @@ function setup() {
       }),
       findMany: jest.fn(),
     },
+    follow: {
+      findMany: jest.fn().mockResolvedValue([{ followingId: 'host' }]),
+    },
     sparkRoomMember: {
       findUnique: jest
         .fn()
@@ -67,6 +70,37 @@ function setup() {
 }
 
 describe('add a Spark to an owned sequence', () => {
+  it('scopes profile sequences to the host and enforces the host audience on direct playback', async () => {
+    const { service, db } = setup();
+    db.sparkRoom.findMany.mockResolvedValue([]);
+    await expect(service.sequences('viewer', 'host')).resolves.toEqual([]);
+    const [directory] = db.sparkRoom.findMany.mock.calls[0] as [
+      Prisma.SparkRoomFindManyArgs,
+    ];
+    expect(directory.where).toMatchObject({
+      hostId: 'host',
+      host: {
+        blockedUsers: { none: { blockedId: 'viewer' } },
+        blockedByUsers: { none: { blockerId: 'viewer' } },
+        OR: [
+          { profile: { is: { isPrivate: false } } },
+          { id: 'viewer' },
+          { followers: { some: { followerId: 'viewer' } } },
+        ],
+      },
+      OR: [{ publicSequence: true }, { hostId: { in: ['host', 'viewer'] } }],
+    });
+    await expect(service.detail(null, 'sequence')).rejects.toThrow(
+      NotFoundException,
+    );
+    const [detail] = db.sparkRoom.findMany.mock.calls[1] as [
+      Prisma.SparkRoomFindManyArgs,
+    ];
+    expect(detail.where?.OR?.[1]?.host).toMatchObject({
+      profile: { is: { isPrivate: false } },
+    });
+  });
+
   it('keeps the Spark id, credits the contributor and notifies the source host only once', async () => {
     const { service, db, push } = setup();
     await service.addToOwnSequence('viewer', 'source', 'spark', 'destination');

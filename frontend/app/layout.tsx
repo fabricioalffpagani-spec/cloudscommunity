@@ -21,12 +21,8 @@ export const metadata: Metadata = {
   title: "Clouds Community",
   description: "Clouds Community.",
   icons: {
-    icon: [
-      { url: "/pwa-192x192.png?v=2", sizes: "192x192", type: "image/png" },
-      { url: "/pwa-512x512.png?v=2", sizes: "512x512", type: "image/png" },
-    ],
     apple: [
-      { url: "/apple-touch-icon.png?v=2", sizes: "180x180", type: "image/png" },
+      { url: "/apple-touch-icon.png?v=3", sizes: "180x180", type: "image/png" },
     ],
   },
 };

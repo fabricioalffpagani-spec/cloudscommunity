@@ -52,6 +52,7 @@ export type SparkPayload = {
 
 export type ListSparksQuery = {
   mine?: boolean;
+  authorId?: string;
   cursor?: string;
   offset?: number;
   limit?: number;

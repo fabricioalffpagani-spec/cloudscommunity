@@ -129,11 +129,11 @@ it("mantém curtidas e comentários, salva o Spark da sequência e responde à a
     body: JSON.stringify({ liked: true }),
   })));
   fireEvent.click(comments);
-  const dialog = await screen.findByRole("dialog", { name: "Comentários do Spark" });
-  fireEvent.change(within(dialog).getByRole("textbox", { name: "Comentário" }), { target: { value: "Que riff!" } });
-  fireEvent.click(within(dialog).getByRole("button", { name: "Comentar" }));
+  const commentsPanel = await screen.findByRole("region", { name: "Comentários do Spark" });
+  fireEvent.change(within(commentsPanel).getByRole("textbox", { name: "Comentário" }), { target: { value: "Que riff!" } });
+  fireEvent.click(within(commentsPanel).getByRole("button", { name: "Comentar" }));
   await waitFor(() => expect(comments).toHaveTextContent("3"));
-  fireEvent.click(within(dialog).getByRole("button", { name: "Fechar" }));
+  fireEvent.click(within(commentsPanel).getByRole("button", { name: "Fechar" }));
 
   fireEvent.click(screen.getByRole("button", { name: /^Enviar$/ }));
   expect(await screen.findByText("Encaminhar Spark")).toBeInTheDocument();
@@ -214,9 +214,9 @@ it("explica por que um Spark exclusivo de sequência privada não pode ser adici
 
 it("abre o Spark e destaca o comentário indicado na notificação", async () => {
   const fetchMock = setupPlayer("id=seq&spark=second&comment=recado");
-  const dialog = await screen.findByRole("dialog", { name: "Comentários do Spark" });
+  const commentsPanel = await screen.findByRole("region", { name: "Comentários do Spark" });
   expect(screen.getByLabelText("Segundo riff")).toBeInTheDocument();
-  expect(await within(dialog).findByText("Este é o comentário da notificação.")).toHaveAttribute("aria-current", "true");
+  expect(await within(commentsPanel).findByText(/Este é o comentário da notificação/)).toHaveAttribute("aria-current", "true");
   expect(fetchMock).toHaveBeenCalledWith(
     "/api/spark-rooms/seq/sparks/second/comments?highlight=recado",
     expect.objectContaining({ cache: "no-store" }),

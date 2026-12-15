@@ -444,6 +444,37 @@ describe('SparksService', () => {
   });
 
   describe('feed, individual, hype e delete', () => {
+    it('restringe a listagem de um perfil ao autor e ao público autorizado', async () => {
+      const { service, prisma } = setupSparksService();
+      await service.listFeed('valid-token', { authorId: SPARK_UUID_2 });
+      const [query] = prisma.spark.findMany.mock.calls[0] as [
+        Prisma.SparkFindManyArgs,
+      ];
+      expect(query.where).toMatchObject({
+        authorId: SPARK_UUID_2,
+        roomOnly: false,
+        author: {
+          blockedUsers: { none: { blockedId: 'user-1' } },
+          blockedByUsers: { none: { blockerId: 'user-1' } },
+          OR: [
+            { profile: { is: { isPrivate: false } } },
+            { id: 'user-1' },
+            { followers: { some: { followerId: 'user-1' } } },
+          ],
+        },
+      });
+      prisma.spark.findFirst.mockResolvedValueOnce(null);
+      await expect(service.findById(null, SPARK_UUID)).rejects.toThrow(
+        NotFoundException,
+      );
+      const [detail] = prisma.spark.findFirst.mock.calls[0] as [
+        Prisma.SparkFindFirstArgs,
+      ];
+      expect(detail.where?.author).toMatchObject({
+        profile: { is: { isPrivate: false } },
+      });
+    });
+
     it('retorna feed paginado com isHypedByMe e nextCursor', async () => {
       const { service, prisma, sparkRecord } = setupSparksService();
       const secondRecord = { ...sparkRecord, id: SPARK_UUID_2 };

@@ -146,6 +146,7 @@ function SparkFeedCard({
   onReport,
   onCreate,
   onComments,
+  commentsOpen,
   saved,
   onSave,
   onDelete,
@@ -167,6 +168,7 @@ function SparkFeedCard({
   onReport: (spark: SparkItem) => void;
   onCreate: () => void;
   onComments: () => void;
+  commentsOpen: boolean;
   saved: boolean;
   onSave: () => void;
   onDelete: (spark: SparkItem) => void;
@@ -304,7 +306,7 @@ function SparkFeedCard({
         <HeartIcon filled={spark.isHypedByMe} />
         <span className="text-xs font-semibold tabular-nums text-white">{spark.hypesCount}</span>
       </button>
-      <button type="button" aria-label="Comentários do Spark" onClick={onComments} className={`${railAction} text-xs tabular-nums`}>
+      <button type="button" aria-label="Comentários do Spark" aria-expanded={commentsOpen} onClick={onComments} className={`${railAction} text-xs tabular-nums`}>
         <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l1.5-4A8.5 8.5 0 1 1 21 11.5Z" /></svg>
         {spark.commentsCount ?? 0}
       </button>
@@ -398,7 +400,7 @@ function SparkFeedCard({
         {/* Desktop left panel: author & caption beside the 9:16 Spark */}
         <aside
           data-testid="spark-desktop-meta"
-          className="hidden self-end pb-6 md:flex md:w-[200px] md:flex-col md:justify-end lg:w-[250px] xl:w-[280px]"
+          className={`hidden self-end pb-6 md:w-[200px] md:flex-col md:justify-end lg:w-[250px] xl:w-[280px] ${commentsOpen ? "" : "md:flex"}`}
         >
           {authorMetaBlock}
         </aside>
@@ -467,7 +469,7 @@ function SparkFeedCard({
           )}
 
           {/* Mobile-only bottom gradient + author & caption overlay */}
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/85 via-black/45 to-transparent px-4 pb-5 pt-20 pr-20 md:hidden">
+          <div className={`pointer-events-none absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/85 via-black/45 to-transparent px-4 pb-5 pt-20 pr-20 ${commentsOpen ? "" : "md:hidden"}`}>
             <div className="pointer-events-auto">{authorMetaBlock}</div>
           </div>
 
@@ -894,7 +896,7 @@ function SparksFeedContent() {
 
   return (
     <div
-      className="relative flex h-[100dvh] w-full flex-col overflow-hidden text-white [touch-action:pan-y_pinch-zoom]"
+      className={`relative flex h-[100dvh] w-full flex-col overflow-hidden text-white [touch-action:pan-y_pinch-zoom] ${commentSpark ? "md:flex-row md:pr-4" : ""}`}
       {...mobileFeedTabSwipe}
       style={{
         background: "#000",
@@ -959,7 +961,7 @@ function SparksFeedContent() {
       ) : (
         <main
           ref={scrollerRef}
-          className="sparks-feed-scroller h-[calc(100dvh-64px-env(safe-area-inset-bottom))] w-full snap-y snap-mandatory overflow-y-auto md:h-[100dvh]"
+          className={`sparks-feed-scroller h-[calc(100dvh-64px-env(safe-area-inset-bottom))] w-full snap-y snap-mandatory md:h-[100dvh] ${commentSpark ? "overflow-y-hidden md:min-w-0 md:flex-1" : "overflow-y-auto"}`}
         >
           {sparks.map((spark) => (
             <SparkFeedCard
@@ -979,7 +981,8 @@ function SparksFeedContent() {
               onCopyLink={(item) => void copySparkLink(item)}
               onReport={openReport}
               onCreate={handleOpenCreate}
-              onComments={() => setCommentSpark(spark.id)}
+              onComments={() => setCommentSpark(current => current === spark.id ? null : spark.id)}
+              commentsOpen={commentSpark === spark.id}
               saved={savedIds.includes(spark.id)}
               onSave={() => toggleSaved(spark.id)}
               onDelete={(item) => void handleDelete(item)}

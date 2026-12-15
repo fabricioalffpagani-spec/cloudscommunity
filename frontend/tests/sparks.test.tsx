@@ -138,6 +138,28 @@ afterEach(() => {
 });
 
 describe("Sparks helpers, creation & feed", () => {
+  it("abre os comentários como painel do vídeo e volta o foco ao fechar", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (url === "/api/spark-rooms/destinations") return Response.json([]);
+      if (url === "/api/sparks/spark-1/comments") return Response.json([
+        { id: "comment", body: "Gostei do vídeo!", author: { profile: { username: "bia" } } },
+      ]);
+      return Response.json({ ok: true, sparks: [sparkItem], nextCursor: null });
+    }));
+    render(<SparksPage />);
+
+    const trigger = await screen.findByRole("button", { name: "Comentários do Spark" });
+    trigger.focus();
+    fireEvent.click(trigger);
+    const panel = await screen.findByRole("region", { name: "Comentários do Spark" });
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(await within(panel).findByText(/Gostei do vídeo!/)).toBeInTheDocument();
+    fireEvent.keyDown(within(panel).getByRole("button", { name: "Fechar" }), { key: "Escape" });
+    expect(panel).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+  });
+
   it("mostra a seta somente no fluxo de criação e adiciona o vídeo ao destino confirmado", async () => {
     const spark = { ...sparkItem, author: { ...sparkItem.author, id: "other" } };
     let selected = false;

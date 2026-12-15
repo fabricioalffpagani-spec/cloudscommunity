@@ -1,0 +1,17 @@
+@media (max-width: 767px) {
+  .panel {
+    bottom: var(--spark-keyboard-inset, 0px);
+    height: min(65dvh, 36rem, calc(100dvh - var(--spark-keyboard-inset, 0px)));
+  }
+}
+
+@media (max-width: 767px) and (prefers-reduced-motion: no-preference) {
+  .panel {
+    animation: rise 180ms ease-out;
+  }
+
+  @keyframes rise {
+    from { transform: translateY(100%); }
+    to { transform: translateY(0); }
+  }
+}

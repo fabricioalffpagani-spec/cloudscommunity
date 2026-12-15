@@ -29,6 +29,8 @@ import { MobileAppNav, MobileCloudEntryLink } from "../components/MobileAppChrom
 import { NotificationsBell } from "../components/NotificationsPanel";
 import { ProfilePhotoCropper } from "../components/ProfilePhotoCropper";
 import { ProfileAvatarViewer } from "../components/ProfileAvatarViewer";
+import { ProfileSparks } from "./ProfileSparks";
+import { Sequences } from "../sparks/sequencias/Sequences";
 
 function ShareIcon() {
   return (
@@ -363,7 +365,7 @@ function ProfileCloudCard({ cloud, now, viewerId, authorHandle, authorAvatarUrl,
         {cloud.media?.kind === "IMAGE" ? (
           <img src={cloud.media.url} alt="" loading="lazy" decoding="async" className="size-[46px] shrink-0 rounded-[4px] object-cover min-[360px]:size-[50px] md:hidden" />
         ) : (
-          <span className="grid size-[46px] shrink-0 place-items-center overflow-hidden rounded-full bg-[#21112b] text-sm font-semibold min-[360px]:size-[50px] md:hidden">
+          <span className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-full bg-[#21112b] text-sm font-semibold md:hidden">
             {authorAvatarUrl ? (
               <img src={authorAvatarUrl} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
             ) : (authorHandle[1] ?? cloud.title[0])?.toUpperCase()}
@@ -385,7 +387,7 @@ function ProfileCloudCard({ cloud, now, viewerId, authorHandle, authorAvatarUrl,
       </MobileCloudEntryLink>
 
       <div className="flex items-center justify-end md:order-first md:w-full md:justify-between">
-        <span className="hidden size-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#7C3AED] text-[13px] font-bold md:flex">
+        <span className="hidden size-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#7C3AED] text-xs font-bold md:flex">
           {authorAvatarUrl ? <img src={authorAvatarUrl} alt="" loading="lazy" decoding="async" className="size-full object-cover" /> : cloud.title.slice(0, 1).toUpperCase()}
         </span>
         <div className="flex items-center md:gap-2">
@@ -438,6 +440,8 @@ export default function ProfilePage() {
   const [shareStatus, setShareStatus] = useState<"copied" | "failed" | null>(null);
   const [clouds, setClouds] = useState<ProfileCloud[]>([]);
   const [cloudFilter, setCloudFilter] = useState<"all" | "reclouds" | "invites">("all");
+  const [publication, setPublication] = useState<"clouds" | "sparks" | "sequences">("clouds");
+  const [profileSequence, setProfileSequence] = useState<string | null>(null);
   const [reclouds, setReclouds] = useState<Recloud[]>([]);
   const [recloudsLoading, setRecloudsLoading] = useState(false);
   const [cloudsLoading, setCloudsLoading] = useState(true);
@@ -776,8 +780,8 @@ export default function ProfilePage() {
           <div hidden={!profileMenuOpen} className="absolute right-0 top-full w-52 rounded-xl border border-white/15 bg-[#161616] p-1 shadow-xl">
             <Link href="/settings" className={profileMenuAction}>Configurações</Link>
             <NotificationsBell openFromUrl label="Notificações" buttonClassName={`${profileMenuAction} [&>svg]:hidden`} />
-            <button type="button" className={profileMenuAction} onClick={() => { setCloudFilter("reclouds"); setProfileMenuOpen(false); }}>Reclouds</button>
-            <button type="button" className={profileMenuAction} onClick={() => { setCloudFilter("invites"); setProfileMenuOpen(false); }}>Meus Convites</button>
+            <button type="button" className={profileMenuAction} onClick={() => { setPublication("clouds"); setCloudFilter("reclouds"); setProfileMenuOpen(false); }}>Reclouds</button>
+            <button type="button" className={profileMenuAction} onClick={() => { setPublication("clouds"); setCloudFilter("invites"); setProfileMenuOpen(false); }}>Meus Convites</button>
             <Link href="/sparks?saved=1" className={profileMenuAction}>Sparks salvos</Link>
             <button type="button" className={profileMenuAction} onClick={() => { setProfileMenuOpen(false); openHypesModal(); }}>Hypes recebidos</button>
           </div>
@@ -840,12 +844,17 @@ export default function ProfilePage() {
 
         <div className="mt-4 md:mt-8">
           <nav aria-label="Publicações do perfil" className="grid grid-cols-3 border-b border-white/25 text-center text-[15px] md:mb-4">
-            <button type="button" aria-current="page" onClick={() => setCloudFilter("all")} className="relative px-1 py-3 font-bold after:absolute after:inset-x-[14%] after:bottom-[-1px] after:h-[3px] after:rounded-t after:bg-[#d889ff]">
-              Cloudchats
-            </button>
-            <Link href="/sparks?mine=1" className="px-1 py-3 text-white/65 hover:text-white">Sparks</Link>
-            <Link href="/sparks/sequencias?mine=1" className="px-1 py-3 text-white/65 hover:text-white">Sequências</Link>
+            {([["clouds", "Cloudchats"], ["sparks", "Sparks"], ["sequences", "Sequências"]] as const).map(([value, label]) => (
+              <button key={value} type="button" aria-pressed={publication === value} onClick={() => {
+                setPublication(value);
+                if (value === "clouds") setCloudFilter("all");
+                if (value !== "sequences") setProfileSequence(null);
+              }} className={`relative px-1 py-3 ${publication === value ? "font-bold after:absolute after:inset-x-[14%] after:bottom-[-1px] after:h-[3px] after:rounded-t after:bg-[#d889ff]" : "text-white/65 hover:text-white"}`}>{label}</button>
+            ))}
           </nav>
+          {publication === "sparks" ? <ProfileSparks key={user.id} /> : publication === "sequences" ? (
+            <Sequences key={`${user.id}:${profileSequence ?? "list"}`} id={profileSequence} onlyMine onProfileSelection={setProfileSequence} />
+          ) : <>
           <div className="hidden md:block">
             <Link href="/sparks?saved=1" className="mb-3 inline-block text-sm text-purple-200">Sparks salvos</Link>
             <div role="tablist" aria-label="Conteúdo do perfil" className="mb-6 flex justify-center gap-2">
@@ -869,10 +878,10 @@ export default function ProfilePage() {
                 return (
                   <section key={status} aria-labelledby={`profile-clouds-${status}`}>
                     <h2 id={`profile-clouds-${status}`} className="mb-2 text-base font-bold min-[360px]:mb-2.5 md:sr-only">{label}</h2>
-                    <div className="grid gap-2 min-[360px]:gap-2.5 md:gap-3">
+                    <div className="grid divide-y divide-white/10">
                       {entries.map((cloud) => (
+                        <div key={cloud.id} className="min-w-0 py-2 first:pt-0 last:pb-0 md:py-3">
                         <ProfileCloudCard
-                          key={cloud.id}
                           cloud={cloud}
                           now={now}
                           viewerId={user.id}
@@ -881,6 +890,7 @@ export default function ProfilePage() {
                           onReminderActivated={setQueueCloud}
                           onDelete={(endedCloud) => { setDeleteCloudError(""); setCloudToDelete(endedCloud); }}
                         />
+                        </div>
                       ))}
                     </div>
                   </section>
@@ -890,6 +900,7 @@ export default function ProfilePage() {
           ) : (
             <div className="min-h-48 px-4 py-12 text-center"><p className="text-[15px] font-medium text-white">Você ainda não publicou nenhuma Cloud.</p>{user && <Link href="/?create=1" className="mt-5 inline-flex rounded-full bg-[#9333EA] px-5 py-2.5 text-[13px] font-semibold text-white transition hover:bg-[#7C3AED]">Crie uma cloud</Link>}</div>
           )}
+          </>}
         </div>
       </main>
 

@@ -31,6 +31,12 @@ html {
   overflow-x: clip;
 }
 
+@media (max-width: 767px) {
+  html {
+    color-scheme: dark;
+  }
+}
+
 body {
   min-height: 100vh;
   max-width: 100%;

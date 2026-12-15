@@ -53,6 +53,17 @@ export class SparkRoomsController {
     return this.rooms.library(await this.member(req));
   }
 
+  @Get('sequences/:hostId')
+  async profileSequences(
+    @Req() req: Request,
+    @Param('hostId', ParseUUIDPipe) hostId: string,
+  ) {
+    return this.rooms.sequences(
+      await this.rooms.user(extractSessionToken(req), false),
+      hostId,
+    );
+  }
+
   @Get(':id')
   async detail(@Req() req: Request, @Param('id', ParseUUIDPipe) id: string) {
     return this.rooms.detail(
@@ -97,7 +108,12 @@ export class SparkRoomsController {
       await this.rooms.user(extractSessionToken(req), false),
       id,
     );
-    return this.sparks.comments(sparkId, id, highlight);
+    return this.sparks.comments(
+      sparkId,
+      id,
+      highlight,
+      extractSessionToken(req),
+    );
   }
 
   @Post(':id/sparks/:sparkId/comments')

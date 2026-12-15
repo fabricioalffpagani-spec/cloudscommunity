@@ -6,6 +6,8 @@ const sessionRefresh = vi.fn();
 vi.mock("next/navigation", () => ({
   useParams: () => ({ id: "ana" }),
   useRouter: () => ({ push: vi.fn() }),
+  usePathname: () => "/users/ana",
+  useSearchParams: () => new URLSearchParams(),
 }));
 vi.mock("../app/components/session-user", () => ({
   UserAvatar: () => <span data-testid="profile-avatar" />,
@@ -43,6 +45,40 @@ const result = (user: ReturnType<typeof profile>, ok = true) => ({
 });
 
 beforeEach(() => sessionRefresh.mockReset());
+
+it("exibe somente as publicações da pessoa visitada e abre o player dentro do perfil", async () => {
+  const room = { id: "seq", hostId: "ana-id", title: "Sequência da Ana", expiresAt: "2099-01-01T00:00:00Z", hostName: "Ana" };
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    if (url === "/api/sparks?authorId=ana-id&limit=8") return Response.json({ sparks: [{ id: "spark", caption: "Spark da Ana", media: { url: "/spark.mp4" } }] });
+    if (url === "/api/spark-rooms/sequences/ana-id") return Response.json([room]);
+    if (url === "/api/spark-rooms/seq") return Response.json({ room, queue: [{ id: "clip", caption: "Vídeo da Ana", author: "Ana", url: "/video.mp4" }] });
+    return result(profile(false));
+  }));
+  render(<PublicProfilePage />);
+  const tabs = await screen.findByRole("navigation", { name: "Publicações do perfil" });
+  fireEvent.click(within(tabs).getByRole("button", { name: "Sparks" }));
+  expect(await screen.findByLabelText("Spark da Ana")).toHaveAttribute("controls");
+  fireEvent.click(within(tabs).getByRole("button", { name: "Sequências" }));
+  expect(screen.queryByRole("button", { name: "Criar sequência" })).not.toBeInTheDocument();
+  fireEvent.click(await screen.findByRole("button", { name: "Sequência da Ana" }));
+  expect(await screen.findByLabelText("Vídeo da Ana")).toBeInTheDocument();
+  expect(tabs).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Fechar sequência" }));
+  expect(await screen.findByRole("button", { name: "Sequência da Ana" })).toBeInTheDocument();
+});
+
+it.each([
+  { isPrivate: true },
+  { isBlockedByMe: true },
+  { isBlockedByUser: true },
+])("não oferece publicações quando o perfil está restrito (%o)", async (restriction) => {
+  const fetchMock = vi.fn(async (_url: string) => result({ ...profile(false), ...restriction }));
+  vi.stubGlobal("fetch", fetchMock);
+  render(<PublicProfilePage />);
+  await screen.findByText("Ana", { exact: true });
+  expect(screen.queryByRole("navigation", { name: "Publicações do perfil" })).not.toBeInTheDocument();
+  expect(fetchMock.mock.calls.every(([url]) => !url.startsWith("/api/spark"))).toBe(true);
+});
 
 describe("profile follow counters", () => {
   it.each([375, 1280])("opens the complete Cloud participant list on a visited profile at %ipx", async (width) => {

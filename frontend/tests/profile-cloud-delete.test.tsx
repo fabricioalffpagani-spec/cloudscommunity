@@ -67,6 +67,16 @@ function setup(deleteSucceeds: boolean, profileClouds: Array<Record<string, unkn
             clouds: profileClouds,
           }),
         };
+      if (url === "/api/sparks?mine=1&limit=8") {
+        return Response.json({ ok: true, sparks: [{ id: "spark-a", caption: "Meu primeiro Spark", media: { url: "/spark-a.mp4" } }], nextCursor: null });
+      }
+      if (url === "/api/spark-rooms/sequences" || url === "/api/spark-rooms/seq-a") {
+        const sequence = { id: "seq-a", title: "Minha sequência", hostId: "owner", hostName: "Owner", hostUsername: "owner", expiresAt: "2099-01-01T00:00:00Z", isHost: true, joined: true, perMember: 30 };
+        return Response.json(url.endsWith("/sequences") ? [sequence, { ...sequence, id: "other", title: "Sequência de outro perfil", hostId: "another" }] : {
+          room: sequence,
+          queue: [{ id: "clip-a", caption: "Vídeo da sequência", author: "Owner", url: "/clip-a.mp4" }],
+        });
+      }
       if (url === "/api/clouds/a" && init?.method === "DELETE") {
         deleted = deleteSucceeds;
         return {
@@ -101,6 +111,24 @@ async function requestDeletion() {
 
 afterEach(() => vi.unstubAllGlobals());
 
+it("reproduz Sparks e abre e fecha uma sequência dentro do perfil", async () => {
+  setup(true);
+  const posts = await screen.findByRole("navigation", { name: "Publicações do perfil" });
+  fireEvent.click(within(posts).getByRole("button", { name: "Sparks" }));
+  const sparks = await screen.findByRole("region", { name: "Sparks do perfil" });
+  expect(await within(sparks).findByLabelText("Meu primeiro Spark")).toHaveAttribute("controls");
+  expect(screen.getByRole("heading", { name: "Owner" })).toBeInTheDocument();
+
+  fireEvent.click(within(posts).getByRole("button", { name: "Sequências" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Minha sequência" }));
+  expect(screen.queryByText("Sequência de outro perfil")).not.toBeInTheDocument();
+  expect(await screen.findByLabelText("Vídeo da sequência")).toHaveAttribute("src", "/clip-a.mp4");
+  expect(screen.getByRole("heading", { name: "Owner" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Fechar sequência" }));
+  expect(await screen.findByRole("button", { name: "Minha sequência" })).toBeInTheDocument();
+  expect(screen.queryByLabelText("Vídeo da sequência")).not.toBeInTheDocument();
+});
+
 describe("profile Cloud deletion", () => {
   it("shows the account and navigates the mobile Cloudchats list", async () => {
     const yesterday = new Date();
@@ -121,8 +149,8 @@ describe("profile Cloud deletion", () => {
     expect(await screen.findByRole("heading", { name: "Owner" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Ampliar foto de perfil de Owner" })).toBeInTheDocument();
     const posts = screen.getByRole("navigation", { name: "Publicações do perfil" });
-    expect(within(posts).getByRole("link", { name: "Sparks" })).toHaveAttribute("href", "/sparks?mine=1");
-    expect(within(posts).getByRole("link", { name: "Sequências" })).toHaveAttribute("href", "/sparks/sequencias?mine=1");
+    expect(within(posts).getByRole("button", { name: "Sparks" })).toHaveAttribute("aria-pressed", "false");
+    expect(within(posts).getByRole("button", { name: "Sequências" })).toHaveAttribute("aria-pressed", "false");
 
     const live = await screen.findByRole("region", { name: "Ao vivo" });
     const liveLink = within(live).getByRole("link", { name: /Conversas de madrugada/ });

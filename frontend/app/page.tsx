@@ -4421,7 +4421,7 @@ function PageContent() {
             aria-expanded={mobileTopicsOpen}
             aria-controls="cloudchat-primary-filters cloudchat-secondary-filters"
             onClick={() => setMobileTopicsOpen(open => !open)}
-            className="inline-flex min-h-10 min-w-10 items-center justify-center gap-2 rounded-full bg-white/10 px-3 text-sm hover:bg-white/15"
+            className="inline-flex min-h-10 min-w-10 items-center justify-center gap-2 rounded-full border border-white/20 bg-black px-3 text-sm hover:border-white/40"
           >
             {!mobileTopicsOpen && <span>Tópicos</span>}
             <span aria-hidden="true" className={`text-lg leading-none motion-safe:transition-transform motion-safe:duration-200 ${mobileTopicsOpen ? "rotate-180" : ""}`}>→</span>
