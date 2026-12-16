@@ -19,6 +19,7 @@ import { SPARK_MEDIA_LIMITS, SparksService } from './sparks.service';
 const MEDIA_UUID = '11111111-1111-4111-8111-111111111111';
 const SPARK_UUID = '22222222-2222-4222-8222-222222222222';
 const SPARK_UUID_2 = '33333333-3333-4333-8333-333333333333';
+const COMMENT_UUID = '44444444-4444-4444-8444-444444444444';
 
 function setupSparksService() {
   const now = new Date('2026-11-22T15:00:00.000Z');
@@ -83,7 +84,23 @@ function setupSparksService() {
       deleteMany: jest.fn().mockResolvedValue({ count: 1 }),
       count: jest.fn().mockResolvedValue(1),
     },
+    sparkCommentLike: {
+      createMany: jest.fn().mockResolvedValue({ count: 1 }),
+      deleteMany: jest.fn().mockResolvedValue({ count: 1 }),
+      count: jest.fn().mockResolvedValue(3),
+    },
+    sparkCommentReport: {
+      createMany: jest.fn().mockResolvedValue({ count: 1 }),
+      findUniqueOrThrow: jest
+        .fn()
+        .mockResolvedValue({ reason: 'spam', notificationSentAt: new Date() }),
+    },
     sparkComment: {
+      findFirst: jest.fn().mockResolvedValue({
+        id: COMMENT_UUID,
+        authorId: 'other',
+        body: 'Comentário',
+      }),
       findMany: jest.fn().mockResolvedValue([]),
       create: jest.fn().mockResolvedValue({ id: 'comment-1' }),
     },
@@ -638,6 +655,114 @@ describe('SparksService', () => {
         controller.comments(request, sequenceId, SPARK_UUID),
       ).rejects.toThrow(NotFoundException);
       expect(prisma.spark.findFirst).not.toHaveBeenCalled();
+    });
+
+    it('lista a resposta e o estado da curtida sem expor os IDs de quem curtiu', async () => {
+      const { service, prisma } = setupSparksService();
+      const parent = {
+        id: COMMENT_UUID,
+        body: 'Original',
+        author: { profile: { username: 'ana' } },
+      };
+      prisma.sparkComment.findMany.mockResolvedValueOnce([
+        {
+          id: 'reply',
+          body: 'Resposta',
+          replyTo: parent,
+          _count: { likes: 2 },
+          likes: [{ userId: 'user-1' }],
+        },
+      ]);
+      await expect(
+        service.comments(SPARK_UUID, undefined, undefined, 'valid-token'),
+      ).resolves.toEqual([
+        {
+          id: 'reply',
+          body: 'Resposta',
+          replyTo: parent,
+          likesCount: 2,
+          likedByMe: true,
+        },
+      ]);
+    });
+
+    it('aceita respostas apenas a comentários do mesmo Spark', async () => {
+      const { service, prisma } = setupSparksService();
+      await service.comment(
+        'valid-token',
+        SPARK_UUID,
+        '  Resposta  ',
+        undefined,
+        COMMENT_UUID,
+      );
+      expect(prisma.sparkComment.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: COMMENT_UUID, sparkId: SPARK_UUID },
+        }),
+      );
+      expect(prisma.sparkComment.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: {
+            body: 'Resposta',
+            sparkId: SPARK_UUID,
+            authorId: 'user-1',
+            replyToId: COMMENT_UUID,
+          },
+        }),
+      );
+      prisma.sparkComment.findFirst.mockResolvedValueOnce(null);
+      await expect(
+        service.comment(
+          'valid-token',
+          SPARK_UUID_2,
+          'Resposta',
+          undefined,
+          COMMENT_UUID,
+        ),
+      ).rejects.toThrow(NotFoundException);
+      expect(prisma.sparkComment.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('define a curtida de forma idempotente e não altera comentários fora do Spark', async () => {
+      const { service, prisma } = setupSparksService();
+      await expect(
+        service.likeComment('valid-token', SPARK_UUID, COMMENT_UUID, true),
+      ).resolves.toEqual({ ok: true, likedByMe: true, likesCount: 3 });
+      expect(prisma.sparkCommentLike.createMany).toHaveBeenCalledWith({
+        data: [{ commentId: COMMENT_UUID, userId: 'user-1' }],
+        skipDuplicates: true,
+      });
+      await service.likeComment('valid-token', SPARK_UUID, COMMENT_UUID, false);
+      expect(prisma.sparkCommentLike.deleteMany).toHaveBeenCalledWith({
+        where: { commentId: COMMENT_UUID, userId: 'user-1' },
+      });
+      prisma.sparkComment.findFirst.mockResolvedValueOnce(null);
+      await expect(
+        service.likeComment('valid-token', SPARK_UUID_2, COMMENT_UUID, true),
+      ).rejects.toThrow(NotFoundException);
+      expect(prisma.sparkCommentLike.createMany).toHaveBeenCalledTimes(1);
+    });
+
+    it('registra denúncias sem duplicar e impede denunciar o próprio comentário', async () => {
+      const { service, prisma } = setupSparksService();
+      await expect(
+        service.reportComment('valid-token', SPARK_UUID, COMMENT_UUID, 'spam'),
+      ).resolves.toEqual({ ok: true });
+      expect(prisma.sparkCommentReport.createMany).toHaveBeenCalledWith({
+        data: [
+          { commentId: COMMENT_UUID, reporterId: 'user-1', reason: 'spam' },
+        ],
+        skipDuplicates: true,
+      });
+      prisma.sparkComment.findFirst.mockResolvedValueOnce({
+        id: COMMENT_UUID,
+        authorId: 'user-1',
+        body: 'Meu comentário',
+      });
+      await expect(
+        service.reportComment('valid-token', SPARK_UUID, COMMENT_UUID, 'spam'),
+      ).rejects.toThrow(ForbiddenException);
+      expect(prisma.sparkCommentReport.createMany).toHaveBeenCalledTimes(1);
     });
 
     it('registra o comentário na sequência e entrega o aviso após concluir a transação', async () => {

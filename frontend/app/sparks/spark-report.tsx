@@ -11,7 +11,7 @@ const REASONS = [
   ["other", "Outro motivo"],
 ] as const;
 
-export function SparkReport({ sparkId, sequenceId, onClose }: { sparkId: string; sequenceId?: string; onClose: () => void }) {
+export function SparkReport({ sparkId, sequenceId, commentId, onClose }: { sparkId: string; sequenceId?: string; commentId?: string; onClose: () => void }) {
   const [reason, setReason] = useState("");
   const [pending, setPending] = useState(false);
   const [sent, setSent] = useState(false);
@@ -26,7 +26,8 @@ export function SparkReport({ sparkId, sequenceId, onClose }: { sparkId: string;
       const sparkPath = sequenceId
         ? `/api/spark-rooms/${encodeURIComponent(sequenceId)}/sparks`
         : "/api/sparks";
-      const response = await fetch(`${sparkPath}/${encodeURIComponent(sparkId)}/reports`, {
+      const commentPath = commentId ? "/comments/" + encodeURIComponent(commentId) : "";
+      const response = await fetch(sparkPath + "/" + encodeURIComponent(sparkId) + commentPath + "/reports", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ reason }),
@@ -44,7 +45,7 @@ export function SparkReport({ sparkId, sequenceId, onClose }: { sparkId: string;
   }
 
   return (
-    <Dialog title="Denunciar Spark" close={onClose}>
+    <Dialog title={commentId ? "Denunciar comentário" : "Denunciar Spark"} close={onClose}>
       {sent ? (
         <>
           <p role="status" className="text-sm text-white/80">Denúncia registrada.</p>

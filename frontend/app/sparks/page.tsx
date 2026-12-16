@@ -2,12 +2,11 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import Image from "next/image";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { SendSparkButton, useSparkDestinations, type Destination } from "./juntos/SendSparkButton";
 import { GuestCloudSignupModal } from "../components/GuestCloudSignupModal";
-import { TrashIcon } from "../components/ui-icons";
+import { BookmarkIcon, TrashIcon } from "../components/ui-icons";
 import { useDismissMenu } from "../lib/use-dismiss-menu";
 
 const CreateSparkModal = dynamic(
@@ -19,6 +18,9 @@ import { UserAvatar, useSessionUser } from "../components/session-user";
 import { SequenceTabs } from "./sequence-tabs";
 import { SparkComments } from "./spark-comments";
 import { SparkReport } from "./spark-report";
+import { ForwardSpark } from "./juntos/ForwardSpark";
+import { readSavedIds } from "../lib/saved-content";
+import { savedSparkKey } from "./sequencias/sequence-saves";
 import { useSparkWatch } from "./use-spark-watch";
 import {
   formatSparkHandle,
@@ -144,7 +146,6 @@ function SparkFeedCard({
   onShare,
   onCopyLink,
   onReport,
-  onCreate,
   onComments,
   commentsOpen,
   saved,
@@ -166,7 +167,6 @@ function SparkFeedCard({
   onShare: (spark: SparkItem) => void;
   onCopyLink: (spark: SparkItem) => void;
   onReport: (spark: SparkItem) => void;
-  onCreate: () => void;
   onComments: () => void;
   commentsOpen: boolean;
   saved: boolean;
@@ -291,10 +291,10 @@ function SparkFeedCard({
   const actionRail = (
     <div className="flex flex-col items-center gap-2.5 md:gap-4">
       {editableSequence && <SendSparkButton sparkId={spark.id} rooms={[editableSequence]} refresh={destinations.refresh} railClass={railAction} />}
-      <button type="button" onClick={onCreate} className={`${railAction} text-xs md:hidden`}>
-        <Image src="/cloud-plus-compact.png" alt="" width={26} height={26} className="object-contain" />
+      <Link href={"/?create=1&originSparkId=" + encodeURIComponent(spark.id)} aria-label="Criar Cloud sobre este Spark" className={railAction + " text-xs"}>
+        <img src="/cloud-plus-compact.png" alt="" width={40} height={40} className="size-10 object-contain" />
         Crie
-      </button>
+      </Link>
       <button
         type="button"
         disabled={hypePending}
@@ -312,10 +312,9 @@ function SparkFeedCard({
       </button>
       <button type="button" onClick={() => onShare(spark)} aria-label="Compartilhar Spark" className={railAction}>
         <ShareArrowIcon s={24} />
-        <span className="text-xs font-semibold tabular-nums">{spark.sharesCount ?? 0}</span>
       </button>
       <button type="button" aria-pressed={saved} onClick={onSave} className={`${railAction} text-xs`}>
-        <svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill={saved ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.6"><path d="M6 3h12v18l-6-4-6 4z" /></svg>
+        <BookmarkIcon s={23} filled={saved} />
         {saved ? "Salvo" : "Salvar"}
       </button>
 
@@ -503,15 +502,11 @@ function SparksFeedContent() {
   const [sparks, setSparks] = useState<SparkItem[]>([]);
   const [commentSpark, setCommentSpark] = useState<string | null>(null);
   const [reportSpark, setReportSpark] = useState<string | null>(null);
-  const savedKey = "clouds:saved-sparks:" + (user?.id ?? "guest");
+  const savedKey = savedSparkKey(user?.id);
   const savedSource = showSaved ? savedKey : null;
   const [savedIds, setSavedIds] = useState<string[]>([]);
   useEffect(() => {
-    try {
-      const stored: unknown = JSON.parse(localStorage.getItem(savedKey) ?? "[]");
-      setSavedIds(Array.isArray(stored) ? stored.filter((id): id is string => typeof id === "string") : []);
-    }
-    catch { setSavedIds([]); }
+    setSavedIds(readSavedIds(savedKey));
   }, [savedKey]);
   function toggleSaved(id: string) {
     const next = savedIds.includes(id) ? savedIds.filter(item => item !== id) : [...savedIds, id];
@@ -528,6 +523,7 @@ function SparksFeedContent() {
   const [globalMuted, setGlobalMuted] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
   const [authPromptOpen, setAuthPromptOpen] = useState(false);
+  const [shareSpark, setShareSpark] = useState<SparkItem | null>(null);
   const [shareNotice, setShareNotice] = useState<{ id: string; message: string } | null>(null);
   const hypeRequests = useRef(new Set<string>());
   const [hypePendingIds, setHypePendingIds] = useState<Set<string>>(
@@ -542,8 +538,7 @@ function SparksFeedContent() {
     setError(null);
     try {
       if (savedSource) {
-        const stored: unknown = JSON.parse(localStorage.getItem(savedSource) ?? "[]");
-        const ids = Array.isArray(stored) ? stored.filter((id): id is string => typeof id === "string") : [];
+        const ids = readSavedIds(savedSource);
         const items = await Promise.all(ids.map(async id => {
           const response = await fetch("/api/sparks/" + encodeURIComponent(id), { cache: "no-store" });
           if (response.status === 404) return null;
@@ -812,37 +807,6 @@ function SparksFeedContent() {
     }
   };
 
-  const handleShare = async (target: SparkItem) => {
-    void fetch(`/api/sparks/${encodeURIComponent(target.id)}/share`, {
-      method: "POST",
-      keepalive: true,
-    }).then(async (response) => {
-      if (!response.ok) return;
-      const payload = await response.json() as { sharesCount?: number };
-      const sharesCount = payload.sharesCount;
-      if (typeof sharesCount !== "number") return;
-      setSparks((current) => current.map((item) => item.id === target.id
-        ? { ...item, sharesCount: Math.max(item.sharesCount ?? 0, sharesCount) }
-        : item));
-    }).catch(() => { /* A counter failure does not prevent sharing the video. */ });
-
-    if (!navigator.share) {
-      await copySparkLink(target);
-      return;
-    }
-    try {
-      await navigator.share({
-        title: `Spark de ${target.author.displayName}`,
-        text: target.caption ?? "Veja este Spark no Clouds Community",
-        url: sparkUrl(target.id),
-      });
-    } catch (error) {
-      if (!(error instanceof DOMException && error.name === "AbortError")) {
-        await copySparkLink(target);
-      }
-    }
-  };
-
   const openReport = (target: SparkItem) => {
     if (!user || user.isGuest) {
       setAuthPromptOpen(true);
@@ -969,7 +933,7 @@ function SparksFeedContent() {
               editableSequence={editableSequence}
               key={spark.id}
               spark={spark}
-              isActive={activeSparkId === spark.id && !commentSpark && !reportSpark && !createOpen}
+              isActive={activeSparkId === spark.id && !commentSpark && !reportSpark && !createOpen && !shareSpark}
               trackWatch={Boolean(user && !user.isGuest)}
               globalMuted={globalMuted}
               isOwn={Boolean(
@@ -977,10 +941,9 @@ function SparksFeedContent() {
               )}
               onToggleMute={() => setGlobalMuted((muted) => !muted)}
               onToggleHype={(item, liked) => void handleToggleHype(item, liked)}
-              onShare={(item) => void handleShare(item)}
+              onShare={setShareSpark}
               onCopyLink={(item) => void copySparkLink(item)}
               onReport={openReport}
-              onCreate={handleOpenCreate}
               onComments={() => setCommentSpark(current => current === spark.id ? null : spark.id)}
               commentsOpen={commentSpark === spark.id}
               saved={savedIds.includes(spark.id)}
@@ -1000,9 +963,10 @@ function SparksFeedContent() {
         </main>
       )}
 
-      {commentSpark && <SparkComments key={commentSpark} id={commentSpark} canComment={Boolean(user && !user.isGuest)}
+      {commentSpark && <SparkComments key={commentSpark} id={commentSpark} viewerId={user?.id} canComment={Boolean(user && !user.isGuest)}
         close={() => setCommentSpark(null)} onComment={() => setSparks(current => current.map(item => item.id === commentSpark
           ? { ...item, commentsCount: (item.commentsCount ?? 0) + 1 } : item))} />}
+      {shareSpark && <ForwardSpark path={"/sparks?" + new URLSearchParams({ spark: shareSpark.id })} title={shareSpark.caption || "Spark de " + shareSpark.author.displayName} onClose={() => setShareSpark(null)} />}
       {reportSpark && <SparkReport sparkId={reportSpark} onClose={() => setReportSpark(null)} />}
       {createOpen && (
         <CreateSparkModal

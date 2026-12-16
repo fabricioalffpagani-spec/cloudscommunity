@@ -71,7 +71,7 @@ export async function request<T>(
   });
   const result = await res.json().catch(() => null);
   if (!res.ok || result === null)
-    throw new Error(result?.message || "Não foi possível acessar a sala.");
+    throw Object.assign(new Error(result?.message || "Não foi possível acessar a sala."), { status: res.status });
   return result as T;
 }
 
@@ -117,7 +117,7 @@ export function Dialog({
     <dialog
       ref={ref}
       aria-label={title}
-      onCancel={close}
+      onCancel={(event) => { event.preventDefault(); close(); }}
       className="fixed inset-0 m-auto max-h-[85dvh] w-[min(92vw,32rem)] overflow-auto rounded-3xl border border-white/15 bg-[#1b142a] p-6 text-white backdrop:bg-black/75"
     >
       <div className="mb-5 flex items-center justify-between gap-3">

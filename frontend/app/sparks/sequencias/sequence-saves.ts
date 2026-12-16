@@ -13,15 +13,6 @@ export function sequenceSaveKey(userId?: string) {
   return "clouds:saved-sequence-sparks:" + (userId ?? "guest");
 }
 
-export function readSavedIds(key: string): string[] {
-  try {
-    const value: unknown = JSON.parse(localStorage.getItem(key) ?? "[]");
-    return Array.isArray(value) ? value.filter((id): id is string => typeof id === "string") : [];
-  } catch {
-    return [];
-  }
-}
-
 export function readSequenceSaves(key: string): SavedSequenceSpark[] {
   try {
     const value: unknown = JSON.parse(localStorage.getItem(key) ?? "[]");

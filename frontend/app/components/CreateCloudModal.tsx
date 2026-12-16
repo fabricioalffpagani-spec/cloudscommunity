@@ -275,7 +275,9 @@ type Follower = { id: string; username: string; displayName: string };
 export function CreateCloudModal({
   onClose,
   onPublish,
+  initialDescription = "",
 }: {
+  initialDescription?: string;
   onClose: () => void;
   onPublish: (draft: CloudDraft) => Promise<{ id: string }>;
 }) {
@@ -283,7 +285,7 @@ export function CreateCloudModal({
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [step, setStep] = useState(1);
   const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
+  const [description, setDescription] = useState(initialDescription);
   const [duration, setDuration] = useState<CloudDraft["duration"]>("30min");
   const [visibility, setVisibility] = useState<CloudDraft["visibility"]>("public");
   const [scheduledAt, setScheduledAt] = useState("");
@@ -456,8 +458,8 @@ export function CreateCloudModal({
                   </fieldset>
 
                   <div>
-                    <details className={styles.disclosure}>
-                      <summary>Adicionar descrição</summary>
+                    <details className={styles.disclosure} open={initialDescription ? true : undefined}>
+                      <summary>{initialDescription ? "Descrição" : "Adicionar descrição"}</summary>
                       <textarea
                         name="cloud-description"
                         aria-label="Descrição da Cloud"

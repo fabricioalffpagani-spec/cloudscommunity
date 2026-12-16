@@ -1,27 +1,78 @@
 "use client";
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { ForwardToContactModal, type ForwardContact } from "../../components/ForwardToContactModal";
-import type { Clip } from "./room-ui";
+import { useSessionUser } from "../../components/session-user";
+import { isConversationForViewer, type ConversationParticipantIds } from "../../lib/direct-conversation";
 
-export function ForwardSpark({ clip, roomId, sequence = false, onClose }: { clip: Clip; roomId: string; sequence?: boolean; onClose: () => void }) {
+type ContactConversation = ConversationParticipantIds & {
+  participant: ForwardContact;
+  blockedByPeer?: boolean;
+  blockedByMe?: boolean;
+};
+
+export function ForwardSpark({ path, title, onClose }: { path: string; title: string; onClose: () => void }) {
+  const { user } = useSessionUser();
+  const viewerId = user?.isGuest ? undefined : user?.id;
   const [contacts, setContacts] = useState<ForwardContact[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(Boolean(viewerId));
   const [error, setError] = useState<string | null>(null);
+
   useEffect(() => {
+    if (!viewerId) return;
     const controller = new AbortController();
-    void fetch("/api/users/following?compact=1", { cache: "no-store", signal: controller.signal })
-      .then(async res => {
-        if (!res.ok) throw new Error();
-        const data = await res.json();
-        if (!controller.signal.aborted) setContacts(data.users ?? []);
-      }).catch(() => { if (!controller.signal.aborted) setError("Não foi possível carregar os contatos."); })
-      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    const load = async () => {
+      setLoading(true);
+      setError(null);
+      setContacts([]);
+      try {
+        const options = { cache: "no-store" as const, signal: controller.signal };
+        const [inbox, following] = await Promise.allSettled([
+          fetch("/api/direct-messages/conversations", options).then(async (response) => {
+            const payload = await response.json() as { conversations?: ContactConversation[] };
+            if (!response.ok || !Array.isArray(payload.conversations)) throw new Error();
+            return payload.conversations;
+          }),
+          fetch("/api/users/following?compact=1", options).then(async (response) => {
+            const payload = await response.json() as { users?: ForwardContact[] };
+            if (!response.ok || !Array.isArray(payload.users)) throw new Error();
+            return payload.users;
+          }),
+        ]);
+        if (inbox.status === "rejected" && following.status === "rejected") throw new Error();
+        const byId = new Map<string, ForwardContact>();
+        if (following.status === "fulfilled") {
+          for (const contact of following.value) {
+            if (contact.id !== viewerId) byId.set(contact.id, contact);
+          }
+        }
+        if (inbox.status === "fulfilled") {
+          for (const conversation of inbox.value) {
+            if (!conversation.participant || !isConversationForViewer(conversation, viewerId)) continue;
+            const { participant } = conversation;
+            if (conversation.blockedByMe || conversation.blockedByPeer) byId.delete(participant.id);
+            else byId.set(participant.id, participant);
+          }
+        }
+        if (!controller.signal.aborted) {
+          setContacts([...byId.values()]);
+          if (inbox.status === "rejected" && !byId.size) setError("Não foi possível carregar os contatos do Messages.");
+        }
+      } catch {
+        if (!controller.signal.aborted) setError("Não foi possível carregar os contatos do Messages.");
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    };
+    void load();
     return () => controller.abort();
-  }, []);
-  const path = clip.roomOnly ? (sequence ? "/sparks/sequencias?id=" : "/sparks/juntos?room=") + roomId + "&spark=" + clip.id : "/sparks?spark=" + clip.id;
+  }, [viewerId]);
+
   const url = new URL(path, window.location.origin).href;
-  const title = clip.caption || "Spark de " + clip.author;
-  return <ForwardToContactModal title="Encaminhar Spark" preview={title} label={title} url={url}
-    contacts={contacts} loading={loading} contactsError={error} externalSharePrompt="Compartilhar este Spark"
-    externalShareText={title + "\n" + url} onClose={onClose} />;
+  return createPortal(
+    <ForwardToContactModal title="Encaminhar Spark" preview={title} label={title} url={url} forwarded={false}
+      contacts={viewerId ? contacts : []} loading={Boolean(viewerId && loading)} contactsError={viewerId ? error : null}
+      externalSharePrompt="Compartilhar este Spark" externalShareText={title + "\n" + url} onClose={onClose} />,
+    document.body,
+  );
 }

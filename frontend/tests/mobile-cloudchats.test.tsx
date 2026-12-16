@@ -128,3 +128,34 @@ it("restaura Encerradas ao voltar de uma conversa e deixa repetir a consulta", a
   fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
   expect(await screen.findByRole("link", { name: /Cloud arquivada/ })).toBeInTheDocument();
 });
+
+it("rola títulos a partir de 40 caracteres nos Cloudchats ativos e encerrados", async () => {
+  const fullTitle = "1234567890".repeat(4);
+  const shortTitle = fullTitle.slice(1);
+  const archiveTitle = "9876543210".repeat(4);
+  const active = {
+    createdAt: new Date().toISOString(), startedAt: new Date().toISOString(),
+    duration: "12h", editCount: 0, membersCount: 1, visibility: "public",
+    participantProfiles: [], status: "active", authorId: "ana", hypesCount: 1,
+    author: { id: "ana", name: "Ana", username: "ana" },
+  };
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    if (url === "/api/clouds/read") return Response.json({ clouds: [{ ...archive, title: archiveTitle }], nextOffset: null });
+    return Response.json({ ok: true, clouds: url === "/api/clouds" ? [
+      { ...active, id: "long", title: fullTitle },
+      { ...active, id: "short", title: shortTitle },
+    ] : [] });
+  }));
+  render(<Page />);
+
+  const longRow = await screen.findByRole("button", { name: new RegExp("^" + fullTitle + " @ana") });
+  const shortRow = screen.getByRole("button", { name: new RegExp("^" + shortTitle + " @ana") });
+  expect(longRow.querySelector(".cloudchat-title-marquee > [aria-hidden=true]")).toHaveTextContent(fullTitle);
+  expect(shortRow.querySelector(".cloudchat-title-marquee")).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "Tópicos" }));
+  fireEvent.click(screen.getByRole("button", { name: "Encerradas" }));
+  const archivedRow = await screen.findByRole("link", { name: new RegExp("^" + archiveTitle + "[ ]*@maria") });
+  expect(archivedRow.querySelector(".cloudchat-title-marquee > [aria-hidden=true]")).toHaveTextContent(archiveTitle);
+  expect(archivedRow).toHaveAccessibleName(new RegExp("^" + archiveTitle + "[ ]*@maria"));
+});

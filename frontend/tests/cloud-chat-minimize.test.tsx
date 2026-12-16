@@ -101,6 +101,10 @@ it.each([true, false])("keeps Recloud in the Talk menu and forwarding in the hea
   expect(screen.queryByRole("button", { name: "Republicar Cloud" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Mais opções" }));
   expect(screen.getAllByRole("button", { name: "Encaminhar" })).toHaveLength(2);
+  fireEvent.click(screen.getByRole("button", { name: "Salvar Cloud" }));
+  const saved = screen.getByRole("button", { name: "Remover Cloud dos salvos" });
+  expect(saved).toHaveAttribute("aria-pressed", "true");
+  fireEvent.click(saved);
   expect(screen.getByRole("button", { name: /Ver descrição/ })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: /Denunciar Cloud/ })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Sair da Cloud" }).querySelector("svg")).toBeInTheDocument();

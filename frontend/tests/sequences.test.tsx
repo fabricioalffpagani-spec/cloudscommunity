@@ -2,9 +2,9 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { afterEach, expect, it, vi } from "vitest";
 import SequencesPage from "../app/sparks/sequencias/page";
 
-const navigation = vi.hoisted(() => ({ search: "", push: vi.fn() }));
+const navigation = vi.hoisted(() => ({ search: "", push: vi.fn(), replace: vi.fn() }));
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: navigation.push }),
+  useRouter: () => ({ push: navigation.push, replace: navigation.replace }),
   useSearchParams: () => new URLSearchParams(navigation.search),
 }));
 vi.mock("../app/components/MobileAppChrome", () => ({ MobileAppNav: () => null, useMobileFeedTabSwipe: () => ({}) }));
@@ -16,6 +16,7 @@ vi.mock("../app/components/session-user", () => ({
 afterEach(() => {
   navigation.search = "";
   navigation.push.mockClear();
+  navigation.replace.mockClear();
   localStorage.clear();
   vi.unstubAllGlobals();
 });
@@ -52,7 +53,7 @@ it.each([["Só eu", false], ["Permitir colaboradores", true]])("cria pelo botão
   fireEvent.click(screen.getByRole("button", { name: label }));
   await waitFor(() => expect(navigation.push).toHaveBeenCalledWith("/sparks?sequence=nova"));
   const post = fetchMock.mock.calls.find(([, options]) => options?.method === "POST");
-  expect(JSON.parse(String(post?.[1]?.body))).toMatchObject({ publicSequence, durationMinutes: 120 });
+  expect(JSON.parse(String(post?.[1]?.body))).toMatchObject({ publicSequence, durationMinutes: 1440 });
 });
 
 const room = {
@@ -78,6 +79,7 @@ function setupPlayer(search = "id=seq", sequence: Omit<typeof room, "expiresAt">
   vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
   vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => undefined);
   const fetchMock = vi.fn(async (url: string, options?: RequestInit) => {
+    if (url === "/api/spark-rooms/sequences/seq" && options?.method === "DELETE") return Response.json({ ok: true });
     if (url === "/api/spark-rooms/seq") return Response.json({ room: sequence, queue });
     if (url.endsWith("/comments?highlight=recado")) return Response.json([
       { id: "recado", body: "Este é o comentário da notificação.", author: { profile: { username: "ana" } } },
@@ -221,4 +223,24 @@ it("abre o Spark e destaca o comentário indicado na notificação", async () =>
     "/api/spark-rooms/seq/sparks/second/comments?highlight=recado",
     expect.objectContaining({ cache: "no-store" }),
   );
+});
+
+it("permite que apenas o criador confirme e exclua uma sequência", async () => {
+  const fetchMock = setupPlayer("id=seq&mine=1", { ...room, hostId: "viewer", isHost: true });
+  const remove = await screen.findByRole("button", { name: "Excluir sequência" });
+  fireEvent.click(remove);
+  const dialog = screen.getByRole("dialog", { name: "Excluir sequência?" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancelar" }));
+  expect(fetchMock.mock.calls.some(([, options]) => options?.method === "DELETE")).toBe(false);
+  fireEvent.click(remove);
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Excluir sequência?" })).getByRole("button", { name: "Excluir" }));
+  await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith("/sparks/sequencias?mine=1"));
+  expect(fetchMock).toHaveBeenCalledWith("/api/spark-rooms/sequences/seq", expect.objectContaining({ method: "DELETE" }));
+  expect(screen.queryByRole("button", { name: "Excluir sequência" })).not.toBeInTheDocument();
+});
+
+it("esconde a ação de exclusão de visitantes e colaboradores", async () => {
+  setupPlayer();
+  await screen.findByRole("link", { name: "Fechar sequência" });
+  expect(screen.queryByRole("button", { name: "Excluir sequência" })).not.toBeInTheDocument();
 });

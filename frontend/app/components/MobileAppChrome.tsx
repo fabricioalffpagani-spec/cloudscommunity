@@ -311,11 +311,13 @@ function MobileAppNavContent({
   force = false,
   minimal = false,
   iconOnly = false,
+  profileHasActiveSequence = false,
 }: {
   active?: "home" | "messages" | "sparks" | "trending" | "profile";
   force?: boolean;
   minimal?: boolean;
   iconOnly?: boolean;
+  profileHasActiveSequence?: boolean;
 }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -378,7 +380,7 @@ function MobileAppNavContent({
 
   return (
     <nav
-      className={`fixed inset-x-0 bottom-0 z-50 grid ${minimal ? "grid-cols-4" : "grid-cols-5"} items-center border-t border-white/[.12] bg-black px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur-md ${iconOnly ? "min-h-16" : ""} ${force ? "" : "md:hidden"}`}
+      className={`mobile-app-nav fixed inset-x-0 z-50 grid ${minimal ? "grid-cols-4" : "grid-cols-5"} items-center border-t border-white/[.12] bg-black pb-2 pt-2 ${iconOnly ? "min-h-16" : ""} ${force ? "" : "md:hidden"}`}
       aria-label="Navegação móvel"
     >
       <Link
@@ -432,7 +434,7 @@ function MobileAppNavContent({
         aria-current={isActive("profile") ? "page" : undefined}
         className={`flex flex-col items-center justify-center gap-1 py-1 transition hover:text-[#C084FC] ${minimal ? "order-4" : ""} ${color("profile")}`}
       >
-        <span className={`relative inline-flex rounded-full ${iconOnly && isActive("profile") ? "p-0.5 ring-1 ring-[#e497ff]" : ""}`}>
+        <span className={`relative inline-flex rounded-full ${iconOnly && profileHasActiveSequence ? "p-0.5 ring-1 ring-[#e497ff]" : ""}`}>
           <SessionUserAvatar user={user} size={24} className="rounded-full" />
           {unreadNotifications && (
             <span

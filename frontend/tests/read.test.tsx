@@ -295,6 +295,10 @@ describe("Archived cloud conversation", () => {
     render(<SessionUserProvider><ArchivedConversation cloudId="cloud-1" /></SessionUserProvider>);
     const button = await screen.findByRole("button", { name: "Republicar Cloud" });
     expect(screen.getByRole("button", { name: "Compartilhar Cloud" }).nextElementSibling).toBe(button);
+    fireEvent.click(screen.getByRole("button", { name: "Salvar Cloud" }));
+    const saved = screen.getByRole("button", { name: "Remover Cloud dos salvos" });
+    expect(saved).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(saved);
     expect(screen.queryByRole("button", { name: "Ver participantes da Cloud" })).not.toBeInTheDocument();
     expect(within(screen.getByTestId("mobile-archive-status")).getByText(/Cloud encerrada há/)).toBeInTheDocument();
     await waitFor(() => expect(button).toBeEnabled());

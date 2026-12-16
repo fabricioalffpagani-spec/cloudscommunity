@@ -14,6 +14,7 @@ import { ArrowLeftIcon, CheckIcon, MicIcon, PauseIcon, PencilIcon, PlayIcon, Plu
 import { AudioWaveformPlayer } from "../../components/AudioWaveformPlayer";
 import { CloudSystemMessage } from "../../components/CloudSystemMessage";
 import { ForwardToContactModal } from "../../components/ForwardToContactModal";
+import { CloudSaveButton } from "../../components/CloudSaveButton";
 import { useRecloud } from "../../components/RecloudAction";
 import { RecloudIcon } from "../../components/RecloudIcon";
 import { MessageMenuPortal } from "../../components/MessageMenuPortal";
@@ -3118,6 +3119,7 @@ export default function CloudChat({ cloudId, title, duration, createdAt, visibil
                 onClick={(event) => event.stopPropagation()}
                 className="absolute right-0 top-full z-50 mt-2 w-52 overflow-hidden rounded-xl border border-white/10 bg-[#11141F] shadow-xl"
               >
+                {cloud && user && !user.isGuest && <CloudSaveButton cloudId={cloudId} viewerId={user.id} />}
                 {!isPrivateCloud && (
                   <button
                     type="button"

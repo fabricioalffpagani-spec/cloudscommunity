@@ -494,7 +494,7 @@ function Together({ id }: { id: string | null }) {
           </button>
         </div>{alert}
       </Dialog>}
-      {forward && id && <ForwardSpark clip={forward} roomId={id} onClose={() => setForward(null)} />}
+      {forward && id && <ForwardSpark path={forward.roomOnly ? "/sparks/juntos?" + new URLSearchParams({ room: id, spark: forward.id }) : "/sparks?" + new URLSearchParams({ spark: forward.id })} title={forward.caption || "Spark de " + forward.author} onClose={() => setForward(null)} />}
       {linkedSpark?.url && live && room?.joined && !modal && !forward && <Dialog title="Spark encaminhado" close={() => router.replace(roomUrl(room.id))}>
         <video src={linkedSpark.url} controls playsInline className="max-h-[55dvh] w-full rounded-xl bg-black" />
         <p>{linkedSpark.caption}</p><p className="text-sm text-purple-200">Enviado por {linkedSpark.author}</p>

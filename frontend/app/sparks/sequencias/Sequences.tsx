@@ -45,23 +45,25 @@ export function Sequences({ id, onlyMine, initialSpark, initialComment, onProfil
   const [detail, setDetail] = useState<(Detail & { room: Sequence }) | null>(null);
   const [active, setActive] = useState(initialSpark ?? null);
   const [forward, setForward] = useState(false);
-  const [modal, setModal] = useState<"create" | "library" | "upload" | null>(null);
+  const [modal, setModal] = useState<"create" | "library" | "upload" | "delete" | null>(null);
   const [library, setLibrary] = useState<LibraryItem[]>([]);
   const [now, setNow] = useState(Date.now);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const actionLock = useRef(false);
+  const removedId = useRef<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   const refresh = useCallback(async () => {
     if (id) {
       const result = await request<Detail & { room: Sequence }>("/" + encodeURIComponent(id));
+      if (removedId.current === id) return;
       setDetail(result.room.expiresAt && (!profileAuthorId || result.room.hostId === profileAuthorId) ? result : null);
     } else setItems(await request<Sequence[]>(profileAuthorId ? `/sequences/${encodeURIComponent(profileAuthorId)}` : "/sequences"));
     setLoaded(true);
   }, [id, profileAuthorId]);
   useEffect(() => {
     const read = () => void refresh().catch(e => {
-      if (profileAuthorId && id) setDetail(null);
+      if (id && (profileAuthorId || e.status === 404 || e.status === 403)) setDetail(null);
       setError(e.message);
       setLoaded(true);
     });
@@ -92,9 +94,10 @@ export function Sequences({ id, onlyMine, initialSpark, initialComment, onProfil
       const result = await request<{ id: string }>("", "POST", {
         title: `Sequência de ${user.displayName || user.username}`.slice(0, 100),
         description: publicSequence ? "Sequência aberta a colaboradores." : "Vídeos escolhidos pelo criador da sequência.",
-        durationMinutes: 120,
+        durationMinutes: 24 * 60,
         publicSequence,
       });
+      window.dispatchEvent(new Event("clouds:profile-sequences-changed"));
       router.push(`/sparks?${new URLSearchParams({ sequence: result.id })}`);
     });
   }
@@ -113,12 +116,30 @@ export function Sequences({ id, onlyMine, initialSpark, initialComment, onProfil
   useEffect(() => {
     if (!id) setSavedClips(readSequenceSaves(sequenceSaveKey(viewerId)));
   }, [id, viewerId]);
+  const visibleSavedClips = savedClips.filter((clip) =>
+    Date.parse(clip.expiresAt) > now && display.some((sequence) => sequence.id === clip.sequenceId),
+  );
   const alert = error && <p role="alert" className="text-sm text-red-300">{error}</p>;
   const close = () => { if (!busy) { setModal(null); setError(""); } };
   const closeHref = onlyMine ? `${path}?mine=1` : path;
   const closePlayer = onProfileSelection ? () => onProfileSelection(null) : undefined;
   const Content = onProfileSelection ? "section" : "main";
   const canContribute = room && (room.publicSequence || room.isHost) && !room.banned && own.length < room.perMember;
+
+  const canDelete = Boolean(viewerId && room?.hostId === viewerId);
+
+  function deleteSequence() {
+    if (!room || !canDelete) return;
+    void act(async () => {
+      await request("/sequences/" + encodeURIComponent(room.id), "DELETE");
+      removedId.current = room.id;
+      setDetail(null);
+      setModal(null);
+      window.dispatchEvent(new Event("clouds:profile-sequences-changed"));
+      if (closePlayer) closePlayer();
+      else router.replace(closeHref);
+    });
+  }
 
   function like(target: Clip, liked: boolean) {
     if (!room || !requireAccount()) return;
@@ -151,6 +172,7 @@ export function Sequences({ id, onlyMine, initialSpark, initialComment, onProfil
         {modal === "create" && (
           <section id="sequence-creation" aria-labelledby="sequence-creation-title" className="mb-8 space-y-3 rounded-2xl border border-white/15 p-4">
             <h2 id="sequence-creation-title" className="font-semibold">Quem pode adicionar Sparks?</h2>
+            <p className="text-sm text-white/65">A sequência ficará ativa por 24 horas.</p>
             {alert}
             <div className="flex flex-wrap gap-2">
               <button type="button" className={btn} disabled={busy} onClick={() => create(false)}>Só eu</button>
@@ -176,10 +198,10 @@ export function Sequences({ id, onlyMine, initialSpark, initialComment, onProfil
           })}
         </div>
         {loaded && !display.length && <p className="text-white/65">Nenhuma sequência disponível agora.</p>}
-        {!onProfileSelection && !onlyMine && savedClips.some((item) => Date.parse(item.expiresAt) > now) && (
+        {!onProfileSelection && !onlyMine && visibleSavedClips.length > 0 && (
           <section className="mt-8">
             <h2 className="mb-2 text-sm font-semibold">Sparks salvos de sequências</h2>
-            <ul className="space-y-2">{savedClips.filter((item) => Date.parse(item.expiresAt) > now).map((item) => (
+            <ul className="space-y-2">{visibleSavedClips.map((item) => (
               <li key={item.sequenceId + item.sparkId}>
                 <Link className="text-sm text-fuchsia-200" href={watch(item.sequenceId, false, item.sparkId)}>{item.title}</Link>
               </li>
@@ -207,6 +229,7 @@ export function Sequences({ id, onlyMine, initialSpark, initialComment, onProfil
         forward={() => { if (requireAccount()) setForward(true); }}
         add={canContribute ? () => contribute("library") : undefined}
         upload={canContribute ? () => contribute("upload") : undefined}
+        deleteSequence={canDelete ? () => { setError(""); setModal("delete"); } : undefined}
       />
     ) : (
       <Content className={`grid place-content-center gap-4 bg-black p-5 text-center text-white ${onProfileSelection ? "min-h-48" : "min-h-dvh"}`}>
@@ -214,11 +237,19 @@ export function Sequences({ id, onlyMine, initialSpark, initialComment, onProfil
         {closePlayer ? <button type="button" onClick={closePlayer} className="text-fuchsia-200">Voltar às sequências</button> : <Link href={closeHref} className="text-fuchsia-200">Voltar às sequências</Link>}
       </Content>
     )}
+    {!expired && room && canDelete && modal === "delete" && <Dialog title="Excluir sequência?" close={close}>
+      <p>A sequência será removida para todos.</p>
+      {alert}
+      <div className="flex justify-end gap-2">
+        <button type="button" className={secondary} disabled={busy} onClick={close}>Cancelar</button>
+        <button type="button" className="rounded-xl bg-red-600 px-4 py-2 font-semibold text-white hover:bg-red-500 disabled:opacity-50" disabled={busy} onClick={deleteSequence}>Excluir</button>
+      </div>
+    </Dialog>}
     {!expired && room && !room.banned && modal === "library" && <Dialog title="Adicionar Sparks" close={close}>
       {!library.length && <p>Você ainda não publicou Sparks.</p>}
       {library.map(item => <div key={item.id} className="flex items-center justify-between gap-2"><span>{item.caption || "Spark"}</span><SendSparkButton sparkId={item.id} rooms={destination} refresh={refresh} /></div>)}
     </Dialog>}
     {!expired && room && !room.banned && modal === "upload" && <CreateSparkModal sequenceId={room.id} onClose={close} onPublished={() => { close(); void refresh().catch(e => setError(e.message)); }} />}
-    {!expired && room && !room.banned && clip && forward && <ForwardSpark clip={clip} roomId={room.id} sequence onClose={() => setForward(false)} />}
+    {!expired && room && !room.banned && clip && forward && <ForwardSpark path={clip.roomOnly ? watch(room.id, false, clip.id) : "/sparks?" + new URLSearchParams({ spark: clip.id })} title={clip.caption || "Spark de " + clip.author} onClose={() => setForward(false)} />}
   </>;
 }

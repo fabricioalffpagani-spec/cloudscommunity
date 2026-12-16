@@ -18,6 +18,7 @@ function setup() {
     sparkRoom: {
       findUnique: jest.fn().mockResolvedValue(room),
       create: jest.fn().mockResolvedValue({ id: room.id }),
+      deleteMany: jest.fn().mockResolvedValue({ count: 1 }),
     },
     sparkRoomMember: {
       findUnique: jest.fn().mockResolvedValue({ banned: false }),
@@ -99,6 +100,12 @@ describe('Spark and sequence notifications', () => {
     const { rooms, db, push } = setup();
     const settings = { title: 'Cinema', description: 'Filmes', perMember: 3 };
     await rooms.create('host', { ...settings, durationMinutes: 30 });
+    const [create] = db.sparkRoom.create.mock.calls[0] as [
+      { data: { opensAt: Date; expiresAt: Date } },
+    ];
+    expect(
+      create.data.expiresAt.getTime() - create.data.opensAt.getTime(),
+    ).toBe(24 * 60 * 60 * 1000);
     expect(db.notification.createMany).toHaveBeenCalledWith({
       data: [
         expect.objectContaining({
@@ -122,6 +129,23 @@ describe('Spark and sequence notifications', () => {
       opensAt: new Date(Date.now() + 60_000).toISOString(),
     });
     expect(db.notification.createMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('deletes only a sequence owned by the requesting creator', async () => {
+    const { rooms, db } = setup();
+    db.sparkRoom.deleteMany.mockResolvedValueOnce({ count: 0 });
+    await expect(rooms.deleteSequence('viewer', 'seq')).rejects.toThrow(
+      'Sequência não encontrada.',
+    );
+    expect(db.sparkRoom.deleteMany).toHaveBeenNthCalledWith(1, {
+      where: { id: 'seq', hostId: 'viewer', expiresAt: { not: null } },
+    });
+    await expect(rooms.deleteSequence('host', 'seq')).resolves.toEqual({
+      ok: true,
+    });
+    expect(db.sparkRoom.deleteMany).toHaveBeenNthCalledWith(2, {
+      where: { id: 'seq', hostId: 'host', expiresAt: { not: null } },
+    });
   });
 
   it('notifies only for a newly added like and skips a previously notified like', async () => {

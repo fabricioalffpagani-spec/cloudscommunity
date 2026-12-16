@@ -455,26 +455,52 @@ describe("Sparks helpers, creation & feed", () => {
     ).toBeInTheDocument();
   });
 
-  it("counts share clicks and lets a spectator report the Spark", async () => {
+  it("shares with Messages contacts and externally without counting clicks, and keeps reporting", async () => {
     const viewerSpark = { ...sparkItem, author: { ...sparkItem.author, id: "another-author" } };
     const fetchMock = vi.fn(async (url: string, _options?: RequestInit) => {
       if (url === "/api/spark-rooms/destinations") return Response.json([]);
-      if (url === "/api/sparks/spark-1/share") return Response.json({ ok: true, sharesCount: 5 });
+      if (url === "/api/direct-messages/conversations" && _options?.method === "POST") return Response.json({ conversation: { id: "dm-1" } });
+      if (url === "/api/direct-messages/conversations") return Response.json({ conversations: [
+        { participantOneId: "user-1", participantTwoId: "bia", participant: { id: "bia", username: "bia", displayName: "Bia do Messages", avatarUrl: null } },
+        { participantOneId: "user-1", participantTwoId: "blocked", blockedByMe: true, participant: { id: "blocked", username: "blocked", displayName: "Contato bloqueado", avatarUrl: null } },
+      ] });
+      if (url === "/api/users/following?compact=1") return Response.json({ users: [
+        { id: "friend", username: "friend", displayName: "Contato seguido", avatarUrl: null },
+        { id: "blocked", username: "blocked", displayName: "Contato bloqueado", avatarUrl: null },
+      ] });
+      if (url === "/api/direct-messages/conversations/dm-1/link") return Response.json({ ok: true });
       if (url === "/api/sparks/spark-1/reports") return Response.json({ ok: true });
       return Response.json({ ok: true, sparks: [viewerSpark] });
     });
     const writeText = vi.fn().mockResolvedValue(undefined);
+    const nativeShare = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal("fetch", fetchMock);
-    vi.stubGlobal("navigator", { ...navigator, share: undefined, clipboard: { writeText } });
+    vi.stubGlobal("navigator", { ...navigator, share: nativeShare, clipboard: { writeText } });
     render(<SparksPage />);
 
     const share = await screen.findByRole("button", { name: "Compartilhar Spark" });
-    expect(share).toHaveTextContent(/^4$/);
+    expect(share.textContent).toBe("");
+    expect(screen.getByRole("link", { name: "Criar Cloud sobre este Spark" })).toHaveAttribute("href", "/?create=1&originSparkId=spark-1");
     fireEvent.click(share);
-    expect(await screen.findByText("Link copiado")).toBeInTheDocument();
-    await waitFor(() => expect(share).toHaveTextContent(/^5$/));
+    expect(await screen.findByText("Bia do Messages")).toBeInTheDocument();
+    expect(screen.queryByText("Contato bloqueado")).not.toBeInTheDocument();
+    expect(screen.getByText("Contato seguido")).toBeInTheDocument();
+    const recipient = screen.getByText("Bia do Messages").parentElement?.parentElement as HTMLElement;
+    fireEvent.click(within(recipient).getByRole("button", { name: "Encaminhar" }));
+    expect(await screen.findByRole("button", { name: "Enviado" })).toBeDisabled();
+    expect(fetchMock).toHaveBeenCalledWith("/api/direct-messages/conversations/dm-1/link", expect.objectContaining({
+      method: "POST", body: expect.stringContaining("/sparks?spark=spark-1"),
+    }));
+    fireEvent.click(screen.getByRole("button", { name: "Compartilhar com…" }));
+    await waitFor(() => expect(nativeShare).toHaveBeenCalledWith(expect.objectContaining({
+      text: expect.stringContaining("/sparks?spark=spark-1"),
+    })));
+    fireEvent.click(screen.getAllByRole("button", { name: "Copiar link" })[0]);
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+    expect(fetchMock.mock.calls.some(([url]) => url.endsWith("/share"))).toBe(false);
     expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/sparks?spark=spark-1`);
 
+    fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
     fireEvent.click(screen.getByRole("button", { name: "Mais opções do Spark" }));
     expect(screen.queryByRole("button", { name: "Excluir Spark" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Denunciar Spark" }));

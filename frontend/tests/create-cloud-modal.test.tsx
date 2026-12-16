@@ -57,6 +57,16 @@ describe("Cloud creation", () => {
     });
   });
 
+  it("inclui o Spark de origem na descrição editável da Cloud", async () => {
+    const onPublish = vi.fn().mockResolvedValue({ id: "cloud-1" });
+    const description = "https://cloudscommunity.com.br/sparks?spark=spark-1";
+    render(<CreateCloudModal onPublish={onPublish} onClose={vi.fn()} initialDescription={description} />);
+    continueWithTitle("Vamos conversar sobre o Spark");
+    expect(screen.getByRole("textbox", { name: "Descrição da Cloud" })).toHaveValue(description);
+    fireEvent.click(screen.getByRole("button", { name: "Publicar Cloud" }));
+    await waitFor(() => expect(onPublish).toHaveBeenCalledWith(expect.objectContaining({ description })));
+  });
+
   it("preserves the publishing step and allows retry after a server error", async () => {
     const onPublish = vi.fn().mockRejectedValueOnce(new Error("Tente novamente."))
       .mockResolvedValueOnce({ id: "cloud-1" });

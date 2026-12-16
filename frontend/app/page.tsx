@@ -3780,6 +3780,7 @@ function PageContent() {
   >(null);
   const [authPromptOpen, setAuthPromptOpen] = useState(false);
   const [originCloudId, setOriginCloudId] = useState<string | null>(null);
+  const [originSparkId, setOriginSparkId] = useState<string | null>(null);
   const [createInitialMode, setCreateInitialMode] = useState<"cloud" | "spark">(
     "cloud",
   );
@@ -3847,6 +3848,7 @@ function PageContent() {
       return;
     }
     setOriginCloudId(searchParams.get("originCloudId"));
+    setOriginSparkId(searchParams.get("originSparkId"));
     setCreateInitialMode(
       searchParams.get("mode") === "spark" ? "spark" : "cloud",
     );
@@ -3859,6 +3861,7 @@ function PageContent() {
       setAuthPromptOpen(true);
       return;
     }
+    setOriginSparkId(null);
     setCreateInitialMode("cloud");
     setModal("create");
   };
@@ -4068,6 +4071,7 @@ function PageContent() {
   const closeModal = () => {
     setModal(null);
     setOriginCloudId(null);
+    setOriginSparkId(null);
     setCreateInitialMode("cloud");
   };
 
@@ -4293,7 +4297,8 @@ function PageContent() {
       {/* ── Modals ── */}
       {modal === "search" && <SearchModal onClose={closeModal} />}
       {modal === "create" && createInitialMode === "cloud" && (
-        <CreateCloudModal onClose={closeModal} onPublish={publishCloud} />
+        <CreateCloudModal onClose={closeModal} onPublish={publishCloud}
+          initialDescription={originSparkId ? new URL("/sparks?" + new URLSearchParams({ spark: originSparkId }), window.location.origin).href : undefined} />
       )}
       {modal === "create" && createInitialMode === "spark" && (
         <CreateSparkModal

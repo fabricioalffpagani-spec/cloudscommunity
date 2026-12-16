@@ -37,6 +37,23 @@ html {
   }
 }
 
+.mobile-app-nav {
+  bottom: env(safe-area-inset-bottom, 0px);
+  padding-left: max(0.5rem, env(safe-area-inset-left, 0px));
+  padding-right: max(0.5rem, env(safe-area-inset-right, 0px));
+}
+
+/* Paint behind a transparent system bar while keeping links above it. */
+.mobile-app-nav::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  top: 100%;
+  height: env(safe-area-inset-bottom, 0px);
+  background: #000;
+  pointer-events: none;
+}
+
 body {
   min-height: 100vh;
   max-width: 100%;
@@ -1050,10 +1067,34 @@ textarea {
   overflow-wrap: anywhere;
 }
 
+.cloudchat-title-marquee {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.cloudchat-title-marquee > [aria-hidden="true"] {
+  display: none;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .cloud-title-marquee {
-    animation: cloud-title-marquee 18s linear 1s infinite;
     will-change: transform;
+  }
+
+  html:not(.a11y-reduce-motion) .cloudchat-title-marquee {
+    display: flex;
+    width: max-content;
+    gap: 3rem;
+    white-space: nowrap;
+  }
+
+  html:not(.a11y-reduce-motion) .cloudchat-title-marquee > [aria-hidden="true"] {
+    display: block;
+  }
+
+  .cloud-title-marquee,
+  html:not(.a11y-reduce-motion) .cloudchat-title-marquee {
+    animation: cloud-title-marquee 18s linear 1s infinite;
   }
 }
 

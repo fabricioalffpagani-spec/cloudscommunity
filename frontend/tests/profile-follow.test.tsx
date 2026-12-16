@@ -1,16 +1,18 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { useRouter } from "next/navigation";
 import PublicProfilePage from "../app/users/[id]/page";
 
 const sessionRefresh = vi.fn();
 vi.mock("next/navigation", () => ({
   useParams: () => ({ id: "ana" }),
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: vi.fn(() => ({ push: vi.fn() })),
   usePathname: () => "/users/ana",
   useSearchParams: () => new URLSearchParams(),
 }));
 vi.mock("../app/components/session-user", () => ({
   UserAvatar: () => <span data-testid="profile-avatar" />,
+  SessionUserAvatar: () => <span />,
   useSessionUser: () => ({
     user: { id: "viewer", username: "viewer" },
     refresh: sessionRefresh,
@@ -20,11 +22,11 @@ vi.mock("../app/components/NotificationsPanel", () => ({
   NotificationsBell: () => null,
 }));
 
-const profile = (isFollowing: boolean) => ({
+const profile = (isFollowing: boolean, avatarUrl: string | null = null) => ({
   id: "ana-id",
   username: "ana",
   displayName: "Ana",
-  avatarUrl: null,
+  avatarUrl,
   followersCount: isFollowing ? 2 : 1,
   followingCount: 0,
   cloudsCount: 0,
@@ -44,7 +46,10 @@ const result = (user: ReturnType<typeof profile>, ok = true) => ({
   json: async () => ({ ok, user }),
 });
 
-beforeEach(() => sessionRefresh.mockReset());
+beforeEach(() => {
+  sessionRefresh.mockReset();
+  vi.mocked(useRouter).mockImplementation(() => ({ push: vi.fn() }) as unknown as ReturnType<typeof useRouter>);
+});
 
 it("exibe somente as publicações da pessoa visitada e abre o player dentro do perfil", async () => {
   const room = { id: "seq", hostId: "ana-id", title: "Sequência da Ana", expiresAt: "2099-01-01T00:00:00Z", hostName: "Ana" };
@@ -56,6 +61,7 @@ it("exibe somente as publicações da pessoa visitada e abre o player dentro do 
   }));
   render(<PublicProfilePage />);
   const tabs = await screen.findByRole("navigation", { name: "Publicações do perfil" });
+  expect(screen.getByRole("link", { name: "Conteúdo salvo" })).toHaveAttribute("href", "/saved");
   fireEvent.click(within(tabs).getByRole("button", { name: "Sparks" }));
   expect(await screen.findByLabelText("Spark da Ana")).toHaveAttribute("controls");
   fireEvent.click(within(tabs).getByRole("button", { name: "Sequências" }));
@@ -72,12 +78,80 @@ it.each([
   { isBlockedByMe: true },
   { isBlockedByUser: true },
 ])("não oferece publicações quando o perfil está restrito (%o)", async (restriction) => {
-  const fetchMock = vi.fn(async (_url: string) => result({ ...profile(false), ...restriction }));
+  const data = {
+    ...profile(false),
+    ...restriction,
+    endedClouds: [{ id: "restricted", title: "Histórico restrito" }],
+  };
+  const fetchMock = vi.fn(async (_url: string) => result(data));
   vi.stubGlobal("fetch", fetchMock);
   render(<PublicProfilePage />);
   await screen.findByText("Ana", { exact: true });
   expect(screen.queryByRole("navigation", { name: "Publicações do perfil" })).not.toBeInTheDocument();
+  expect(screen.queryByText("Histórico restrito")).not.toBeInTheDocument();
+  const avatar = screen.getByRole("button", { name: "Ampliar foto de perfil de Ana" });
+  expect(avatar.querySelector("[data-active-sequence]")).toHaveAttribute("data-active-sequence", "false");
   expect(fetchMock.mock.calls.every(([url]) => !url.startsWith("/api/spark"))).toBe(true);
+});
+
+it("remove o anel do perfil visitado quando a última sequência expira", async () => {
+  vi.useFakeTimers();
+  try {
+    const now = Date.now();
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (url !== "/api/spark-rooms/sequences/ana-id") return result(profile(false));
+      return Response.json([
+        { hostId: "ana-id", expiresAt: new Date(now + 1000).toISOString() },
+        { hostId: "ana-id", expiresAt: new Date(now + 2000).toISOString() },
+        { hostId: "someone-else", expiresAt: new Date(now + 9000).toISOString() },
+        { hostId: "ana-id", banned: true, expiresAt: new Date(now + 9000).toISOString() },
+      ]);
+    }));
+    await act(async () => { render(<PublicProfilePage />); });
+    const avatar = screen.getByRole("button", { name: "Ampliar foto de perfil de Ana" }).querySelector("[data-active-sequence]");
+    expect(avatar).toHaveAttribute("data-active-sequence", "true");
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    expect(avatar).toHaveAttribute("data-active-sequence", "true");
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    expect(avatar).toHaveAttribute("data-active-sequence", "false");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("organiza as Clouds visitadas em linhas com miniaturas e abre o histórico por toque duplo", async () => {
+  const push = vi.fn();
+  vi.mocked(useRouter).mockReturnValue({ push } as unknown as ReturnType<typeof useRouter>);
+  vi.stubGlobal("matchMedia", vi.fn().mockReturnValue({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  const timestamp = new Date().toISOString();
+  const cloud = { authorId: "ana-id", duration: "30min", createdAt: timestamp, scheduledAt: null, participantProfiles: [], visibility: "public" };
+  const data = {
+    ...profile(true, "/ana.png"),
+    isPrivate: true,
+    activeClouds: [{ ...cloud, id: "live", title: "Cloud ativa", href: "/cloud/live" }],
+    endedClouds: [
+      { ...cloud, id: "old", title: "Cloud antiga", endedAt: timestamp, href: "/cloud/old/conversation" },
+      { ...cloud, id: "photo", title: "Cloud com foto", endedAt: timestamp, media: { kind: "IMAGE", url: "/foto.png" }, href: "/cloud/photo/conversation" },
+    ],
+  };
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(result(data)));
+  render(<PublicProfilePage />);
+  const ended = await screen.findByRole("region", { name: "Encerradas" });
+  expect(screen.getByRole("region", { name: "Ao vivo" })).toHaveTextContent("Cloud ativa");
+  const history = within(ended).getByRole("link", { name: /Cloud antiga/ });
+  expect(history).toHaveTextContent("Encerrada hoje");
+  expect(history.querySelector("img")).toHaveAttribute("src", "/ana.png");
+  expect(within(ended).getByRole("link", { name: /Cloud com foto/ }).querySelector("img")).toHaveAttribute("src", "/foto.png");
+  expect(await screen.findByRole("navigation", { name: "Navegação móvel" })).toBeInTheDocument();
+  fireEvent.click(history);
+  expect(push).not.toHaveBeenCalled();
+  fireEvent.click(history);
+  expect(push).toHaveBeenCalledWith("/cloud/old/conversation");
+  fireEvent.click(screen.getByRole("button", { name: "Mais opções do perfil" }));
+  fireEvent.click(screen.getByRole("button", { name: "Reclouds" }));
+  expect(screen.getByText("Nenhum Recloud publicado.")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Cloudchats" }));
+  expect(screen.getByRole("region", { name: "Encerradas" })).toBeInTheDocument();
 });
 
 describe("profile follow counters", () => {
@@ -163,7 +237,7 @@ describe("profile follow counters", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(result(profile(false))));
     render(<PublicProfilePage />);
     await screen.findByRole("button", { name: "Follow" });
-    expect(screen.getByRole("tab", { name: "Minhas Clouds" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "Clouds" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("tab", { name: "Reclouds" })).toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: "Meus Convites" })).not.toBeInTheDocument();
   });
@@ -177,7 +251,7 @@ describe("profile follow counters", () => {
     expect(screen.getByText("Cloud republicada")).toBeInTheDocument();
     expect(screen.getByText("Criadora original").closest("a")).toHaveAttribute("href", "/users/criadora");
     expect(screen.queryByText("Cloud da Ana")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("tab", { name: "Minhas Clouds" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Clouds" }));
     expect(screen.getByText("Cloud da Ana")).toBeInTheDocument();
   });
 

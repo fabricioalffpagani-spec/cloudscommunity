@@ -96,6 +96,12 @@ export function MicIcon({ s = 18, className = "" }: IconProps) {
   );
 }
 
+export function BookmarkIcon({ s = 22, className = "", filled = false }: IconProps & { filled?: boolean }) {
+  return <svg aria-hidden="true" width={s} height={s} viewBox="0 0 24 24" fill={filled ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" className={className}>
+    <path d="M6 3h12v18l-6-4-6 4z" />
+  </svg>;
+}
+
 export function PlusIcon({ s = 18, className = "" }: IconProps) {
   return (
     <svg

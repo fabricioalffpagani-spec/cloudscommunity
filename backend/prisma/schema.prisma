@@ -149,6 +149,8 @@ model User {
   referralsSent               InvitationReferral[]      @relation("ReferralInviter")
   hostedSparkRooms            SparkRoom[]
   sparkComments               SparkComment[]
+  sparkCommentLikes           SparkCommentLike[]
+  sparkCommentReports         SparkCommentReport[]
   sparkWatchProgress          SparkWatchProgress[]
   sparkRoomMemberships        SparkRoomMember[]
   sparkRoomMessages           SparkRoomMessage[]
@@ -416,11 +418,40 @@ model SparkComment {
   authorId  String   @db.Uuid
   body      String   @db.VarChar(1000)
   createdAt DateTime @default(now())
+  replyToId String?  @db.Uuid
   spark     Spark    @relation(fields: [sparkId], references: [id], onDelete: Cascade)
   author    User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  replyTo   SparkComment? @relation("SparkCommentReplies", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies   SparkComment[] @relation("SparkCommentReplies")
+  likes     SparkCommentLike[]
+  reports   SparkCommentReport[]
 
   @@index([sparkId, createdAt])
   @@index([authorId])
+  @@index([replyToId])
+}
+
+model SparkCommentLike {
+  commentId String @db.Uuid
+  userId    String @db.Uuid
+  comment   SparkComment @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  user      User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([commentId, userId])
+  @@index([userId])
+}
+
+model SparkCommentReport {
+  commentId          String @db.Uuid
+  reporterId         String @db.Uuid
+  reason             String @db.VarChar(40)
+  createdAt          DateTime @default(now())
+  notificationSentAt DateTime?
+  comment            SparkComment @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  reporter           User @relation(fields: [reporterId], references: [id], onDelete: Cascade)
+
+  @@id([commentId, reporterId])
+  @@index([reporterId])
 }
 
 model SparkRoom {

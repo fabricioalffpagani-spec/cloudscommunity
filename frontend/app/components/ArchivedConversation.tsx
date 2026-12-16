@@ -9,6 +9,7 @@ import { useSessionUser } from "./session-user";
 import { ForwardToContactModal, type ForwardContact } from "./ForwardToContactModal";
 import { useRecloud } from "./RecloudAction";
 import { RecloudIcon } from "./RecloudIcon";
+import { CloudSaveButton } from "./CloudSaveButton";
 import { SendIcon } from "./ui-icons";
 import type { CloudParticipant } from "./CloudParticipantsSheet";
 import { GuestCloudSignupModal } from "./GuestCloudSignupModal";
@@ -168,7 +169,9 @@ export function ArchivedConversation({ cloudId }: { cloudId: string }) {
 
   return <main className="flex h-[100dvh] min-h-screen flex-col overflow-hidden text-white" style={{ background: "#000" }}>
     <header className="flex shrink-0 flex-wrap items-center gap-1.5 bg-black px-3 pb-3 pt-[max(.75rem,env(safe-area-inset-top))] sm:gap-3 sm:px-4 sm:pb-4 sm:pt-4">
-      {fromCloudchats ? (
+      {searchParams.get("from") === "saved" ? (
+        <Link href="/saved?tab=clouds" aria-label="Voltar aos salvos" className="flex size-9 shrink-0 items-center justify-center text-white/70 hover:text-white"><BackIcon /></Link>
+      ) : fromCloudchats ? (
         <Link href={cloudchatsHref} aria-label="Voltar aos Cloudchats encerrados" className="flex h-8 w-8 shrink-0 items-center justify-center text-white/70 transition hover:text-white sm:h-9 sm:w-9"><BackIcon /></Link>
       ) : fromArchiveFeed ? (
         <button type="button" onClick={() => router.back()} aria-label="Voltar para Leia" className="flex h-8 w-8 shrink-0 items-center justify-center text-white/70 transition hover:text-white sm:h-9 sm:w-9"><BackIcon /></button>
@@ -185,6 +188,7 @@ export function ArchivedConversation({ cloudId }: { cloudId: string }) {
         </div>
       </div>
       <div className="flex shrink-0 items-center">
+        {cloud && user && !user.isGuest && <CloudSaveButton cloudId={cloudId} viewerId={user.id} compact />}
         {cloud?.visibility !== "private" && <button type="button" disabled={!cloud} onClick={() => setShareOpen(true)} aria-label="Compartilhar Cloud" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white/75 transition hover:bg-white/10 hover:text-white disabled:opacity-40">
           <SendIcon s={22} />
         </button>}

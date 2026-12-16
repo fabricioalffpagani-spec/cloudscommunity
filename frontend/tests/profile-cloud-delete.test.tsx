@@ -32,7 +32,7 @@ const cloud = (id: string, title: string) => ({
   href: `/cloud/${id}`,
 });
 
-function setup(deleteSucceeds: boolean, profileClouds: Array<Record<string, unknown>> = [cloud("a", "Cloud A"), cloud("b", "Cloud B")], avatarUrl: string | null = null) {
+function setup(deleteSucceeds: boolean, profileClouds: Array<Record<string, unknown>> = [cloud("a", "Cloud A"), cloud("b", "Cloud B")], avatarUrl: string | null = null, ownSequenceExpiresAt?: string) {
   let deleted = false;
   const fetchMock = vi.fn(
     async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -69,6 +69,9 @@ function setup(deleteSucceeds: boolean, profileClouds: Array<Record<string, unkn
         };
       if (url === "/api/sparks?mine=1&limit=8") {
         return Response.json({ ok: true, sparks: [{ id: "spark-a", caption: "Meu primeiro Spark", media: { url: "/spark-a.mp4" } }], nextCursor: null });
+      }
+      if (url === "/api/spark-rooms/sequences/owner") {
+        return Response.json(ownSequenceExpiresAt ? [{ hostId: "owner", expiresAt: ownSequenceExpiresAt }] : []);
       }
       if (url === "/api/spark-rooms/sequences" || url === "/api/spark-rooms/seq-a") {
         const sequence = { id: "seq-a", title: "Minha sequência", hostId: "owner", hostName: "Owner", hostUsername: "owner", expiresAt: "2099-01-01T00:00:00Z", isHost: true, joined: true, perMember: 30 };
@@ -130,6 +133,20 @@ it("reproduz Sparks e abre e fecha uma sequência dentro do perfil", async () =>
 });
 
 describe("profile Cloud deletion", () => {
+  it.each([true, false])("mostra o anel do próprio perfil conforme a sequência está ativa (%s)", async (active) => {
+    vi.stubGlobal("matchMedia", vi.fn().mockReturnValue({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    const expiresAt = new Date(Date.now() + (active ? 60_000 : -60_000)).toISOString();
+    setup(true, [], "/owner.jpg", expiresAt);
+    const avatar = await screen.findByRole("button", { name: "Ampliar foto de perfil de Owner" });
+    await waitFor(() => expect(avatar.querySelector("[data-active-sequence]")).toHaveAttribute("data-active-sequence", String(active)));
+    const shortcut = await screen.findByRole("link", { name: "Meu perfil" });
+    const ring = shortcut.querySelector("span.rounded-full");
+    await waitFor(() => {
+      if (active) expect(ring).toHaveClass("ring-1");
+      else expect(ring).not.toHaveClass("ring-1");
+    });
+  });
+
   it("shows the account and navigates the mobile Cloudchats list", async () => {
     const yesterday = new Date();
     yesterday.setDate(yesterday.getDate() - 1);
@@ -149,6 +166,7 @@ describe("profile Cloud deletion", () => {
     expect(await screen.findByRole("heading", { name: "Owner" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Ampliar foto de perfil de Owner" })).toBeInTheDocument();
     const posts = screen.getByRole("navigation", { name: "Publicações do perfil" });
+    expect(screen.getByRole("link", { name: "Conteúdo salvo" })).toHaveAttribute("href", "/saved");
     expect(within(posts).getByRole("button", { name: "Sparks" })).toHaveAttribute("aria-pressed", "false");
     expect(within(posts).getByRole("button", { name: "Sequências" })).toHaveAttribute("aria-pressed", "false");
 

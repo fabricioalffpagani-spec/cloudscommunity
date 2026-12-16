@@ -500,11 +500,19 @@ export class SparksService {
       this.prisma,
       viewerId,
     );
+    const author = { select: { profile: { select: { username: true } } } };
     const select = {
       id: true,
       body: true,
-      author: { select: { profile: { select: { username: true } } } },
-    } as const;
+      authorId: true,
+      author,
+      replyTo: { select: { id: true, body: true, author } },
+      _count: { select: { likes: true } },
+      likes: {
+        where: { userId: viewerId ?? { in: [] } },
+        select: { userId: true },
+      },
+    } satisfies Prisma.SparkCommentSelect;
     const recent = await this.prisma.sparkComment.findMany({
       where: { sparkId },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -512,17 +520,21 @@ export class SparksService {
       select,
     });
     if (
-      !highlightedComment ||
-      !UUID_RE.test(highlightedComment) ||
-      recent.some(({ id }) => id === highlightedComment)
+      highlightedComment &&
+      UUID_RE.test(highlightedComment) &&
+      !recent.some(({ id }) => id === highlightedComment)
     ) {
-      return recent;
+      const highlighted = await this.prisma.sparkComment.findFirst({
+        where: { id: highlightedComment, sparkId },
+        select,
+      });
+      if (highlighted) recent.unshift(highlighted);
     }
-    const highlighted = await this.prisma.sparkComment.findFirst({
-      where: { id: highlightedComment, sparkId },
-      select,
-    });
-    return highlighted ? [highlighted, ...recent] : recent;
+    return recent.map(({ likes, _count, ...comment }) => ({
+      ...comment,
+      likesCount: _count.likes,
+      likedByMe: likes.length > 0,
+    }));
   }
 
   async recordWatch(token: string | null, sparkId: string, watchedMs: unknown) {
@@ -551,6 +563,7 @@ export class SparksService {
     sparkId: string,
     value: unknown,
     room?: { id: string; hostId: string; publicSequence: boolean },
+    replyToId?: unknown,
   ) {
     const session = await this.requireRegisteredSession(token);
     const body = typeof value === 'string' ? value.trim() : '';
@@ -566,8 +579,17 @@ export class SparksService {
           tx,
           session.user.id,
         );
+        const parent =
+          replyToId === undefined
+            ? null
+            : await this.requireSparkComment(sparkId, replyToId, tx);
         const comment = await tx.sparkComment.create({
-          data: { sparkId, authorId: session.user.id, body },
+          data: {
+            sparkId,
+            authorId: session.user.id,
+            body,
+            ...(parent ? { replyToId: parent.id } : {}),
+          },
           select: { id: true },
         });
         const notice = await this.notifications.interaction(tx, {
@@ -588,10 +610,111 @@ export class SparksService {
       this.prisma,
       session.user.id,
     );
+    const parent =
+      replyToId === undefined
+        ? null
+        : await this.requireSparkComment(sparkId, replyToId);
     return this.prisma.sparkComment.create({
-      data: { sparkId, authorId: session.user.id, body },
+      data: {
+        sparkId,
+        authorId: session.user.id,
+        body,
+        ...(parent ? { replyToId: parent.id } : {}),
+      },
       select: { id: true },
     });
+  }
+
+  private async requireSparkComment(
+    sparkId: string,
+    commentId: unknown,
+    db: Prisma.TransactionClient = this.prisma,
+  ) {
+    if (typeof commentId !== 'string' || !UUID_RE.test(commentId)) {
+      throw new NotFoundException('Comentário não encontrado.');
+    }
+    const comment = await db.sparkComment.findFirst({
+      where: { id: commentId, sparkId },
+      select: { id: true, authorId: true, body: true },
+    });
+    if (!comment) throw new NotFoundException('Comentário não encontrado.');
+    return comment;
+  }
+
+  async likeComment(
+    token: string | null,
+    sparkId: string,
+    commentId: string,
+    liked: unknown,
+    sequenceId?: string,
+  ) {
+    const { user } = await this.requireRegisteredSession(token);
+    if (typeof liked !== 'boolean')
+      throw new BadRequestException('Curtida inválida.');
+    return this.prisma.$transaction(async (tx) => {
+      await this.requireAvailableSpark(sparkId, sequenceId, tx, user.id);
+      await this.requireSparkComment(sparkId, commentId, tx);
+      const where = { commentId, userId: user.id };
+      if (liked)
+        await tx.sparkCommentLike.createMany({
+          data: [where],
+          skipDuplicates: true,
+        });
+      else await tx.sparkCommentLike.deleteMany({ where });
+      const likesCount = await tx.sparkCommentLike.count({
+        where: { commentId },
+      });
+      return { ok: true, likedByMe: liked, likesCount };
+    });
+  }
+
+  async reportComment(
+    token: string | null,
+    sparkId: string,
+    commentId: string,
+    reason: unknown,
+    sequenceId?: string,
+  ) {
+    const { user } = await this.requireRegisteredSession(token);
+    if (typeof reason !== 'string' || !REPORT_REASONS.has(reason)) {
+      throw new BadRequestException('Selecione um motivo para a denúncia.');
+    }
+    await this.requireAvailableSpark(sparkId, sequenceId, this.prisma, user.id);
+    const comment = await this.requireSparkComment(sparkId, commentId);
+    const reporterId = user.id;
+    if (comment.authorId === reporterId)
+      throw new ForbiddenException(
+        'Você não pode denunciar o próprio comentário.',
+      );
+    const where = { commentId_reporterId: { commentId, reporterId } };
+    await this.prisma.sparkCommentReport.createMany({
+      data: [{ commentId, reporterId, reason }],
+      skipDuplicates: true,
+    });
+    const report = await this.prisma.sparkCommentReport.findUniqueOrThrow({
+      where,
+    });
+    if (!report.notificationSentAt) {
+      await this.notifyReport(
+        'DENÚNCIA DE COMENTÁRIO DE SPARK',
+        [
+          'Spark: ' + sparkId,
+          'Comentário: ' + commentId,
+          'Autor: ' + comment.authorId,
+          'Denunciante: ' + reporterId,
+          'Motivo: ' + REPORT_REASONS.get(report.reason),
+          '',
+          comment.body,
+        ],
+        'spark-comment-report/' + commentId + '/' + reporterId,
+        () =>
+          this.prisma.sparkCommentReport.update({
+            where,
+            data: { notificationSentAt: new Date() },
+          }),
+      );
+    }
+    return { ok: true };
   }
 
   private async requireAvailableSpark(
@@ -671,38 +794,55 @@ export class SparksService {
     });
     const report = await this.prisma.sparkReport.findUniqueOrThrow({ where });
 
-    const apiKey = process.env.RESEND_API_KEY?.trim();
-    if (apiKey && !report.notificationSentAt) {
-      try {
-        const resend = new Resend(apiKey);
-        const { error } = await resend.emails.send(
-          {
-            from:
-              process.env.RESEND_FROM_EMAIL?.trim() ||
-              'Clouds <no-reply@cloudscommunity.com.br>',
-            to: ['cloudscomunidade@gmail.com'],
-            subject: 'DENÚNCIA DE SPARK',
-            text: [
-              `Spark: ${sparkId}`,
-              `Criador: ${spark.authorId}`,
-              `Denunciante: ${reporterId}`,
-              `Motivo: ${REPORT_REASONS.get(report.reason)}`,
-            ].join('\n'),
-          },
-          { idempotencyKey: `spark-report/${sparkId}/${reporterId}` },
-        );
-        if (error) throw new Error(error.message);
-        await this.prisma.sparkReport.update({
-          where,
-          data: { notificationSentAt: new Date() },
-        });
-      } catch {
-        this.logger.warn(
-          `A denúncia do Spark ${sparkId} foi registrada, mas o aviso à moderação falhou.`,
-        );
-      }
+    if (!report.notificationSentAt) {
+      await this.notifyReport(
+        'DENÚNCIA DE SPARK',
+        [
+          'Spark: ' + sparkId,
+          'Criador: ' + spark.authorId,
+          'Denunciante: ' + reporterId,
+          'Motivo: ' + REPORT_REASONS.get(report.reason),
+        ],
+        'spark-report/' + sparkId + '/' + reporterId,
+        () =>
+          this.prisma.sparkReport.update({
+            where,
+            data: { notificationSentAt: new Date() },
+          }),
+      );
     }
     return { ok: true };
+  }
+
+  private async notifyReport(
+    subject: string,
+    lines: string[],
+    idempotencyKey: string,
+    markSent: () => Promise<unknown>,
+  ) {
+    const apiKey = process.env.RESEND_API_KEY?.trim();
+    if (!apiKey) return;
+    try {
+      const resend = new Resend(apiKey);
+      const { error } = await resend.emails.send(
+        {
+          from:
+            process.env.RESEND_FROM_EMAIL?.trim() ||
+            'Clouds <no-reply@cloudscommunity.com.br>',
+          to: ['cloudscomunidade@gmail.com'],
+          subject,
+          text: lines.join('\n'),
+        },
+        { idempotencyKey },
+      );
+      if (error) throw new Error(error.message);
+      await markSent();
+    } catch {
+      this.logger.warn(
+        'A denúncia foi registrada, mas o aviso à moderação falhou: ' +
+          idempotencyKey,
+      );
+    }
   }
 
   async toggleHype(

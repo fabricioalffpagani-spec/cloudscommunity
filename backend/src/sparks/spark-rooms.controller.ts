@@ -64,6 +64,14 @@ export class SparkRoomsController {
     );
   }
 
+  @Delete('sequences/:id')
+  async deleteSequence(
+    @Req() req: Request,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.rooms.deleteSequence(await this.member(req), id);
+  }
+
   @Get(':id')
   async detail(@Req() req: Request, @Param('id', ParseUUIDPipe) id: string) {
     return this.rooms.detail(
@@ -122,12 +130,55 @@ export class SparkRoomsController {
     @Param('id', ParseUUIDPipe) id: string,
     @Param('sparkId', ParseUUIDPipe) sparkId: string,
     @Body('body') body: unknown,
+    @Body('replyToId') replyToId?: unknown,
   ) {
     const room = await this.rooms.requireOpenSequence(
       await this.member(req),
       id,
     );
-    return this.sparks.comment(extractSessionToken(req), sparkId, body, room);
+    return this.sparks.comment(
+      extractSessionToken(req),
+      sparkId,
+      body,
+      room,
+      replyToId,
+    );
+  }
+
+  @Post(':id/sparks/:sparkId/comments/:commentId/like')
+  async likeComment(
+    @Req() req: Request,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('sparkId', ParseUUIDPipe) sparkId: string,
+    @Param('commentId', ParseUUIDPipe) commentId: string,
+    @Body('liked') liked: unknown,
+  ) {
+    await this.rooms.requireOpenSequence(await this.member(req), id);
+    return this.sparks.likeComment(
+      extractSessionToken(req),
+      sparkId,
+      commentId,
+      liked,
+      id,
+    );
+  }
+
+  @Post(':id/sparks/:sparkId/comments/:commentId/reports')
+  async reportComment(
+    @Req() req: Request,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('sparkId', ParseUUIDPipe) sparkId: string,
+    @Param('commentId', ParseUUIDPipe) commentId: string,
+    @Body('reason') reason: unknown,
+  ) {
+    await this.rooms.requireOpenSequence(await this.member(req), id);
+    return this.sparks.reportComment(
+      extractSessionToken(req),
+      sparkId,
+      commentId,
+      reason,
+      id,
+    );
   }
 
   @Post(':id/sparks/:sparkId/reports')

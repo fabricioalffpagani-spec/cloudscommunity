@@ -33,6 +33,7 @@ const profile = {
   select: { profile: { select: { displayName: true, username: true } } },
 } as const;
 const active = { banned: false };
+const SEQUENCE_DURATION_MINUTES = 24 * 60;
 const reactionLifetimeMs = 6000;
 const reactionFields = { id: true, emoji: true, createdAt: true } as const;
 const roomEmojis = new Set(['❤️', '😂', '🔥', '👏', '😍', '😮']);
@@ -416,8 +417,10 @@ export class SparkRoomsService implements OnModuleInit, OnModuleDestroy {
 
   async create(hostId: string, input: Input) {
     const isSequence = input.durationMinutes !== undefined;
-    const minutes = isSequence ? positive(input.durationMinutes) : 0;
-    if (minutes > 1440)
+    if (
+      isSequence &&
+      positive(input.durationMinutes) > SEQUENCE_DURATION_MINUTES
+    )
       throw new BadRequestException('A sequência pode durar até 24 horas.');
     const opensAt = isSequence
       ? new Date()
@@ -431,7 +434,9 @@ export class SparkRoomsService implements OnModuleInit, OnModuleDestroy {
       opensAt,
       ...(isSequence
         ? {
-            expiresAt: new Date(opensAt.getTime() + minutes * 60000),
+            expiresAt: new Date(
+              opensAt.getTime() + SEQUENCE_DURATION_MINUTES * 60_000,
+            ),
             publicSequence: input.publicSequence === true,
             notifiedAt: opensAt,
           }
@@ -463,6 +468,15 @@ export class SparkRoomsService implements OnModuleInit, OnModuleDestroy {
     });
     void this.notifications.deliver(notice);
     return room;
+  }
+
+  async deleteSequence(userId: string, id: string) {
+    const deleted = await this.db.sparkRoom.deleteMany({
+      where: { id, hostId: userId, expiresAt: { not: null } },
+    });
+    if (!deleted.count)
+      throw new NotFoundException('Sequência não encontrada.');
+    return { ok: true };
   }
 
   async join(userId: string, roomId: string, role: unknown = 'collaborator') {

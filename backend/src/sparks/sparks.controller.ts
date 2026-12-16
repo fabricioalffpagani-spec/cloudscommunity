@@ -118,8 +118,45 @@ export class SparksController {
     @Param('id') id: string,
     @Body('body') body: unknown,
     @Req() req: Request,
+    @Body('replyToId') replyToId?: unknown,
   ) {
-    return this.sparksService.comment(extractSessionToken(req), id, body);
+    return this.sparksService.comment(
+      extractSessionToken(req),
+      id,
+      body,
+      undefined,
+      replyToId,
+    );
+  }
+
+  @Post(':id/comments/:commentId/like')
+  likeComment(
+    @Param('id') id: string,
+    @Param('commentId') commentId: string,
+    @Body('liked') liked: unknown,
+    @Req() req: Request,
+  ) {
+    return this.sparksService.likeComment(
+      extractSessionToken(req),
+      id,
+      commentId,
+      liked,
+    );
+  }
+
+  @Post(':id/comments/:commentId/reports')
+  reportComment(
+    @Param('id') id: string,
+    @Param('commentId') commentId: string,
+    @Body('reason') reason: unknown,
+    @Req() req: Request,
+  ) {
+    return this.sparksService.reportComment(
+      extractSessionToken(req),
+      id,
+      commentId,
+      reason,
+    );
   }
 
   @Post(':id/hype')

@@ -3,14 +3,15 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent, type TouchEvent } from "react";
 import { UserAvatar } from "../../components/session-user";
-import { SendIcon, XIcon } from "../../components/ui-icons";
+import { SendIcon, TrashIcon, XIcon } from "../../components/ui-icons";
 import { useDismissMenu } from "../../lib/use-dismiss-menu";
 import { formatSparkHandle } from "../../lib/sparks";
 import { SparkComments } from "../spark-comments";
 import { SparkReport } from "../spark-report";
 import { Dialog, type Clip, type Room } from "../juntos/room-ui";
 import { AddToSequenceDialog } from "./AddToSequenceDialog";
-import { readSavedIds, readSequenceSaves, savedSparkKey, sequenceSaveKey } from "./sequence-saves";
+import { readSavedIds } from "../../lib/saved-content";
+import { readSequenceSaves, savedSparkKey, sequenceSaveKey } from "./sequence-saves";
 
 type Sequence = Room & { expiresAt: string; publicSequence: boolean };
 
@@ -32,6 +33,7 @@ type Props = {
   forward: () => void;
   add?: () => void;
   upload?: () => void;
+  deleteSequence?: () => void;
 };
 
 const actionClass = "grid min-h-10 min-w-11 justify-items-center gap-1 rounded-lg px-1 py-0.5 text-xs drop-shadow-[0_1px_4px_#000] hover:text-fuchsia-200 focus-visible:outline-2 focus-visible:outline-fuchsia-300 disabled:opacity-55";
@@ -39,7 +41,7 @@ const menuClass = "block w-full rounded-lg px-3 py-2.5 text-left text-sm hover:b
 
 export function SequencePlayer({
   room, queue, clip, initialCommentId, timeLeft, closeHref, onClose, viewerId, requireAccount, suspended,
-  busy, error, choose, like, forward, add, upload,
+  busy, error, choose, like, forward, add, upload, deleteSequence,
 }: Props) {
   const index = clip ? queue.findIndex((item) => item.id === clip.id) : -1;
   const [muted, setMuted] = useState(true);
@@ -257,6 +259,11 @@ export function SequencePlayer({
             {index >= 0 && <p className="text-xs tabular-nums">{index + 1} de {queue.length}</p>}
           </div>
           <p className="shrink-0 whitespace-nowrap text-xs text-white/90 tabular-nums drop-shadow sm:text-sm">Expira em {timeLeft}</p>
+          {deleteSequence && (
+            <button type="button" aria-label="Excluir sequência" onClick={deleteSequence} disabled={busy} className={closeClass}>
+              <TrashIcon s={21} />
+            </button>
+          )}
           {onClose ? <button type="button" onClick={onClose} aria-label="Fechar sequência" className={closeClass}><XIcon s={26} /></button>
             : <Link href={closeHref} aria-label="Fechar sequência" className={closeClass}><XIcon s={26} /></Link>}
         </header>
@@ -349,7 +356,7 @@ export function SequencePlayer({
         </Dialog>
       )}
       {panel === "comments" && clip && (
-        <SparkComments key={clip.id} id={clip.id} sequenceId={room.id} highlightedComment={initialCommentId} canComment={Boolean(viewerId)} close={() => setPanel(null)} onComment={() => {
+        <SparkComments key={clip.id} id={clip.id} sequenceId={room.id} highlightedComment={initialCommentId} viewerId={viewerId} canComment={Boolean(viewerId)} close={() => setPanel(null)} onComment={() => {
           setCommentCounts((previous) => ({
             ...previous,
             [clip.id]: Math.max(clip.commentsCount ?? 0, previous[clip.id] ?? 0) + 1,

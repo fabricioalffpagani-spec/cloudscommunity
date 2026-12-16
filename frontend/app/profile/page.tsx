@@ -25,20 +25,14 @@ import {
   type SessionUser,
   useSessionUser,
 } from "../components/session-user";
-import { MobileAppNav, MobileCloudEntryLink } from "../components/MobileAppChrome";
+import { useActiveProfileSequence } from "../lib/use-active-profile-sequence";
+import { MobileAppNav } from "../components/MobileAppChrome";
 import { NotificationsBell } from "../components/NotificationsPanel";
 import { ProfilePhotoCropper } from "../components/ProfilePhotoCropper";
-import { ProfileAvatarViewer } from "../components/ProfileAvatarViewer";
+import { CLOUD_SECTIONS, formatCountdown, ProfileAvatar, ProfileCloudEntry, ShareIcon } from "./ProfilePresentation";
+import { BookmarkIcon } from "../components/ui-icons";
 import { ProfileSparks } from "./ProfileSparks";
 import { Sequences } from "../sparks/sequencias/Sequences";
-
-function ShareIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width={22} height={22} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M12 15V3m-4 4 4-4 4 4M7 10H5a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-2" />
-    </svg>
-  );
-}
 
 function GearIcon({ s = 15 }: { s?: number }) {
   return (
@@ -124,18 +118,6 @@ const DURATION_SECONDS: Record<string, number> = {
 
 function parseDurationSeconds(duration: string) {
   return DURATION_SECONDS[duration] ?? 30 * 60;
-}
-
-function formatCountdown(seconds: number) {
-  const hours = Math.floor(seconds / 3600);
-  const minutes = Math.floor((seconds % 3600) / 60);
-  const secs = seconds % 60;
-
-  if (hours > 0) {
-    return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
-  }
-
-  return `${String(minutes).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
 }
 
 type FollowListUser = {
@@ -276,33 +258,9 @@ type ProfileCloud = {
   href: string;
 };
 
-const CLOUD_SECTIONS = [
-  { status: "live", label: "Ao vivo" },
-  { status: "scheduled", label: "Agendadas" },
-  { status: "ended", label: "Encerradas" },
-] as const;
-
 function profileCloudStatus(cloud: ProfileCloud, now: number) {
   if (cloud.status === "ended") return "ended";
   return cloud.scheduledAt && Date.parse(cloud.scheduledAt) > now ? "scheduled" : "live";
-}
-
-function endedLabel(endedAt: string | null, now: number) {
-  if (!endedAt || !Number.isFinite(Date.parse(endedAt))) return "Encerrada";
-  const ended = new Date(endedAt);
-  const today = new Date(now);
-  const localDay = (date: Date) => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
-  const days = (localDay(today) - localDay(ended)) / 86_400_000;
-  if (days === 0) return "Encerrada hoje";
-  if (days === 1) return "Encerrada ontem";
-  if (days > 1 && days < 7) return `Encerrada há ${days} dias`;
-  return `Encerrada em ${ended.toLocaleDateString("pt-BR", { day: "2-digit", month: "short", year: "numeric" })}`;
-}
-
-function formatProfileCountdown(seconds: number) {
-  if (seconds < 3600) return formatCountdown(seconds);
-  const minutes = Math.floor((seconds % 3600) / 60);
-  return `${Math.floor(seconds / 3600)}h ${String(minutes).padStart(2, "0")}m`;
 }
 
 const CLOUD_REPORT_REASONS = ["Spam ou publicidade", "Discurso de ódio", "Assédio ou bullying", "Conteúdo violento ou perturbador", "Informação falsa", "Conteúdo sexual inapropriado", "Ameaças", "Outro"];
@@ -358,33 +316,9 @@ function ProfileCloudCard({ cloud, now, viewerId, authorHandle, authorAvatarUrl,
   const visibleParticipants = participants.slice(0, 3);
   return (
     <article className={`relative grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center md:flex md:min-h-[180px] md:flex-col md:rounded-2xl md:border md:p-4 md:shadow-[0_12px_32px_rgba(2,0,12,.22)] ${isLive ? "md:border-[#C084FC] md:bg-[#321066] md:ring-1 md:ring-[#A855F7]/50" : "md:border-[#8B5CF6]/35 md:bg-[#1a0e3d]/75"} ${menuOpen ? "z-30" : "z-0"}`}>
-      <MobileCloudEntryLink
-        href={isEnded ? `/cloud/${cloud.id}/conversation` : cloud.href}
-        className="flex min-w-0 flex-1 items-center gap-2.5 text-left min-[360px]:gap-3 md:justify-center md:py-5 md:text-center"
-      >
-        {cloud.media?.kind === "IMAGE" ? (
-          <img src={cloud.media.url} alt="" loading="lazy" decoding="async" className="size-[46px] shrink-0 rounded-[4px] object-cover min-[360px]:size-[50px] md:hidden" />
-        ) : (
-          <span className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-full bg-[#21112b] text-sm font-semibold md:hidden">
-            {authorAvatarUrl ? (
-              <img src={authorAvatarUrl} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
-            ) : (authorHandle[1] ?? cloud.title[0])?.toUpperCase()}
-          </span>
-        )}
-        <div className="min-w-0 flex-1 md:flex-none">
-          <h3 lang="pt-BR" className="break-words text-[15px] font-bold leading-snug text-white [overflow-wrap:anywhere] md:text-[24px]">
-            {cloud.title}
-          </h3>
-          <p className={`mt-0.5 text-[13px] leading-snug text-white/75 ${isEnded ? "md:mt-2" : "md:hidden"}`}>
-            {isEnded ? endedLabel(cloud.endedAt, now) : authorHandle}
-          </p>
-        </div>
-        {isLive && (
-          <span aria-label={statusDetail} className="shrink-0 whitespace-nowrap text-xs text-[#efafff] tabular-nums md:hidden">
-            {formatProfileCountdown(remainingSeconds)}
-          </span>
-        )}
-      </MobileCloudEntryLink>
+      <ProfileCloudEntry href={isEnded ? `/cloud/${cloud.id}/conversation` : cloud.href} title={cloud.title}
+        media={cloud.media} authorHandle={authorHandle} authorAvatarUrl={authorAvatarUrl} now={now}
+        endedAt={isEnded ? cloud.endedAt : undefined} remainingSeconds={isLive ? remainingSeconds : undefined} />
 
       <div className="flex items-center justify-end md:order-first md:w-full md:justify-between">
         <span className="hidden size-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#7C3AED] text-xs font-bold md:flex">
@@ -434,6 +368,8 @@ function ProfileCloudCard({ cloud, now, viewerId, authorHandle, authorAvatarUrl,
 
 export default function ProfilePage() {
   const { user, status, refresh, applyUser, decrementCloudCount } = useSessionUser();
+  const viewerId = user?.isGuest ? undefined : user?.id;
+  const hasActiveSequence = useActiveProfileSequence(viewerId, viewerId);
   const [editing, setEditing] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const profileMenuRef = useDismissMenu(profileMenuOpen, () => setProfileMenuOpen(false));
@@ -762,28 +698,30 @@ export default function ProfilePage() {
 
   return (
     <div className="min-h-screen bg-black text-white">
-      <header className="relative z-40 mx-auto flex max-w-[680px] items-center justify-between px-4 pb-2 pt-[max(1rem,env(safe-area-inset-top))] md:hidden">
-        <Link href="/" aria-label="Início" className="flex items-center gap-3 text-[23px] font-bold">
+      <header className="relative z-40 mx-auto flex max-w-[680px] items-center justify-between px-4 pb-2 pt-[max(1rem,env(safe-area-inset-top))] md:justify-end">
+        <Link href="/" aria-label="Início" className="flex items-center gap-3 text-[23px] font-bold md:hidden">
           <img src="/logo_clouds.png" alt="" className="size-9 object-contain" />
           Perfil
         </Link>
-        <div ref={profileMenuRef} className="relative">
-          <button
-            type="button"
-            aria-label="Opções do perfil"
-            aria-expanded={profileMenuOpen}
-            onClick={() => setProfileMenuOpen((open) => !open)}
-            className="grid size-11 place-items-center rounded-xl transition hover:bg-white/10"
-          >
-            <GearIcon s={24} />
-          </button>
-          <div hidden={!profileMenuOpen} className="absolute right-0 top-full w-52 rounded-xl border border-white/15 bg-[#161616] p-1 shadow-xl">
-            <Link href="/settings" className={profileMenuAction}>Configurações</Link>
-            <NotificationsBell openFromUrl label="Notificações" buttonClassName={`${profileMenuAction} [&>svg]:hidden`} />
-            <button type="button" className={profileMenuAction} onClick={() => { setPublication("clouds"); setCloudFilter("reclouds"); setProfileMenuOpen(false); }}>Reclouds</button>
-            <button type="button" className={profileMenuAction} onClick={() => { setPublication("clouds"); setCloudFilter("invites"); setProfileMenuOpen(false); }}>Meus Convites</button>
-            <Link href="/sparks?saved=1" className={profileMenuAction}>Sparks salvos</Link>
-            <button type="button" className={profileMenuAction} onClick={() => { setProfileMenuOpen(false); openHypesModal(); }}>Hypes recebidos</button>
+        <div className="flex items-center gap-1">
+          <Link href="/saved" aria-label="Conteúdo salvo" className="grid size-11 place-items-center rounded-xl transition hover:bg-white/10"><BookmarkIcon s={24} /></Link>
+          <div ref={profileMenuRef} className="relative">
+            <button
+              type="button"
+              aria-label="Opções do perfil"
+              aria-expanded={profileMenuOpen}
+              onClick={() => setProfileMenuOpen((open) => !open)}
+              className="grid size-11 place-items-center rounded-xl transition hover:bg-white/10"
+            >
+              <GearIcon s={24} />
+            </button>
+            <div hidden={!profileMenuOpen} className="absolute right-0 top-full w-52 rounded-xl border border-white/15 bg-[#161616] p-1 shadow-xl">
+              <Link href="/settings" className={profileMenuAction}>Configurações</Link>
+              <NotificationsBell openFromUrl label="Notificações" buttonClassName={`${profileMenuAction} [&>svg]:hidden`} />
+              <button type="button" className={profileMenuAction} onClick={() => { setPublication("clouds"); setCloudFilter("reclouds"); setProfileMenuOpen(false); }}>Reclouds</button>
+              <button type="button" className={profileMenuAction} onClick={() => { setPublication("clouds"); setCloudFilter("invites"); setProfileMenuOpen(false); }}>Meus Convites</button>
+              <button type="button" className={profileMenuAction} onClick={() => { setProfileMenuOpen(false); openHypesModal(); }}>Hypes recebidos</button>
+            </div>
           </div>
         </div>
       </header>
@@ -792,13 +730,9 @@ export default function ProfilePage() {
         <section aria-label="Sobre o perfil" className="mt-4 px-1 md:mt-10 md:text-center">
           <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3.5 md:flex md:flex-col md:items-center">
             <div className="row-span-2 self-center">
-              <ProfileAvatarViewer avatarUrl={user.avatarUrl} name={displayName}>
-                <span className="block rounded-full bg-gradient-to-br from-[#f04cff] via-[#bd00f2] to-[#8e35ff] p-[2.5px]">
-                  <span className="block rounded-full bg-black p-[5px]">
-                    <SessionUserAvatar user={user} size={88} className="max-[359px]:size-[72px]!" />
-                  </span>
-                </span>
-              </ProfileAvatarViewer>
+              <ProfileAvatar avatarUrl={user.avatarUrl} name={displayName} hasActiveSequence={hasActiveSequence}>
+                <SessionUserAvatar user={user} size={88} className="max-[359px]:size-[72px]!" />
+              </ProfileAvatar>
             </div>
             <div className="min-w-0 self-end md:mt-3 md:self-auto">
               <h1 className="break-words text-[23px] font-extrabold leading-tight tracking-tight [overflow-wrap:anywhere] md:text-3xl">{displayName}</h1>
@@ -856,7 +790,6 @@ export default function ProfilePage() {
             <Sequences key={`${user.id}:${profileSequence ?? "list"}`} id={profileSequence} onlyMine onProfileSelection={setProfileSequence} />
           ) : <>
           <div className="hidden md:block">
-            <Link href="/sparks?saved=1" className="mb-3 inline-block text-sm text-purple-200">Sparks salvos</Link>
             <div role="tablist" aria-label="Conteúdo do perfil" className="mb-6 flex justify-center gap-2">
               {([["all", "Minhas Clouds"], ["reclouds", "Reclouds"], ["invites", "Meus Convites"]] as const).map(([value, label]) => (
                 <button key={value} type="button" role="tab" aria-selected={cloudFilter === value} onClick={() => setCloudFilter(value)} className="rounded-full border border-white/20 px-4 py-2 text-xs font-semibold hover:bg-white/10 aria-selected:border-purple-500 aria-selected:bg-purple-800">{label}</button>
@@ -1024,7 +957,7 @@ export default function ProfilePage() {
         </div>
       )}
       <ProfilePhotoCropper source={cropSource} onCancel={closeCropper} onConfirm={confirmCrop} />
-      <MobileAppNav active="profile" minimal iconOnly />
+      <MobileAppNav active="profile" minimal iconOnly profileHasActiveSequence={hasActiveSequence} />
     </div>
   );
 }
