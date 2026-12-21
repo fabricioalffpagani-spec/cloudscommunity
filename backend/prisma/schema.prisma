@@ -149,6 +149,8 @@ model User {
   referralsSent               InvitationReferral[]      @relation("ReferralInviter")
   hostedSparkRooms            SparkRoom[]
   sparkComments               SparkComment[]
+  sparkReposts                SparkRepost[]
+  sparkDiscussionVotes        SparkDiscussionVote[]
   sparkCommentLikes           SparkCommentLike[]
   sparkCommentReports         SparkCommentReport[]
   sparkWatchProgress          SparkWatchProgress[]
@@ -310,6 +312,8 @@ model Cloud {
   updatedAt             DateTime        @updatedAt
   deletedAt             DateTime?
   originCloudId         String?         @db.Uuid
+  sourceSparkId          String?         @unique @db.Uuid
+  sourceSpark            Spark?          @relation(fields: [sourceSparkId], references: [id], onDelete: SetNull)
   primaryTopic          String?         @db.VarChar(50)
   topicScores           Json?           @db.JsonB
   topicKeywords         String[]        @default([]) @db.Text
@@ -372,6 +376,9 @@ model Spark {
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
   sharesCount Int @default(0)
+  reposts SparkRepost[]
+  discussionVotes SparkDiscussionVote[]
+  discussion Cloud?
 
   author User        @relation(fields: [authorId], references: [id], onDelete: Cascade)
   media  SparkMedia?
@@ -384,6 +391,26 @@ model Spark {
 
   @@index([authorId, createdAt])
   @@index([createdAt])
+}
+
+model SparkRepost {
+  sparkId String @db.Uuid
+  userId String @db.Uuid
+  createdAt DateTime @default(now())
+  spark Spark @relation(fields: [sparkId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@id([sparkId, userId])
+  @@index([userId, createdAt])
+}
+
+model SparkDiscussionVote {
+  sparkId String @db.Uuid
+  userId String @db.Uuid
+  createdAt DateTime @default(now())
+  spark Spark @relation(fields: [sparkId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@id([sparkId, userId])
+  @@index([userId])
 }
 
 model SparkReport {

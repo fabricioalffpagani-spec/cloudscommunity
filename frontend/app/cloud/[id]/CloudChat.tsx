@@ -8,6 +8,8 @@ import { io, type Socket } from "socket.io-client";
 import { socketAuth } from "../../lib/socket-auth";
 
 import { FlameIcon } from "../../components/FlameIcon";
+import { sharedSparkLink, SharedSparkCard } from "../../components/SharedSparkCard";
+import { parseForwardedContent } from "../../lib/forwarded-content";
 import { CloudTitleMarquee } from "../../components/CloudTitleMarquee";
 import { UserAvatar, getSessionUserDisplayName, useSessionUser } from "../../components/session-user";
 import { ArrowLeftIcon, CheckIcon, MicIcon, PauseIcon, PencilIcon, PlayIcon, PlusIcon, SendIcon, StickerIcon, TrashIcon } from "../../components/ui-icons";
@@ -525,7 +527,7 @@ function parseDurationSeconds(duration: string) {
     "1h": 60 * 60,
     "2h": 2 * 60 * 60,
     "5h": 5 * 60 * 60,
-    "24h": 24 * 60 * 60,
+    "24h": 86400, "48h": 172800,
   };
 
   return map[normalized] ?? 30 * 60;
@@ -965,6 +967,7 @@ function CloudMsgMenu({
   const [copied, setCopied] = useState(false);
   const [translating, setTranslating] = useState(false);
   const [translated, setTranslated] = useState<string | null>(null);
+  const [translationError, setTranslationError] = useState(false);
   const isOwn = msg.side === "right";
 
 
@@ -981,15 +984,20 @@ function CloudMsgMenu({
 
   const handleTranslate = async () => {
     if (!textContent) return;
+    setTranslationError(false);
     setTranslating(true);
     try {
       const res = await fetch(
         `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=pt&dt=t&q=${encodeURIComponent(textContent)}`
       );
+      if (!res.ok) throw new Error();
       const data = await res.json() as [[string, string][]] | null;
-      const result = data?.[0]?.map(([t]) => t).join("") ?? null;
-      if (result) setTranslated(result);
-    } catch { /* ignore */ } finally {
+      const result = data?.[0]?.map(([t]) => t).join("");
+      if (!result) throw new Error();
+      setTranslated(result);
+    } catch {
+      setTranslationError(true);
+    } finally {
       setTranslating(false);
     }
   };
@@ -1078,6 +1086,7 @@ function CloudMsgMenu({
       {!msg.pending && <div className="flex gap-1 border-b border-white/[0.06] px-3 py-2">
         {["❤️", "😂", "😮", "😢", "👍", "🔥"].map((emoji) => <button key={emoji} type="button" onClick={() => { onReact(msg.id, emoji); onClose(); }} className="flex h-8 w-8 items-center justify-center rounded-lg text-[17px] transition hover:bg-white/[0.08]" aria-label={`Reagir com ${emoji}`}>{emoji}</button>)}
       </div>}
+      {translationError && <p role="alert" className="max-w-60 px-4 py-2 text-xs text-white/75">Tradução indisponível agora. Tente novamente.</p>}
       {translated && (
         <div className="border-b border-white/[0.06] px-4 py-2.5">
           <p className="text-[11px] font-semibold uppercase tracking-wider text-white/40 mb-1">Tradução</p>
@@ -1555,6 +1564,8 @@ function CloudMessageBubble({
     }
   }
 
+  const sparkLink = msg.kind === "text" || msg.kind === "link" ? sharedSparkLink(parseForwardedContent(msg.content).text) : null;
+
   return (
     <div
       className={`group flex [touch-action:pan-y] select-none items-end gap-2.5 [-webkit-touch-callout:none] md:select-text ${grouped ? "mt-0.5" : "mt-3"} ${own ? "flex-row-reverse" : "flex-row"}`}
@@ -1589,7 +1600,7 @@ function CloudMessageBubble({
             </div>
           )}
 
-          {msg.kind === "audio" ? (
+          {sparkLink ? <SharedSparkCard link={sparkLink} /> : msg.kind === "audio" ? (
             <AudioBubble msg={msg} own={own} />
           ) : msg.kind === "image" ? (
             <ImageBubble msg={msg} />
@@ -2055,8 +2066,9 @@ export default function CloudChat({ cloudId, title, duration, createdAt, visibil
 
   const saveCloudEdit = useCallback(async () => {
     if (!cloud || !isCloudAuthor || isSavingCloudEdit) return;
-    if (cloudTitleDraft.trim().length > 40) {
-      setError("O título deve ter até 40 caracteres.");
+    const titleLimit = cloud.duration === "48h" ? 180 : 40;
+    if (cloudTitleDraft.trim().length > titleLimit) {
+      setError(`O título deve ter até ${titleLimit} caracteres.`);
       return;
     }
     setIsSavingCloudEdit(true);
@@ -3226,13 +3238,14 @@ export default function CloudChat({ cloudId, title, duration, createdAt, visibil
       {pinnedMessageId && (() => {
         const pinned = pinnedMessage;
         if (!pinned) return null;
+        const sparkLink = sharedSparkLink(parseForwardedContent(pinned.content ?? "").text);
         return (
           <div className="flex shrink-0 items-center gap-3 border-b border-white/[0.07] bg-[#1a0e3d]/60 px-5 py-2">
             <span className="text-[#A855F7]"><CloudPinIcon pinned={true} /></span>
-            <div className="min-w-0 flex-1">
+            {sparkLink ? <SharedSparkCard link={sparkLink} compact /> : <div className="min-w-0 flex-1">
               <p className="text-[11px] font-semibold text-[#A855F7]">Mensagem fixada</p>
               <p className="truncate text-[13px] text-white/70">{pinned.content || "Mídia"}</p>
-            </div>
+            </div>}
             {isCloudAuthor && (
               <button type="button" onClick={handleUnpinPinned} className="text-white/40 transition hover:text-white">×</button>
             )}
@@ -3628,11 +3641,12 @@ export default function CloudChat({ cloudId, title, duration, createdAt, visibil
               <div><h3 className="text-[18px] font-bold">Editar Cloud</h3><p className="mt-1 text-[12px] text-white/50">Título e duração: {Math.max(0, 3 - (cloud?.editCount ?? 0))} edição(ões) restante(s). A descrição pode ser alterada a qualquer momento.</p></div>
               <button type="button" aria-label="Fechar edição" onClick={() => setCloudEditOpen(false)} disabled={isSavingCloudEdit} className="text-xl text-white/50 transition hover:text-white disabled:opacity-50">×</button>
             </div>
-            <label className="block text-[13px] font-medium text-white/75">Título <span className="text-white/40">({cloudTitleDraft.length}/40)</span>
-              <input value={cloudTitleDraft} maxLength={40} onChange={(event) => setCloudTitleDraft(event.target.value)} disabled={isSavingCloudEdit || (cloud?.editCount ?? 0) >= 3} className="mt-2 w-full rounded-xl border border-white/10 bg-white/[0.05] px-3 py-2.5 text-sm text-white outline-none transition focus:border-[#A855F7] disabled:opacity-50" />
+            <label className="block text-[13px] font-medium text-white/75">Título <span className="text-white/40">({cloudTitleDraft.length}/{cloud?.duration === "48h" ? 180 : 40})</span>
+              <input value={cloudTitleDraft} maxLength={cloud?.duration === "48h" ? 180 : 40} onChange={(event) => setCloudTitleDraft(event.target.value)} disabled={isSavingCloudEdit || (cloud?.editCount ?? 0) >= 3} className="mt-2 w-full rounded-xl border border-white/10 bg-white/[0.05] px-3 py-2.5 text-sm text-white outline-none transition focus:border-[#A855F7] disabled:opacity-50" />
             </label>
             <label className="mt-4 block text-[13px] font-medium text-white/75">Duração
-              <select value={cloudDurationDraft} onChange={(event) => setCloudDurationDraft(event.target.value)} disabled={isSavingCloudEdit || (cloud?.editCount ?? 0) >= 3} className="mt-2 w-full rounded-xl border border-white/10 bg-[#1f1830] px-3 py-2.5 text-sm text-white outline-none transition focus:border-[#A855F7] disabled:opacity-50">
+              <select value={cloudDurationDraft} onChange={(event) => setCloudDurationDraft(event.target.value)} disabled={isSavingCloudEdit || (cloud?.editCount ?? 0) >= 3 || cloud?.duration === "48h"} className="mt-2 w-full rounded-xl border border-white/10 bg-[#1f1830] px-3 py-2.5 text-sm text-white outline-none transition focus:border-[#A855F7] disabled:opacity-50">
+                {cloud?.duration === "48h" && <option value="48h">48 horas</option>}
                 <option value="10min">10 minutos</option><option value="30min">30 minutos</option><option value="2h">2 horas</option><option value="5h">5 horas</option><option value="24h">24 horas</option>
               </select>
             </label>

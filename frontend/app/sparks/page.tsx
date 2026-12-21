@@ -17,6 +17,7 @@ import { MobileAppNav, useMobileFeedTabSwipe } from "../components/MobileAppChro
 import { UserAvatar, useSessionUser } from "../components/session-user";
 import { SequenceTabs } from "./sequence-tabs";
 import { SparkComments } from "./spark-comments";
+import { useSparkEngagement } from "./use-spark-engagement";
 import { SparkReport } from "./spark-report";
 import { ForwardSpark } from "./juntos/ForwardSpark";
 import { readSavedIds } from "../lib/saved-content";
@@ -144,6 +145,7 @@ function SparkFeedCard({
   onToggleMute,
   onToggleHype,
   onShare,
+  onRequireAccount,
   onCopyLink,
   onReport,
   onComments,
@@ -165,6 +167,7 @@ function SparkFeedCard({
   onToggleMute: () => void;
   onToggleHype: (spark: SparkItem, liked: boolean) => void;
   onShare: (spark: SparkItem) => void;
+  onRequireAccount: () => void;
   onCopyLink: (spark: SparkItem) => void;
   onReport: (spark: SparkItem) => void;
   onComments: () => void;
@@ -288,13 +291,9 @@ function SparkFeedCard({
 
   const railAction = "grid min-h-9 min-w-10 justify-items-center gap-1 rounded-md px-1 drop-shadow-[0_1px_4px_#000] hover:text-purple-200 focus-visible:outline-2 focus-visible:outline-purple-300";
   const menuAction = "flex w-full items-center gap-2 rounded-md px-3 py-2.5 text-left text-sm hover:bg-white/10 disabled:opacity-50";
+  const engagement = useSparkEngagement(spark.id, isActive, trackWatch, onRequireAccount);
   const actionRail = (
     <div className="flex flex-col items-center gap-2.5 md:gap-4">
-      {editableSequence && <SendSparkButton sparkId={spark.id} rooms={[editableSequence]} refresh={destinations.refresh} railClass={railAction} />}
-      <Link href={"/?create=1&originSparkId=" + encodeURIComponent(spark.id)} aria-label="Criar Cloud sobre este Spark" className={railAction + " text-xs"}>
-        <img src="/cloud-plus-compact.png" alt="" width={40} height={40} className="size-10 object-contain" />
-        Crie
-      </Link>
       <button
         type="button"
         disabled={hypePending}
@@ -306,6 +305,12 @@ function SparkFeedCard({
         <HeartIcon filled={spark.isHypedByMe} />
         <span className="text-xs font-semibold tabular-nums text-white">{spark.hypesCount}</span>
       </button>
+      <button type="button" aria-label={engagement.reposted ? "Remover republicação" : "Republicar Spark"}
+        aria-pressed={engagement.reposted} disabled={engagement.pending} onClick={() => void engagement.update("repost")}
+        className={railAction + (engagement.reposted ? " text-violet-300" : "")}>
+        <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="m17 2 4 4-4 4M21 6H7a4 4 0 0 0-4 4v1m4 11-4-4 4-4m-4 4h14a4 4 0 0 0 4-4v-1"/></svg>
+      </button>
+      {editableSequence && <SendSparkButton sparkId={spark.id} rooms={[editableSequence]} refresh={destinations.refresh} railClass={railAction} />}
       <button type="button" aria-label="Comentários do Spark" aria-expanded={commentsOpen} onClick={onComments} className={`${railAction} text-xs tabular-nums`}>
         <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l1.5-4A8.5 8.5 0 1 1 21 11.5Z" /></svg>
         {spark.commentsCount ?? 0}
@@ -386,6 +391,14 @@ function SparkFeedCard({
           {spark.caption}
         </p>
       )}
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <button type="button" aria-pressed={engagement.interested} disabled={engagement.pending || engagement.closed || engagement.interested}
+          onClick={() => void engagement.update("discuss")} className="rounded-full border border-violet-300/60 bg-black/65 px-3 py-2 text-left text-xs font-semibold text-white hover:bg-violet-900 disabled:opacity-75">
+          {engagement.closed ? "Conversa encerrada" : "Eu conversaria sobre isso"}
+        </button>
+        {engagement.cloudId && engagement.interested && <Link href={"/cloud/" + engagement.cloudId + "?join=1"} className="rounded-full bg-violet-600 px-3 py-2 text-xs font-semibold text-white">Abrir Cloudchat</Link>}
+      </div>
+      {engagement.notice && <p role="status" className="mt-1 text-xs text-white/90">{engagement.notice}</p>}
       {isOwn && <SendSparkButton sparkId={spark.id} {...destinations} />}
     </>
   );
@@ -942,6 +955,7 @@ function SparksFeedContent() {
               onToggleMute={() => setGlobalMuted((muted) => !muted)}
               onToggleHype={(item, liked) => void handleToggleHype(item, liked)}
               onShare={setShareSpark}
+              onRequireAccount={() => setAuthPromptOpen(true)}
               onCopyLink={(item) => void copySparkLink(item)}
               onReport={openReport}
               onComments={() => setCommentSpark(current => current === spark.id ? null : spark.id)}

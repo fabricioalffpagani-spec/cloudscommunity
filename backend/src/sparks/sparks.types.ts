@@ -51,6 +51,7 @@ export type SparkPayload = {
 };
 
 export type ListSparksQuery = {
+  reposted?: boolean;
   mine?: boolean;
   authorId?: string;
   cursor?: string;

@@ -131,6 +131,30 @@ it.each([true, false])("permite ao host remover comentário no Talk (mobile: %s)
   expect(screen.queryByText("Comentário da Ana")).not.toBeInTheDocument();
 });
 
+it("traduz uma mensagem em inglês para português pelo menu do Cloudchat", async () => {
+  const original = vi.mocked(fetch).getMockImplementation()!;
+  const now = new Date().toISOString();
+  const message = { id: "m1", cloudId: "cloud-1", senderId: "other", type: "text", content: "What a great Spark!", mentions: [], mediaUrl: null, isSticker: false, isPinned: false, createdAt: now, updatedAt: now, sender: { id: "other", username: "ana", displayName: "Ana", avatarUrl: null }, reactions: [] };
+  const translate = vi.fn()
+    .mockResolvedValueOnce(new Response(null, { status: 429 }))
+    .mockResolvedValueOnce(Response.json([[["Que Spark incrível!", message.content]]]));
+  const request = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url.startsWith("https://translate.googleapis.com/")) return translate();
+    if (url.includes("/messages?")) return Response.json({ messages: [message], pinnedMessage: null });
+    return original(input, init);
+  });
+  vi.stubGlobal("fetch", request);
+  render(<CloudChat cloudId="cloud-1" />);
+  fireEvent.contextMenu(await screen.findByText(message.content));
+  fireEvent.click(await screen.findByRole("button", { name: "Traduzir" }));
+  expect(await screen.findByText("Tradução indisponível agora. Tente novamente.")).toBeVisible();
+  fireEvent.click(await screen.findByRole("button", { name: "Traduzir" }));
+  expect(await screen.findByText("Que Spark incrível!")).toBeVisible();
+  const providerCall = request.mock.calls.find(([url]) => String(url).startsWith("https://translate.googleapis.com/"));
+  expect(new URL(String(providerCall?.[0])).searchParams.get("q")).toBe(message.content);
+});
+
 it("mostra Editada em uma mensagem de Cloud agrupada e não confunde fixação com edição", async () => {
   const original = vi.mocked(fetch).getMockImplementation()!;
   const now = new Date().toISOString();

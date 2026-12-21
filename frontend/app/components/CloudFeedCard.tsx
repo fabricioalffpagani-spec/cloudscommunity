@@ -29,7 +29,7 @@ function parseDurationSeconds(duration: string) {
     "30min": 30 * 60,
     "2h": 2 * 60 * 60,
     "5h": 5 * 60 * 60,
-    "24h": 24 * 60 * 60,
+    "24h": 86400, "48h": 172800,
   };
 
   return map[duration] ?? 30 * 60;

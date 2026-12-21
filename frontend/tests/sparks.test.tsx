@@ -397,11 +397,12 @@ describe("Sparks helpers, creation & feed", () => {
         json: async () => ({ ok: true }),
       });
 
-    vi.stubGlobal("fetch", (url: string, ...args: unknown[]) =>
-      url === "/api/spark-rooms/destinations"
+    vi.stubGlobal("fetch", (url: string, ...args: unknown[]) => {
+      if (url === "/api/sparks/spark-1/engagement") return Promise.resolve(Response.json({ reposted: false, interested: false, cloudId: null, closed: false }));
+      return url === "/api/spark-rooms/destinations"
         ? Promise.resolve(Response.json([{ id: "room-1", title: "Sessão", hostName: "Bia", opensAt: "2099-01-01T19:00:00Z", perMember: 2, selectedIds: [] }]))
-        : fetchMock(url, ...args),
-    );
+        : fetchMock(url, ...args);
+    });
     vi.spyOn(window, "confirm").mockReturnValue(true);
 
     const { container } = render(<SparksPage />);
@@ -417,7 +418,7 @@ describe("Sparks helpers, creation & feed", () => {
     );
 
     expect(
-      screen.queryByRole("button", { name: /Publicar Spark/i }),
+      screen.queryByRole("button", { name: /^Publicar Spark$/i }),
     ).not.toBeInTheDocument();
 
     const video = container.querySelector("video");
@@ -455,6 +456,25 @@ describe("Sparks helpers, creation & feed", () => {
     ).toBeInTheDocument();
   });
 
+  it("coloca curtir no topo e permite republicar e abrir a conversa do Spark", async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url === "/api/sparks/spark-1/engagement") return Response.json({ reposted: false, interested: false, cloudId: null, closed: false });
+      if (url === "/api/sparks/spark-1/repost") return Response.json({ reposted: true });
+      if (url === "/api/sparks/spark-1/discuss") return Response.json({ interested: true, cloudId: "cloud-1", closed: false });
+      return Response.json({ ok: true, sparks: [sparkItem] });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<SparksPage />);
+    const like = await screen.findByRole("button", { name: "Curtir Spark" });
+    expect(like.parentElement?.firstElementChild).toBe(like);
+    fireEvent.click(screen.getByRole("button", { name: "Republicar Spark" }));
+    expect(await screen.findByRole("button", { name: "Remover republicação" })).toHaveAttribute("aria-pressed", "true");
+    const meta = within(screen.getByTestId("spark-desktop-meta"));
+    fireEvent.click(meta.getByRole("button", { name: "Eu conversaria sobre isso" }));
+    expect(await meta.findByRole("link", { name: "Abrir Cloudchat" })).toHaveAttribute("href", "/cloud/cloud-1?join=1");
+    expect(fetchMock).toHaveBeenCalledWith("/api/sparks/spark-1/discuss", expect.objectContaining({ method: "POST" }));
+  });
+
   it("shares with Messages contacts and externally without counting clicks, and keeps reporting", async () => {
     const viewerSpark = { ...sparkItem, author: { ...sparkItem.author, id: "another-author" } };
     const fetchMock = vi.fn(async (url: string, _options?: RequestInit) => {
@@ -468,6 +488,8 @@ describe("Sparks helpers, creation & feed", () => {
         { id: "friend", username: "friend", displayName: "Contato seguido", avatarUrl: null },
         { id: "blocked", username: "blocked", displayName: "Contato bloqueado", avatarUrl: null },
       ] });
+      if (url === "/api/sparks/sharing-clouds") return Response.json({ clouds: [{ id: "cloud-1", title: "Cloud de música" }] });
+      if (url === "/api/clouds/cloud-1/messages") return Response.json({ ok: true });
       if (url === "/api/direct-messages/conversations/dm-1/link") return Response.json({ ok: true });
       if (url === "/api/sparks/spark-1/reports") return Response.json({ ok: true });
       return Response.json({ ok: true, sparks: [viewerSpark] });
@@ -480,7 +502,7 @@ describe("Sparks helpers, creation & feed", () => {
 
     const share = await screen.findByRole("button", { name: "Compartilhar Spark" });
     expect(share.textContent).toBe("");
-    expect(screen.getByRole("link", { name: "Criar Cloud sobre este Spark" })).toHaveAttribute("href", "/?create=1&originSparkId=spark-1");
+    expect(screen.queryByRole("link", { name: "Criar Cloud sobre este Spark" })).not.toBeInTheDocument();
     fireEvent.click(share);
     expect(await screen.findByText("Bia do Messages")).toBeInTheDocument();
     expect(screen.queryByText("Contato bloqueado")).not.toBeInTheDocument();
@@ -489,6 +511,12 @@ describe("Sparks helpers, creation & feed", () => {
     fireEvent.click(within(recipient).getByRole("button", { name: "Encaminhar" }));
     expect(await screen.findByRole("button", { name: "Enviado" })).toBeDisabled();
     expect(fetchMock).toHaveBeenCalledWith("/api/direct-messages/conversations/dm-1/link", expect.objectContaining({
+      method: "POST", body: expect.stringContaining("/sparks?spark=spark-1"),
+    }));
+    fireEvent.click(screen.getByRole("button", { name: "Enviar a um Cloudchat" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Cloud de música" }));
+    expect(await screen.findByRole("button", { name: "Enviado · Cloud de música" })).toBeDisabled();
+    expect(fetchMock).toHaveBeenCalledWith("/api/clouds/cloud-1/messages", expect.objectContaining({
       method: "POST", body: expect.stringContaining("/sparks?spark=spark-1"),
     }));
     fireEvent.click(screen.getByRole("button", { name: "Compartilhar com…" }));

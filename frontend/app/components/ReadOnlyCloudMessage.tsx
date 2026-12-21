@@ -1,5 +1,7 @@
 "use client";
 
+import { sharedSparkLink, SharedSparkCard } from "./SharedSparkCard";
+import { parseForwardedContent } from "../lib/forwarded-content";
 import { AudioWaveformPlayer } from "./AudioWaveformPlayer";
 import { UserAvatar } from "./session-user";
 import Link from "next/link";
@@ -71,6 +73,8 @@ export function ReadOnlyCloudMessage({
     ? `/users/${encodeURIComponent(message.sender.id)}`
     : null;
 
+  const sparkLink = message.type === "text" || message.type === "link" ? sharedSparkLink(parseForwardedContent(message.content ?? "").text) : null;
+
   if (message.type === "system") {
     return (
       <p className="text-center text-xs text-white/35">{message.content}</p>
@@ -119,7 +123,7 @@ export function ReadOnlyCloudMessage({
             )}
           </div>
 
-          {message.type === "audio" ? (
+          {sparkLink ? <SharedSparkCard link={sparkLink} /> : message.type === "audio" ? (
             message.mediaUrl ? (
               <AudioWaveformPlayer
                 src={message.mediaUrl}

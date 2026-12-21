@@ -13,7 +13,7 @@ export function cloudInvitation({ title, url, remaining, participants }: { title
 }
 
 export function invitationCountdown(createdAt: string | Date, duration: string, now = Date.now()): string | undefined {
-  const durations: Record<string, number> = { "5min": 300, "10min": 600, "30min": 1800, "1h": 3600, "2h": 7200, "5h": 18000, "24h": 86400 };
+  const durations: Record<string, number> = { "5min": 300, "10min": 600, "30min": 1800, "1h": 3600, "2h": 7200, "5h": 18000, "24h": 86400, "48h": 172800 };
   const seconds = durations[duration.trim().toLowerCase().replace(/\s+/g, "")];
   const start = new Date(createdAt).getTime();
   if (!seconds || !Number.isFinite(start)) return undefined;

@@ -127,6 +127,7 @@ const DURATION_TO_SECONDS: Record<string, number> = {
   '2h': 2 * 60 * 60,
   '5h': 5 * 60 * 60,
   '24h': 24 * 60 * 60,
+  '48h': 48 * 60 * 60,
 };
 
 function normalizeDuration(
@@ -351,6 +352,11 @@ export class CloudService {
             OR: [
               { author: { profile: { is: { isPrivate: false } } } },
               {
+                sourceSparkId: { not: null },
+                members: { some: { userId: current.user.id } },
+                bans: { none: { userId: current.user.id } },
+              },
+              {
                 author: {
                   followers: { some: { followerId: current.user.id } },
                 },
@@ -535,6 +541,11 @@ export class CloudService {
             ? { visibility: CloudVisibility.public }
             : {}),
           author: { followers: { some: { followerId: userId } } },
+        },
+        {
+          visibility: CloudVisibility.public,
+          sourceSparkId: { not: null },
+          members: { some: { userId } },
         },
         ...(includePrivateMembership
           ? [
@@ -876,6 +887,7 @@ export class CloudService {
         authorId: true,
         status: true,
         visibility: true,
+        sourceSparkId: true,
         author: { select: { profile: { select: { isPrivate: true } } } },
       },
     });
@@ -911,6 +923,7 @@ export class CloudService {
         authorId: true,
         status: true,
         visibility: true,
+        sourceSparkId: true,
         author: { select: { profile: { select: { isPrivate: true } } } },
       },
     });
@@ -1805,7 +1818,7 @@ export class CloudService {
     const current = await this.requireRegisteredSession(token);
     const cloud = await this.prisma.cloud.findFirst({
       where: { id: cloudId, deletedAt: null },
-      select: { id: true, authorId: true, editCount: true },
+      select: { id: true, authorId: true, editCount: true, duration: true },
     });
 
     if (!cloud) {
@@ -1852,17 +1865,23 @@ export class CloudService {
     }
 
     const title = (input.title ?? '').trim();
-    const normalizedDuration = normalizeDuration(input.duration ?? '');
+    const isSparkDiscussion = cloud.duration === '48h';
+    const titleLimit = isSparkDiscussion ? 180 : 40;
+    const normalizedDuration = isSparkDiscussion
+      ? '48h'
+      : normalizeDuration(input.duration ?? '');
     if (!title) {
       throw new BadRequestException({
         message: 'Título obrigatório.',
         fieldErrors: { title: 'Informe o título da cloud.' },
       });
     }
-    if (title.length > 40) {
+    if (title.length > titleLimit) {
       throw new BadRequestException({
         message: 'Título muito longo.',
-        fieldErrors: { title: 'O título deve ter até 40 caracteres.' },
+        fieldErrors: {
+          title: `O título deve ter até ${titleLimit} caracteres.`,
+        },
       });
     }
     if (!normalizedDuration) {
@@ -3102,6 +3121,7 @@ export class CloudService {
       authorId: string;
       visibility: CloudVisibility;
       author?: { profile: { isPrivate: boolean } | null };
+      sourceSparkId?: string | null;
     },
     viewerId: string,
   ) {
@@ -3159,6 +3179,14 @@ export class CloudService {
 
     if (!cloud.author?.profile?.isPrivate) {
       return;
+    }
+
+    if (cloud.sourceSparkId) {
+      const member = await this.prisma.cloudMember.findFirst({
+        where: { cloudId: cloud.id, userId: viewerId },
+        select: { id: true },
+      });
+      if (member) return;
     }
 
     const followsAuthor = await this.prisma.follow.findUnique({
@@ -4169,7 +4197,7 @@ export class CloudService {
   // Check for expired clouds
   private async expireDueClouds() {
     const now = new Date();
-    const durationCutoffs = ALLOWED_DURATIONS.map((duration) => ({
+    const durationCutoffs = [...ALLOWED_DURATIONS, '48h'].map((duration) => ({
       duration,
       cutoff: new Date(
         now.getTime() - (DURATION_TO_SECONDS[duration] ?? 5 * 60) * 1000,

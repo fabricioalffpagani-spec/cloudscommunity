@@ -5,6 +5,7 @@ export const runtime = "nodejs";
 export async function GET(req: Request) {
   const searchParams = new URL(req.url).searchParams;
   const params = new URLSearchParams();
+  if (searchParams.get("reposted") === "1") params.set("reposted", "1");
   if (searchParams.get("mine") === "1") params.set("mine", "1");
   const authorId = searchParams.get("authorId");
   if (authorId !== null) params.set("authorId", authorId);

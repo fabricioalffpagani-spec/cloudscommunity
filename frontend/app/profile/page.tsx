@@ -113,7 +113,7 @@ const DURATION_SECONDS: Record<string, number> = {
   "1h": 60 * 60,
   "2h": 2 * 60 * 60,
   "5h": 5 * 60 * 60,
-  "24h": 24 * 60 * 60,
+  "24h": 86400, "48h": 172800,
 };
 
 function parseDurationSeconds(duration: string) {
@@ -376,7 +376,7 @@ export default function ProfilePage() {
   const [shareStatus, setShareStatus] = useState<"copied" | "failed" | null>(null);
   const [clouds, setClouds] = useState<ProfileCloud[]>([]);
   const [cloudFilter, setCloudFilter] = useState<"all" | "reclouds" | "invites">("all");
-  const [publication, setPublication] = useState<"clouds" | "sparks" | "sequences">("clouds");
+  const [publication, setPublication] = useState<"clouds" | "sparks" | "sequences" | "reposts">("clouds");
   const [profileSequence, setProfileSequence] = useState<string | null>(null);
   const [reclouds, setReclouds] = useState<Recloud[]>([]);
   const [recloudsLoading, setRecloudsLoading] = useState(false);
@@ -777,8 +777,8 @@ export default function ProfilePage() {
         </section>
 
         <div className="mt-4 md:mt-8">
-          <nav aria-label="Publicações do perfil" className="grid grid-cols-3 border-b border-white/25 text-center text-[15px] md:mb-4">
-            {([["clouds", "Cloudchats"], ["sparks", "Sparks"], ["sequences", "Sequências"]] as const).map(([value, label]) => (
+          <nav aria-label="Publicações do perfil" className="grid grid-cols-4 border-b border-white/25 text-center text-[13px] sm:text-[15px] md:mb-4">
+            {([["clouds", "Cloudchats"], ["sparks", "Sparks"], ["sequences", "Sequências"], ["reposts", "Republicados"]] as const).map(([value, label]) => (
               <button key={value} type="button" aria-pressed={publication === value} onClick={() => {
                 setPublication(value);
                 if (value === "clouds") setCloudFilter("all");
@@ -786,7 +786,7 @@ export default function ProfilePage() {
               }} className={`relative px-1 py-3 ${publication === value ? "font-bold after:absolute after:inset-x-[14%] after:bottom-[-1px] after:h-[3px] after:rounded-t after:bg-[#d889ff]" : "text-white/65 hover:text-white"}`}>{label}</button>
             ))}
           </nav>
-          {publication === "sparks" ? <ProfileSparks key={user.id} /> : publication === "sequences" ? (
+          {(publication === "sparks" || publication === "reposts") ? <ProfileSparks key={user.id + ":" + publication} reposted={publication === "reposts"} /> : publication === "sequences" ? (
             <Sequences key={`${user.id}:${profileSequence ?? "list"}`} id={profileSequence} onlyMine onProfileSelection={setProfileSequence} />
           ) : <>
           <div className="hidden md:block">

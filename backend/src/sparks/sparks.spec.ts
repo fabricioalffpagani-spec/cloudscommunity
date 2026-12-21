@@ -112,6 +112,16 @@ function setupSparksService() {
       }),
     },
     sparkWatchProgress: { findMany: jest.fn().mockResolvedValue([]) },
+    $queryRaw: jest.fn().mockResolvedValue([]),
+    sparkRepost: { createMany: jest.fn(), deleteMany: jest.fn() },
+    sparkDiscussionVote: { createMany: jest.fn(), findMany: jest.fn() },
+    cloud: {
+      findUnique: jest.fn(),
+      findUniqueOrThrow: jest.fn(),
+      create: jest.fn(),
+    },
+    cloudMember: { upsert: jest.fn() },
+    cloudBan: { findUnique: jest.fn() },
     $transaction: jest.fn(),
   };
 
@@ -160,6 +170,133 @@ function setupSparksService() {
 
   return { service, prisma, auth, storage, sparkRecord, notifications };
 }
+
+describe('Republicações e conversas de Sparks', () => {
+  it('guarda e remove a republicação sem duplicar e filtra pelo perfil visitado', async () => {
+    const { service, prisma } = setupSparksService();
+    await expect(
+      service.repost('valid-token', SPARK_UUID, true),
+    ).resolves.toEqual({ reposted: true });
+    expect(prisma.sparkRepost.createMany).toHaveBeenCalledWith({
+      data: [{ sparkId: SPARK_UUID, userId: 'user-1' }],
+      skipDuplicates: true,
+    });
+    await expect(
+      service.repost('valid-token', SPARK_UUID, false),
+    ).resolves.toEqual({ reposted: false });
+    expect(prisma.sparkRepost.deleteMany).toHaveBeenCalledWith({
+      where: { sparkId: SPARK_UUID, userId: 'user-1' },
+    });
+    await service.listFeed('valid-token', {
+      authorId: SPARK_UUID_2,
+      reposted: true,
+    });
+    const [query] = prisma.spark.findMany.mock.calls[0] as [
+      { where: Prisma.SparkWhereInput },
+    ];
+    expect(query.where).toMatchObject({
+      reposts: {
+        some: {
+          userId: SPARK_UUID_2,
+          user: {
+            isGuest: false,
+            blockedByUsers: { none: { blockerId: 'user-1' } },
+          },
+        },
+      },
+      author: {
+        isGuest: false,
+        blockedByUsers: { none: { blockerId: 'user-1' } },
+      },
+    });
+  });
+
+  it('abre após duas pessoas distintas, fixa o Spark e admite novos interessados até expirar', async () => {
+    const { service, prisma, auth, sparkRecord } = setupSparksService();
+    prisma.cloud.findUnique.mockResolvedValue(null);
+    prisma.sparkDiscussionVote.findMany
+      .mockResolvedValueOnce([{ userId: 'user-1' }])
+      .mockResolvedValueOnce([{ userId: 'user-1' }])
+      .mockResolvedValueOnce([{ userId: 'user-1' }, { userId: 'user-2' }]);
+    prisma.cloud.create.mockResolvedValue({ id: 'cloud-1' });
+    await expect(
+      service.discuss('valid-token', SPARK_UUID),
+    ).resolves.toMatchObject({ interested: true, cloudId: null });
+    await expect(
+      service.discuss('valid-token', SPARK_UUID),
+    ).resolves.toMatchObject({ cloudId: null });
+    expect(prisma.cloud.create).not.toHaveBeenCalled();
+    expect(prisma.sparkDiscussionVote.createMany).toHaveBeenCalledWith({
+      data: [{ sparkId: SPARK_UUID, userId: 'user-1' }],
+      skipDuplicates: true,
+    });
+    auth.resolveSession.mockResolvedValue({
+      user: { id: 'user-2', isGuest: false },
+    });
+    await expect(
+      service.discuss('valid-token', SPARK_UUID),
+    ).resolves.toMatchObject({ cloudId: 'cloud-1' });
+    const [creation] = prisma.cloud.create.mock.calls[0] as [
+      { data: Prisma.CloudUncheckedCreateInput },
+    ];
+    expect(creation.data).toMatchObject({
+      sourceSparkId: SPARK_UUID,
+      title: sparkRecord.caption,
+      duration: '48h',
+      members: {
+        create: [
+          { userId: 'user-1', role: 'host' },
+          { userId: 'user-2', role: 'member' },
+        ],
+      },
+      messages: {
+        create: {
+          userId: 'user-1',
+          type: 'link',
+          content: '/sparks?spark=' + SPARK_UUID,
+          isPinned: true,
+        },
+      },
+    });
+    const cloud = {
+      id: 'cloud-1',
+      status: 'active',
+      deletedAt: null,
+      startedAt: new Date(),
+    };
+    prisma.cloud.findUnique.mockResolvedValue(cloud);
+    prisma.cloud.findUniqueOrThrow.mockResolvedValue(cloud);
+    auth.resolveSession.mockResolvedValue({
+      user: { id: 'user-3', isGuest: false },
+    });
+    await expect(
+      service.discuss('valid-token', SPARK_UUID),
+    ).resolves.toMatchObject({ cloudId: 'cloud-1' });
+    expect(prisma.cloudMember.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { cloudId_userId: { cloudId: 'cloud-1', userId: 'user-3' } },
+      }),
+    );
+    prisma.cloud.findUniqueOrThrow.mockResolvedValue({
+      ...cloud,
+      startedAt: new Date(Date.now() - 48 * 3600_000),
+    });
+    await expect(
+      service.discuss('valid-token', SPARK_UUID),
+    ).resolves.toMatchObject({ cloudId: null, closed: true });
+    expect(prisma.cloud.create).toHaveBeenCalledTimes(1);
+    expect(prisma.cloudMember.upsert).toHaveBeenCalledTimes(1);
+  });
+
+  it('impede que um Spark privado gere uma Cloud pública', async () => {
+    const { service, prisma } = setupSparksService();
+    prisma.spark.findFirst.mockResolvedValue(null);
+    await expect(service.discuss('valid-token', SPARK_UUID)).rejects.toThrow(
+      NotFoundException,
+    );
+    expect(prisma.sparkDiscussionVote.createMany).not.toHaveBeenCalled();
+  });
+});
 
 describe('SparksService', () => {
   describe('presignMedia', () => {

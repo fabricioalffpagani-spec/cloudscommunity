@@ -64,6 +64,7 @@ export class SparksController {
     @Query('limit') limit?: string,
     @Query('mine') mine?: string,
     @Query('authorId') authorId?: string,
+    @Query('reposted') reposted?: string,
   ) {
     const parsedOffset =
       offset !== undefined ? Number.parseInt(offset, 10) : undefined;
@@ -72,6 +73,7 @@ export class SparksController {
 
     return this.sparksService.listFeed(extractSessionToken(req), {
       ...(mine === '1' ? { mine: true } : {}),
+      ...(reposted === '1' ? { reposted: true } : {}),
       ...(authorId !== undefined ? { authorId } : {}),
       cursor: cursor?.trim() || undefined,
       offset:
@@ -83,6 +85,30 @@ export class SparksController {
           ? parsedLimit
           : undefined,
     });
+  }
+
+  @Get('sharing-clouds')
+  sharingClouds(@Req() req: Request) {
+    return this.sparksService.sharingClouds(extractSessionToken(req));
+  }
+
+  @Get(':id/engagement')
+  engagement(@Param('id') id: string, @Req() req: Request) {
+    return this.sparksService.engagement(extractSessionToken(req), id);
+  }
+
+  @Post(':id/repost')
+  repost(
+    @Param('id') id: string,
+    @Body('reposted') reposted: unknown,
+    @Req() req: Request,
+  ) {
+    return this.sparksService.repost(extractSessionToken(req), id, reposted);
+  }
+
+  @Post(':id/discuss')
+  discuss(@Param('id') id: string, @Req() req: Request) {
+    return this.sparksService.discuss(extractSessionToken(req), id);
   }
 
   @Get(':id')

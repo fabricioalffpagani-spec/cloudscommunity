@@ -171,7 +171,7 @@ function parseDurationSeconds(duration: string) {
     "30min": 30 * 60,
     "2h": 2 * 60 * 60,
     "5h": 5 * 60 * 60,
-    "24h": 24 * 60 * 60,
+    "24h": 86400, "48h": 172800,
   };
 
   return map[duration] ?? 30 * 60;
@@ -283,7 +283,7 @@ export default function UserProfilePage() {
   const [actioningUserId, setActioningUserId] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [cloudTab, setCloudTab] = useState<"all" | "reclouds" | "invites">("all");
-  const [publication, setPublication] = useState<{ profileId: string; type: "clouds" | "sparks" | "sequences"; sequenceId?: string }>({ profileId: "", type: "clouds" });
+  const [publication, setPublication] = useState<{ profileId: string; type: "clouds" | "sparks" | "sequences" | "reposts"; sequenceId?: string }>({ profileId: "", type: "clouds" });
 
   useEffect(() => {
     let cancelled = false;
@@ -724,13 +724,13 @@ export default function UserProfilePage() {
           )}
 
         <div className="mt-4 md:mt-8">
-          {canViewPublications && <nav aria-label="Publicações do perfil" className="grid grid-cols-3 border-b border-white/25 text-center text-[15px] md:mb-4">
-            {([["clouds", "Cloudchats"], ["sparks", "Sparks"], ["sequences", "Sequências"]] as const).map(([type, label]) => (
+          {canViewPublications && <nav aria-label="Publicações do perfil" className="grid grid-cols-4 border-b border-white/25 text-center text-[13px] sm:text-[15px] md:mb-4">
+            {([["clouds", "Cloudchats"], ["sparks", "Sparks"], ["sequences", "Sequências"], ["reposts", "Republicados"]] as const).map(([type, label]) => (
               <button key={type} type="button" aria-pressed={activePublication === type} onClick={() => { setPublication({ profileId: profile.id, type }); if (type === "clouds") setCloudTab("all"); }}
                 className={`relative px-1 py-3 ${activePublication === type ? "font-bold after:absolute after:inset-x-[14%] after:bottom-[-1px] after:h-[3px] after:rounded-t after:bg-[#d889ff]" : "text-white/65 hover:text-white"}`}>{label}</button>
             ))}
           </nav>}
-          {activePublication === "sparks" ? <ProfileSparks key={publicationKey} authorId={profile.id} /> : activePublication === "sequences" ? (
+          {(activePublication === "sparks" || activePublication === "reposts") ? <ProfileSparks key={publicationKey + ":" + activePublication} authorId={profile.id} reposted={activePublication === "reposts"} /> : activePublication === "sequences" ? (
             <Sequences key={`${publicationKey}:${publication.sequenceId ?? "list"}`} id={publication.sequenceId ?? null} onlyMine={isOwnProfile}
               profileAuthorId={profile.id} profileHref={`/users/${encodeURIComponent(profile.username)}`}
               onProfileSelection={(sequenceId) => setPublication({ profileId: profile.id, type: "sequences", sequenceId: sequenceId ?? undefined })} />
@@ -766,7 +766,7 @@ export default function UserProfilePage() {
           </section> : <p className="py-8 text-center text-sm text-white/65">{profile.isBlockedByMe || profile.isBlockedByUser ? "Publicações indisponíveis." : "Este perfil é privado."}</p>}
         </div>
       </main>
-      <MobileAppNav active={isOwnProfile ? "profile" : undefined} minimal iconOnly profileHasActiveSequence={isOwnProfile && hasActiveSequence} />
+      <MobileAppNav active={isOwnProfile ? "profile" : undefined} minimal iconOnly />
 
       {/* Followers Modal */}
       {followersModalOpen && (

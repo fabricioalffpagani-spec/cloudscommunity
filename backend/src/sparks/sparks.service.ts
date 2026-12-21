@@ -32,6 +32,7 @@ import type {
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PERSONALIZED_WINDOW = 60;
+const DISCUSSION_DURATION_MS = 48 * 60 * 60_000;
 const REPORT_REASONS = new Map([
   ['spam', 'Spam ou publicidade'],
   ['harassment', 'Assédio ou bullying'],
@@ -322,6 +323,8 @@ export class SparksService {
     )
       throw new BadRequestException('Perfil inválido.');
     const authorId = query.mine ? viewerId : query.authorId;
+    if (query.reposted && !authorId)
+      throw new BadRequestException('Informe o perfil dos republicados.');
     const rawLimit = query.limit;
     const limit =
       typeof rawLimit === 'number' && Number.isInteger(rawLimit) && rawLimit > 0
@@ -358,7 +361,15 @@ export class SparksService {
     const where: Prisma.SparkWhereInput = {
       deletedAt: null,
       roomOnly: false,
-      ...(authorId ? { authorId } : {}),
+      ...(query.reposted && authorId
+        ? {
+            reposts: {
+              some: { userId: authorId, user: visibleSparkProfile(viewerId) },
+            },
+          }
+        : authorId
+          ? { authorId }
+          : {}),
       author: visibleSparkProfile(viewerId),
       media: {
         is: {
@@ -760,6 +771,186 @@ export class SparksService {
       deletedAt: null,
       media: { is: { status: CloudMediaStatus.READY, deletedAt: null } },
     };
+  }
+
+  private openDiscussion(
+    cloud: {
+      id: string;
+      status: string;
+      deletedAt: Date | null;
+      startedAt: Date | null;
+      createdAt: Date;
+    } | null,
+    now = Date.now(),
+  ) {
+    return Boolean(
+      cloud &&
+      !cloud.deletedAt &&
+      cloud.status === 'active' &&
+      (cloud.startedAt ?? cloud.createdAt).getTime() + DISCUSSION_DURATION_MS >
+        now,
+    );
+  }
+
+  async engagement(token: string | null, sparkId: string) {
+    const { user } = await this.requireRegisteredSession(token);
+    await this.requireAvailableSpark(sparkId, undefined, this.prisma, user.id);
+    const where = { sparkId_userId: { sparkId, userId: user.id } };
+    const [repost, vote, cloud] = await Promise.all([
+      this.prisma.sparkRepost.findUnique({ where, select: { sparkId: true } }),
+      this.prisma.sparkDiscussionVote.findUnique({
+        where,
+        select: { sparkId: true },
+      }),
+      this.prisma.cloud.findUnique({
+        where: { sourceSparkId: sparkId },
+        select: {
+          id: true,
+          status: true,
+          deletedAt: true,
+          startedAt: true,
+          createdAt: true,
+        },
+      }),
+    ]);
+    return {
+      reposted: Boolean(repost),
+      interested: Boolean(vote),
+      cloudId: this.openDiscussion(cloud) ? (cloud?.id ?? null) : null,
+      closed: Boolean(cloud && !this.openDiscussion(cloud)),
+    };
+  }
+
+  async repost(token: string | null, sparkId: string, reposted: unknown) {
+    const { user } = await this.requireRegisteredSession(token);
+    if (typeof reposted !== 'boolean')
+      throw new BadRequestException('Republicação inválida.');
+    await this.requireAvailableSpark(sparkId, undefined, this.prisma, user.id);
+    const key = { sparkId, userId: user.id };
+    if (reposted)
+      await this.prisma.sparkRepost.createMany({
+        data: [key],
+        skipDuplicates: true,
+      });
+    else await this.prisma.sparkRepost.deleteMany({ where: key });
+    return { reposted };
+  }
+
+  async discuss(token: string | null, sparkId: string) {
+    const { user } = await this.requireRegisteredSession(token);
+    const available = this.availableSparkWhere(sparkId);
+    return this.prisma.$transaction(async (tx) => {
+      // Serialize votes for the same Spark, including the first vote before a Cloud exists.
+      await tx.$queryRaw`SELECT id FROM "Spark" WHERE id = ${sparkId}::uuid FOR UPDATE`;
+      const spark = await tx.spark.findFirst({
+        where: {
+          ...available,
+          author: {
+            ...visibleSparkProfile(user.id),
+            profile: { is: { isPrivate: false } },
+          },
+        },
+        select: { caption: true },
+      });
+      if (!spark)
+        throw new NotFoundException(
+          'A conversa está disponível para Sparks públicos.',
+        );
+      const cloud = await tx.cloud.findUnique({
+        where: { sourceSparkId: sparkId },
+        select: {
+          id: true,
+          status: true,
+          deletedAt: true,
+          startedAt: true,
+          createdAt: true,
+        },
+      });
+      if (cloud) {
+        await tx.$queryRaw`SELECT id FROM "Cloud" WHERE id = ${cloud.id}::uuid FOR UPDATE`;
+        const current = await tx.cloud.findUniqueOrThrow({
+          where: { id: cloud.id },
+        });
+        if (!this.openDiscussion(current))
+          return { interested: false, cloudId: null, closed: true };
+        const banned = await tx.cloudBan.findUnique({
+          where: { cloudId_userId: { cloudId: cloud.id, userId: user.id } },
+          select: { id: true },
+        });
+        if (banned)
+          throw new ForbiddenException('Você foi banido desta Cloud.');
+      }
+      const vote = { sparkId, userId: user.id };
+      await tx.sparkDiscussionVote.createMany({
+        data: [vote],
+        skipDuplicates: true,
+      });
+      if (cloud) {
+        await tx.cloudMember.upsert({
+          where: { cloudId_userId: { cloudId: cloud.id, userId: user.id } },
+          create: { cloudId: cloud.id, userId: user.id },
+          update: { leftAt: null },
+        });
+        return { interested: true, cloudId: cloud.id, closed: false };
+      }
+      const participants = await tx.sparkDiscussionVote.findMany({
+        where: {
+          sparkId,
+          user: { status: 'active', isGuest: false, deletedAt: null },
+        },
+        orderBy: [{ createdAt: 'asc' }, { userId: 'asc' }],
+        select: { userId: true },
+      });
+      if (participants.length < 2)
+        return { interested: true, cloudId: null, closed: false };
+      const hostId = participants[0].userId;
+      const created = await tx.cloud.create({
+        data: {
+          authorId: hostId,
+          sourceSparkId: sparkId,
+          category: 'general',
+          duration: '48h',
+          startedAt: new Date(),
+          title:
+            spark.caption?.trim().slice(0, 180) || 'Conversa sobre um Spark',
+          members: {
+            create: participants.map(({ userId }) => ({
+              userId,
+              role: userId === hostId ? 'host' : 'member',
+            })),
+          },
+          messages: {
+            create: {
+              userId: hostId,
+              type: 'link',
+              content: '/sparks?spark=' + sparkId,
+              isPinned: true,
+            },
+          },
+        },
+        select: { id: true },
+      });
+      return { interested: true, cloudId: created.id, closed: false };
+    });
+  }
+
+  async sharingClouds(token: string | null) {
+    const { user } = await this.requireRegisteredSession(token);
+    const memberships = await this.prisma.cloudMember.findMany({
+      where: {
+        userId: user.id,
+        leftAt: null,
+        cloud: {
+          status: 'active',
+          deletedAt: null,
+          OR: [{ scheduledAt: null }, { scheduledAt: { lte: new Date() } }],
+        },
+      },
+      orderBy: { joinedAt: 'desc' },
+      take: 25,
+      select: { cloud: { select: { id: true, title: true } } },
+    });
+    return { clouds: memberships.map(({ cloud }) => cloud) };
   }
 
   async recordShare(id: string): Promise<{ ok: true; sharesCount: number }> {

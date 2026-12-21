@@ -91,4 +91,7 @@ for service in backend frontend; do
   [[ "$image" == "ghcr.io/$repository-$service:sha-$sha" ]] || { echo "$service is not using the published SHA image" >&2; exit 1; }
 done
 
+echo "Checking Prisma migration status in production"
+"${compose[@]}" exec -T backend ./node_modules/.bin/prisma migrate status
+
 echo "Deployment healthy: sha-$sha"

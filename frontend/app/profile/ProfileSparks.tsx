@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ListSparksResponse, SparkItem } from "../lib/sparks";
 
-export function ProfileSparks({ authorId }: { authorId?: string }) {
+export function ProfileSparks({ authorId, reposted = false }: { authorId?: string; reposted?: boolean }) {
   const [sparks, setSparks] = useState<SparkItem[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -18,6 +18,7 @@ export function ProfileSparks({ authorId }: { authorId?: string }) {
     setLoading(true);
     setError(false);
     const query = new URLSearchParams(authorId ? { authorId, limit: "8" } : { mine: "1", limit: "8" });
+    if (reposted) query.set("reposted", "1");
     if (nextCursor) query.set("cursor", nextCursor);
     try {
       const response = await fetch(`/api/sparks?${query}`, { cache: "no-store", signal: controller.signal });
@@ -36,7 +37,7 @@ export function ProfileSparks({ authorId }: { authorId?: string }) {
       if (requestRef.current === controller) requestRef.current = null;
       if (!controller.signal.aborted) setLoading(false);
     }
-  }, [authorId]);
+  }, [authorId, reposted]);
 
   useEffect(() => {
     void load();
@@ -47,7 +48,7 @@ export function ProfileSparks({ authorId }: { authorId?: string }) {
   }, [load]);
 
   return (
-    <section aria-label="Sparks do perfil" className="px-1.5 py-4">
+    <section aria-label={reposted ? "Sparks republicados" : "Sparks do perfil"} className="px-1.5 py-4">
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         {sparks.map((spark) => (
           <article key={spark.id} className="min-w-0">
@@ -58,12 +59,13 @@ export function ProfileSparks({ authorId }: { authorId?: string }) {
                 if (playingVideo.current !== video) playingVideo.current?.pause();
                 playingVideo.current = video;
               }} />
+            {reposted && <p className="mt-1 truncate text-sm text-violet-200">@{spark.author.username}</p>}
             {spark.caption && <p className="mt-1 break-words text-sm text-white/80">{spark.caption}</p>}
           </article>
         ))}
       </div>
       {loading && <p role="status" className="py-5 text-center text-sm text-white/65">Carregando Sparks…</p>}
-      {!loading && !error && !sparks.length && <p className="py-6 text-center text-sm text-white/65">{authorId ? "Nenhum Spark disponível neste perfil." : "Você ainda não publicou Sparks."}</p>}
+      {!loading && !error && !sparks.length && <p className="py-6 text-center text-sm text-white/65">{reposted ? "Nenhum Spark republicado." : authorId ? "Nenhum Spark disponível neste perfil." : "Você ainda não publicou Sparks."}</p>}
       {error && <p role="alert" className="mt-3 text-center text-sm text-white/70">Não foi possível carregar os Sparks.</p>}
       {!loading && (cursor || error) && (
         <button type="button" onClick={() => void load(cursor ?? undefined)} className="mx-auto mt-4 block rounded-full border border-white/20 px-4 py-2 text-sm hover:bg-white/10">

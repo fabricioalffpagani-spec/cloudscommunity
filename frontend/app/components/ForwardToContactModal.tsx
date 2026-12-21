@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { cloudForwardMarker, parseForwardedContent, type ForwardOrigin } from "../lib/forwarded-content";
 import { RecloudIcon } from "./RecloudIcon";
 import { filterPeople } from "../lib/filter-people";
@@ -44,12 +44,13 @@ type Props = {
   contactsError?: string | null;
   externalShareText?: string;
   externalSharePrompt?: string;
+  extraDestinations?: ReactNode;
   items?: ForwardItem[];
   recloud?: { reclouded: boolean; busy: boolean; error: string; onToggle: () => void };
   onClose: () => void;
 };
 
-export function ForwardToContactModal({ title, preview, url, label, messageContent, mediaKind, mediaUrl, mediaDurationMs, mediaFileName, forwarded = true, forwardedOrigin, cloudOrigin, contacts, loading = false, contactsError, externalShareText, externalSharePrompt = "Esse papo tem a cara de alguém? Convide amigos para participar!", items, recloud, onClose }: Props) {
+export function ForwardToContactModal({ title, preview, url, label, messageContent, mediaKind, mediaUrl, mediaDurationMs, mediaFileName, forwarded = true, forwardedOrigin, cloudOrigin, contacts, loading = false, contactsError, externalShareText, externalSharePrompt = "Esse papo tem a cara de alguém? Convide amigos para participar!", items, recloud, extraDestinations, onClose }: Props) {
   const [note, setNote] = useState("");
   const [sendingTo, setSendingTo] = useState<string | null>(null);
   const [sentTo, setSentTo] = useState<string[]>([]);
@@ -264,6 +265,7 @@ export function ForwardToContactModal({ title, preview, url, label, messageConte
             {externalShareNotice && <p role="status" className="mt-2 text-[11px] font-medium text-[#D8B4FE]">{externalShareNotice}</p>}
           </section>
         )}
+        {extraDestinations}
         <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-white/40">Contatos do Messages</p>
         <input type="search" aria-label="Pesquisar contatos" placeholder="Buscar por nome ou @username" value={contactQuery} onChange={(event) => setContactQuery(event.target.value)} className="mb-2 w-full rounded-xl border border-white/15 bg-white/5 px-3 py-2.5 text-[13px] text-white outline-none placeholder:text-white/40 focus:border-[#A855F7]" />
         <div className="max-h-56 space-y-0.5 overflow-y-auto">

@@ -109,6 +109,7 @@ function setup() {
         .mockResolvedValue({ isGuest: false }),
     },
     follow: {
+      findUnique: jest.fn(),
       findMany: jest.fn<Promise<unknown>, unknown[]>().mockResolvedValue([]),
     },
     cloudForYouImpression: {
@@ -443,6 +444,27 @@ describe('Cloud admission', () => {
       id: cloudId,
       visibility: 'public',
     });
+  });
+
+  it('allows interested participants into a Spark discussion hosted by a private profile', async () => {
+    const { service, prisma, cloud } = setup();
+    prisma.cloud.findFirst.mockResolvedValue({
+      ...cloud,
+      sourceSparkId: 'spark-1',
+      author: {
+        ...cloud.author,
+        profile: { ...cloud.author.profile, isPrivate: true },
+      },
+    });
+    prisma.cloudMember.findFirst.mockResolvedValueOnce({ id: 'member' });
+    await expect(
+      service.requireCloudAccess(cloudId, 'viewer'),
+    ).resolves.toMatchObject({ sourceSparkId: 'spark-1' });
+    prisma.cloudMember.findFirst.mockResolvedValueOnce(null);
+    prisma.follow.findUnique.mockResolvedValueOnce(null);
+    await expect(service.requireCloudAccess(cloudId, 'viewer')).rejects.toThrow(
+      NotFoundException,
+    );
   });
 
   it('only lets the host close the cloud and persists a system message', async () => {

@@ -6,6 +6,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { io, type Socket } from "socket.io-client";
 import { socketAuth } from "../lib/socket-auth";
 import { parseForwardedContent, readableMessageText } from "../lib/forwarded-content";
+import { sharedSparkLink, SharedSparkCard } from "../components/SharedSparkCard";
 import { sharedCloudLink } from "../lib/shared-cloud-link";
 
 import { SessionUserAvatar, UserAvatar, getSessionUserDisplayName, useSessionUser } from "../components/session-user";
@@ -876,6 +877,9 @@ function LinkMessageBubble({ msg }: { msg: Msg }) {
 
   const isCloudInvite = cloudInviteData !== null;
   const sharedCloud = typeof window !== "undefined" ? sharedCloudLink(msg.linkUrl, window.location.origin) : null;
+
+  const sparkLink = sharedSparkLink(msg.linkUrl);
+  if (sparkLink && !sharedProfile && !isCloudInvite) return <SharedSparkCard link={sparkLink} />;
 
   if (sharedProfile) {
     return (

@@ -28,7 +28,7 @@ const clampSize = (width: number, height: number) => ({
   width: Math.max(Math.min(MIN_WIDTH, window.innerWidth - 16), Math.min(width, MAX_WIDTH, window.innerWidth - 16)),
   height: Math.max(Math.min(MIN_HEIGHT, window.innerHeight - 16), Math.min(height, MAX_HEIGHT, window.innerHeight - 16)),
 });
-const duration = (value?: string) => ({ "5min": 300, "10min": 600, "30min": 1800, "1h": 3600, "2h": 7200, "5h": 18000, "24h": 86400 }[(value ?? "").trim().toLowerCase().replace(/\s+/g, "")] ?? 1800);
+const duration = (value?: string) => ({ "5min": 300, "10min": 600, "30min": 1800, "1h": 3600, "2h": 7200, "5h": 18000, "24h": 86400, "48h": 172800 }[(value ?? "").trim().toLowerCase().replace(/\s+/g, "")] ?? 1800);
 
 export function MiniCloudDock() {
   const router = useRouter();

@@ -18,6 +18,7 @@ const DURATIONS: Record<string, number> = {
   '2h': 2 * 60 * 60_000,
   '5h': 5 * 60 * 60_000,
   '24h': 24 * 60 * 60_000,
+  '48h': 48 * 60 * 60_000,
 };
 
 @Injectable()
