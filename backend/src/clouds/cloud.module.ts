@@ -11,6 +11,8 @@ import { CloudEndingNotificationsService } from './cloud-ending-notifications.se
 import { CloudInterestRecommendationsService } from './cloud-interest-recommendations.service';
 import { CloudInactivityNotificationsService } from './cloud-inactivity-notifications.service';
 import { CloudMessagesGateway } from './cloud.gateway';
+import { SticksController } from './sticks.controller';
+import { SticksService } from './sticks.service';
 import { CloudService } from './cloud.service';
 import { CloudTopicClassifierService } from './topic-classification/cloud-topic-classifier.service';
 
@@ -22,9 +24,10 @@ import { CloudTopicClassifierService } from './topic-classification/cloud-topic-
     PushNotificationsModule,
     ChatPresenceModule,
   ],
-  controllers: [CloudController],
+  controllers: [CloudController, SticksController],
   providers: [
     CloudService,
+    SticksService,
     CloudMediaStorageService,
     CloudMessagesGateway,
     CloudTopicClassifierService,

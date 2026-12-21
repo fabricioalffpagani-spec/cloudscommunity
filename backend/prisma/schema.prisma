@@ -161,6 +161,7 @@ model User {
   blockedUsers                UserBlock[]               @relation("UserBlockBlocker")
   blockedByUsers              UserBlock[]               @relation("UserBlockBlocked")
   savedStickers               SavedSticker[]
+  stickerPacks                StickerPack[]
   searchHistory               SearchHistory[]
   externalIdentities          ExternalIdentity[]
   googleOAuthStates           GoogleOAuthState[]
@@ -706,10 +707,35 @@ model SavedSticker {
   lastUsedAt  DateTime?
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  packEntries StickerPackEntry[]
 
   @@unique([userId, contentHash])
   @@index([userId, createdAt])
   @@index([userId, lastUsedAt(sort: Desc), createdAt(sort: Desc)])
+}
+
+model StickerPack {
+  id String @id @default(uuid()) @db.Uuid
+  ownerId String @db.Uuid
+  title String @db.VarChar(60)
+  description String @default("") @db.VarChar(240)
+  isPublic Boolean @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  entries StickerPackEntry[]
+  @@index([isPublic, updatedAt])
+  @@index([ownerId, updatedAt])
+}
+
+model StickerPackEntry {
+  packId String @db.Uuid
+  stickerId String @db.Uuid
+  position Int
+  pack StickerPack @relation(fields: [packId], references: [id], onDelete: Cascade)
+  sticker SavedSticker @relation(fields: [stickerId], references: [id], onDelete: Cascade)
+  @@id([packId, stickerId])
+  @@index([stickerId])
 }
 
 // Global, platform-owned catalogue used by both CloudChat and private messages.

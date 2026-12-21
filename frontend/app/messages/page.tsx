@@ -19,6 +19,7 @@ import { messagesConversationHref, requestedConversationId } from "../lib/naviga
 import { buildMessageContactList } from "../lib/message-contacts";
 import { useComposerPanLock } from "../lib/composer-pan-lock";
 import { isConversationForViewer } from "../lib/direct-conversation";
+import { MobileProfileLink } from "../components/MobileProfileLink";
 import { recordStickerUse } from "../lib/sticker-usage";
 import { markDirectMessageFailed, mergeDirectMessage as mergeMessage, retryDirectMessage } from "../lib/merge-direct-message";
 import { formatLinkPreview as parseLinkPreview, getInboxConversationPreview } from "../lib/conversation-preview";
@@ -2671,6 +2672,7 @@ function MessagesPageContent() {
                 <ArrowLeftIcon s={20} />
               </Link>
               <span className="text-[23px] font-bold text-white">Messages</span>
+              <div className="ml-auto md:hidden"><MobileProfileLink /></div>
             </div>
             <div className="flex items-center gap-3 rounded-full border border-white/[0.08] bg-[#1a0e3d] px-5 py-2.5">
               <SearchIcon s={20} className="text-white" />

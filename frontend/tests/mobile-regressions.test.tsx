@@ -89,16 +89,17 @@ describe("mobile regressions", () => {
     const links = Array.from(nav.querySelectorAll("a"));
     expect(links.map((link) => link.textContent?.trim())).toEqual([
       "Início",
-      "Mensagens",
-      "Publicar",
       "Sparks",
-      "Perfil",
+      "Sticks",
+      "Publicar",
+      "Mensagens",
     ]);
-    expect(links[2]).toHaveAttribute("href", "/?create=1");
-    expect(links[2]).toHaveClass("bg-[#9333EA]");
-    expect(links[3]).toHaveAttribute("href", "/sparks");
-    expect(links[3].querySelectorAll("svg path")).toHaveLength(2);
-    expect(links[3].querySelector('svg path[fill="currentColor"]')).toBeInTheDocument();
+    expect(links[3]).toHaveAttribute("href", "/?create=1");
+    expect(links[3]).toHaveClass("bg-[#9333EA]");
+    expect(links[1]).toHaveAttribute("href", "/sparks");
+    expect(links[2]).toHaveAttribute("href", "/sticks");
+    expect(links[1].querySelectorAll("svg path")).toHaveLength(2);
+    expect(links[1].querySelector('svg path[fill="currentColor"]')).toBeInTheDocument();
   });
 
   it("refreshes the Messages badge when a message arrives", async () => {

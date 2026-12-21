@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { SessionUserAvatar, useSessionUser } from "./session-user";
+import { StickerIcon } from "./ui-icons";
 import { LongPressHint } from "./LongPressHint";
 import { MessagesNavLink } from "./MessagesNavLink";
 
@@ -311,17 +311,14 @@ function MobileAppNavContent({
   force = false,
   minimal = false,
   iconOnly = false,
-  profileHasActiveSequence = false,
 }: {
-  active?: "home" | "messages" | "sparks" | "trending" | "profile";
+  active?: "home" | "messages" | "sparks" | "sticks" | "trending" | "profile";
   force?: boolean;
   minimal?: boolean;
   iconOnly?: boolean;
-  profileHasActiveSequence?: boolean;
 }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const { user } = useSessionUser();
   const [isMobile, setIsMobile] = useState(false);
   useEffect(() => {
     if (force || typeof window.matchMedia !== "function") return;
@@ -331,47 +328,11 @@ function MobileAppNavContent({
     media.addEventListener("change", update);
     return () => media.removeEventListener("change", update);
   }, [force]);
-  const [unreadNotifications, setUnreadNotifications] = useState(false);
-  useEffect(() => {
-    setUnreadNotifications(false);
-    if (!force && !isMobile) return;
-    if (!user?.id) {
-      setUnreadNotifications(false);
-      return;
-    }
-    let active = true;
-    let requestId = 0;
-    const load = async () => {
-      const currentRequest = ++requestId;
-      try {
-        const response = await fetch("/api/notifications", {
-          cache: "no-store",
-        });
-        if (!response.ok) return;
-        const payload = (await response.json()) as { unreadCount?: number };
-        if (active && currentRequest === requestId)
-          setUnreadNotifications((payload.unreadCount ?? 0) > 0);
-      } catch {
-        /* Keep the previous state until the next refresh. */
-      }
-    };
-    const refresh = () => void load();
-    refresh();
-    const timer = window.setInterval(refresh, 5000);
-    window.addEventListener("focus", refresh);
-    window.addEventListener("clouds:notifications-read", refresh);
-    return () => {
-      active = false;
-      window.clearInterval(timer);
-      window.removeEventListener("focus", refresh);
-      window.removeEventListener("clouds:notifications-read", refresh);
-    };
-  }, [user?.id, force, isMobile]);
   const previewSuffix =
     searchParams.get("mobilePreview") === "1" ? "?mobilePreview=1" : "";
   const isActive = (id: NonNullable<typeof active>) =>
     active === id ||
-    (id === "profile" && pathname.startsWith("/profile")) ||
+    (id === "sticks" && pathname.startsWith("/sticks")) ||
     (id === "sparks" && pathname.startsWith("/sparks"));
   const color = (id: NonNullable<typeof active>) =>
     isActive(id) ? "text-[#C084FC]" : "text-white/80";
@@ -391,15 +352,24 @@ function MobileAppNavContent({
         <HomeIcon />
         {!iconOnly && <span className="text-[11px] font-semibold leading-none">Início</span>}
       </Link>
-      <div className={`flex justify-center py-1 ${minimal ? "order-3" : ""} ${color("messages")}`}>
-        <MessagesNavLink
-          compact
-          iconOnly={iconOnly}
-          active={isActive("messages")}
-          href={`/messages${previewSuffix}`}
-          text="Mensagens"
-        />
-      </div>
+      <Link
+        href={`/sparks${previewSuffix}`}
+        aria-label="Sparks"
+        aria-current={isActive("sparks") ? "page" : undefined}
+        className={`flex flex-col items-center justify-center gap-1 py-1 transition hover:text-[#C084FC] ${color("sparks")}`}
+      >
+        <SparkIcon />
+        {!iconOnly && <span className="text-[11px] font-semibold leading-none">Sparks</span>}
+      </Link>
+      <Link
+        href={`/sticks${previewSuffix}`}
+        aria-label="Sticks"
+        aria-current={isActive("sticks") ? "page" : undefined}
+        className={`flex flex-col items-center justify-center gap-1 py-1 transition hover:text-[#C084FC] ${color("sticks")}`}
+      >
+        <StickerIcon s={24} />
+        {!iconOnly && <span className="text-[11px] font-semibold leading-none">Sticks</span>}
+      </Link>
       {!minimal && <Link
         href={`/?create=1${previewSuffix ? "&mobilePreview=1" : ""}`}
         aria-label="Publicar"
@@ -416,35 +386,15 @@ function MobileAppNavContent({
           Publicar
         </span>
       </Link>}
-      <Link
-        href={`/sparks${previewSuffix}`}
-        aria-label="Sparks"
-        className={`flex flex-col items-center justify-center gap-1 py-1 transition hover:text-[#C084FC] ${minimal ? "order-2" : ""} ${color("sparks")}`}
-      >
-        <SparkIcon />
-        {!iconOnly && <span className="text-[11px] font-semibold leading-none">Sparks</span>}
-      </Link>
-      <Link
-        href={`/profile${previewSuffix}`}
-        aria-label={
-          unreadNotifications
-            ? "Meu perfil, notificações não visualizadas"
-            : "Meu perfil"
-        }
-        aria-current={isActive("profile") ? "page" : undefined}
-        className={`flex flex-col items-center justify-center gap-1 py-1 transition hover:text-[#C084FC] ${minimal ? "order-4" : ""} ${color("profile")}`}
-      >
-        <span className={`relative inline-flex rounded-full ${iconOnly && profileHasActiveSequence ? "p-0.5 ring-1 ring-[#e497ff]" : ""}`}>
-          <SessionUserAvatar user={user} size={24} className="rounded-full" />
-          {unreadNotifications && (
-            <span
-              aria-hidden="true"
-              className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-[#A855F7] ring-2 ring-black"
-            />
-          )}
-        </span>
-        {!iconOnly && <span className="text-[11px] font-semibold leading-none">Perfil</span>}
-      </Link>
+      <div className={`flex justify-center py-1 ${color("messages")}`}>
+        <MessagesNavLink
+          compact
+          iconOnly={iconOnly}
+          active={isActive("messages")}
+          href={`/messages${previewSuffix}`}
+          text="Mensagens"
+        />
+      </div>
     </nav>
   );
 }

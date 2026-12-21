@@ -139,12 +139,8 @@ describe("profile Cloud deletion", () => {
     setup(true, [], "/owner.jpg", expiresAt);
     const avatar = await screen.findByRole("button", { name: "Ampliar foto de perfil de Owner" });
     await waitFor(() => expect(avatar.querySelector("[data-active-sequence]")).toHaveAttribute("data-active-sequence", String(active)));
-    const shortcut = await screen.findByRole("link", { name: "Meu perfil" });
-    const ring = shortcut.querySelector("span.rounded-full");
-    await waitFor(() => {
-      if (active) expect(ring).toHaveClass("ring-1");
-      else expect(ring).not.toHaveClass("ring-1");
-    });
+    const nav = await screen.findByRole("navigation", { name: "Navegação móvel" });
+    expect(within(nav).getByRole("link", { name: "Sticks" })).toHaveAttribute("href", "/sticks");
   });
 
   it("shows the account and navigates the mobile Cloudchats list", async () => {

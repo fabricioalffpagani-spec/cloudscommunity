@@ -20,6 +20,7 @@ import { requestCloudFeed } from "./lib/cloud-feed-request";
 import { cloudRemainingSeconds } from "./lib/cloud-countdown";
 import { CreateCloudModal } from "./components/CreateCloudModal";
 import { ArchivedCloudchatFeed } from "./components/ArchivedCloudchatFeed";
+import { MobileProfileLink } from "./components/MobileProfileLink";
 import { CloudchatRowContent } from "./components/CloudchatRowContent";
 import { recordedAudioBlob } from "./lib/recorded-audio";
 
@@ -4408,6 +4409,7 @@ function PageContent() {
         <div className="flex items-center gap-3">
           <img src="/logo_clouds.png" alt="Clouds Community" className="size-9 object-contain" />
           <button type="button" onClick={() => setModal("search")} className="flex flex-1 items-center justify-between rounded-full bg-white/10 px-4 py-2 text-left text-white/80">Pesquisar por… <SearchIcon s={20} /></button>
+          <MobileProfileLink force={mobilePreview} />
         </div>
         <div className="my-3 flex items-center justify-between">
           <h1 className="text-[27px] font-bold tracking-tight">Cloudchats</h1>

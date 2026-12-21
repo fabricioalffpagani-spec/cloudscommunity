@@ -957,7 +957,7 @@ export default function ProfilePage() {
         </div>
       )}
       <ProfilePhotoCropper source={cropSource} onCancel={closeCropper} onConfirm={confirmCrop} />
-      <MobileAppNav active="profile" minimal iconOnly profileHasActiveSequence={hasActiveSequence} />
+      <MobileAppNav active="profile" minimal iconOnly />
     </div>
   );
 }
