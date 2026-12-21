@@ -41,15 +41,15 @@ function Feed({
 }
 
 describe("feed position", () => {
-  it("marks each Talk mobile card for restoration by stable Cloud ID", () => {
+  it("marks Cloudchat rows for restoration by stable Cloud ID", () => {
     const pageSource = readFileSync(
       resolve(process.cwd(), "app/page.tsx"),
       "utf8",
     );
-    const mobileFeed = pageSource
-      .split("function MobileCloudFeed(")[1]
+    const cloudchatList = pageSource
+      .split("function CloudchatList(")[1]
       ?.split("function PageContent(")[0];
-    expect(mobileFeed).toMatch(
+    expect(cloudchatList).toMatch(
       /<article\s+key=\{cloud\.id\}\s+data-cloud-page\b/,
     );
   });

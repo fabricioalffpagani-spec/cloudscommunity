@@ -795,6 +795,7 @@ textarea {
   }
   .home-desktop-tabs {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
@@ -838,17 +839,6 @@ textarea {
     flex: none;
     padding: 9px 18px;
     font-size: 13px;
-  }
-  .home-recent-button {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin: 16px 0;
-    font-size: 12px;
-    color: rgb(255 255 255 / 60%);
-  }
-  .home-recent-button[aria-pressed="true"] {
-    color: #c084fc;
   }
   .home-desktop-center .desktop-cloud-feed {
     height: auto;

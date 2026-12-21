@@ -13,8 +13,9 @@ vi.mock("../app/components/session-user", () => ({
   UserAvatar: () => <span data-testid="creator-avatar" />,
   SessionUserAvatar: () => null,
 }));
-vi.mock("../app/components/MobileAppChrome", () => ({
-  MobileAppNav: () => null, useMobileFeedTabSwipe: () => ({}),
+vi.mock("../app/components/MobileAppChrome", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../app/components/MobileAppChrome")>(),
+  useMobileFeedTabSwipe: () => ({}),
 }));
 vi.mock("../app/components/NotificationsPanel", () => ({ NotificationsBell: () => null }));
 vi.mock("../app/components/InviteCloudsButton", () => ({ InviteCloudsButton: () => null }));
@@ -37,6 +38,13 @@ it("exibe Cloudchats com miniatura ou avatar e filtra por localização e popula
     ],
   } : { ok: true })));
   render(<Page />);
+  const nav = await screen.findByRole("navigation", { name: "Navegação móvel" });
+  const links = within(nav).getAllByRole("link");
+  expect(links.map((link) => link.getAttribute("aria-label"))).toEqual(["Início", "Sparks", "Sticks", "Mensagens"]);
+  for (const link of links) {
+    expect(link.querySelector("svg")).toBeInTheDocument();
+    expect(link.textContent).toBe("");
+  }
   expect((await screen.findByRole("button", { name: "Criar Cloudchat" })).querySelector("img"))
     .toHaveAttribute("src", expect.stringContaining("cloud-plus-compact.png"));
   const local = await screen.findByRole("button", { name: /Café em Chapecó @ana/ });
@@ -108,6 +116,49 @@ it("carrega Encerradas do arquivo sob demanda e pagina mantendo o formato de Clo
   fireEvent.click(screen.getByRole("button", { name: "Para você" }));
   expect(screen.getByText("Sem Clouds ativas agora")).toBeInTheDocument();
   expect(screen.queryByRole("link", { name: /Cloud arquivada/ })).not.toBeInTheDocument();
+});
+
+it("oferece lista, tópicos e arquivo no painel central do desktop", async () => {
+  navigation.search = "";
+  vi.stubGlobal("matchMedia", vi.fn((query: string) => ({
+    matches: query === "(min-width: 768px)",
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  })));
+  const active = {
+    createdAt: new Date().toISOString(), startedAt: new Date().toISOString(),
+    duration: "12h", editCount: 0, membersCount: 1, visibility: "public",
+    participantProfiles: [], status: "active",
+  };
+  const fetchMock = vi.fn(async (url: string) => {
+    if (url === "/api/clouds/read") return Response.json({ clouds: [archive], nextOffset: null });
+    return Response.json({ ok: true, clouds: url === "/api/clouds" ? [
+      { ...active, id: "near", title: "Café de Chapecó", authorId: "ana", hypesCount: 0,
+        author: { id: "ana", name: "Ana", username: "ana", location: "Chapecó" } },
+      { ...active, id: "popular", title: "Filmes em alta", authorId: "bia", hypesCount: 10,
+        author: { id: "bia", name: "Bia", username: "bia", location: "Recife" } },
+    ] : [] });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  render(<Page />);
+  const display = within(await screen.findByRole("group", { name: "Exibição dos Cloudchats" }));
+  expect(display.getByRole("button", { name: "Cartões" })).toHaveAttribute("aria-pressed", "true");
+  fireEvent.click(display.getByRole("button", { name: "Lista" }));
+  const getList = () => within(screen.getByRole("region", { name: "Lista de Cloudchats ao vivo" }));
+  expect(getList().getByRole("button", { name: /Café de Chapecó @ana/ })).toBeInTheDocument();
+  const filters = within(screen.getByRole("group", { name: "Tópicos dos Cloudchats" }));
+  fireEvent.click(filters.getByRole("button", { name: "Locais" }));
+  expect(getList().queryByRole("button", { name: /Filmes em alta @bia/ })).not.toBeInTheDocument();
+  fireEvent.click(filters.getByRole("button", { name: "Em alta" }));
+  expect(getList().getByRole("button", { name: /Filmes em alta @bia/ })).toBeInTheDocument();
+  expect(getList().queryByRole("button", { name: /Café de Chapecó @ana/ })).not.toBeInTheDocument();
+  expect(fetchMock).not.toHaveBeenCalledWith("/api/clouds/read", expect.anything());
+
+  fireEvent.click(filters.getByRole("button", { name: "Encerradas" }));
+  const ended = within(await screen.findByRole("region", { name: "Cloudchats encerrados" }));
+  expect(await ended.findByRole("link", { name: /Cloud arquivada/ }))
+    .toHaveAttribute("href", "/cloud/ended-1/conversation?from=cloudchats");
+  expect(fetchMock.mock.calls.filter(([url]) => url === "/api/clouds/read")).toHaveLength(1);
 });
 
 it("restaura Encerradas ao voltar de uma conversa e deixa repetir a consulta", async () => {

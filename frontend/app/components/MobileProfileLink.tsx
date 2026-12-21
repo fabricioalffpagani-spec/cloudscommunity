@@ -59,12 +59,14 @@ function ProfileShortcut({ force }: { force: boolean }) {
   return (
       <Link
         href={`/profile${previewSuffix}`}
+        prefetch={false}
+        data-feed-swipe-ignore
         aria-label={
           unreadNotifications
             ? "Meu perfil, notificações não visualizadas"
             : "Meu perfil"
         }
-        className="grid size-10 shrink-0 place-items-center rounded-full hover:bg-white/10"
+        className="grid size-10 shrink-0 touch-manipulation place-items-center rounded-full hover:bg-white/10"
       >
         <span className="relative inline-flex rounded-full">
           <SessionUserAvatar user={user} size={27} className="rounded-full" />

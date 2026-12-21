@@ -2,10 +2,15 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { CloudScope } from "./CloudScopeTabs";
 import { requestReadFeed, type ReadFeedPage } from "../lib/cloud-read-feed";
 import { CloudchatRowContent } from "./CloudchatRowContent";
 
-export function ArchivedCloudchatFeed({ mobilePreview }: { mobilePreview: boolean }) {
+export function ArchivedCloudchatFeed({ mobilePreview, desktop = false, scope = "for-you" }: {
+  mobilePreview: boolean;
+  desktop?: boolean;
+  scope?: CloudScope;
+}) {
   const [page, setPage] = useState<ReadFeedPage | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -18,7 +23,7 @@ export function ArchivedCloudchatFeed({ mobilePreview }: { mobilePreview: boolea
     setLoading(true);
     setError(false);
     try {
-      const result = await requestReadFeed({ offset, signal: controller.signal });
+      const result = await requestReadFeed({ scope, offset, signal: controller.signal });
       if (controller.signal.aborted) return;
       setPage((current) => {
         if (offset === undefined || !current) return result;
@@ -31,7 +36,7 @@ export function ArchivedCloudchatFeed({ mobilePreview }: { mobilePreview: boolea
       if (pending.current === controller) pending.current = null;
       if (!controller.signal.aborted) setLoading(false);
     }
-  }, []);
+  }, [scope]);
 
   useEffect(() => {
     void load();
@@ -43,15 +48,16 @@ export function ArchivedCloudchatFeed({ mobilePreview }: { mobilePreview: boolea
 
   const query = new URLSearchParams({ from: "cloudchats" });
   if (mobilePreview) query.set("mobilePreview", "1");
+  if (desktop && scope === "following") query.set("scope", scope);
   return (
-    <div role="region" className="cloud-feed-scroller px-3.5 pt-3 pb-[calc(88px+env(safe-area-inset-bottom))]" aria-label="Cloudchats encerrados">
+    <div role="region" className={desktop ? "divide-y divide-white/10 rounded-2xl border border-white/10 px-4" : "cloud-feed-scroller px-3.5 pt-3 pb-[calc(88px+env(safe-area-inset-bottom))]"} aria-label="Cloudchats encerrados">
       {page?.clouds.map((cloud) => {
         const { author } = cloud;
         return (
           <Link
             key={cloud.id}
             href={`/cloud/${encodeURIComponent(cloud.id)}/conversation?${query}`}
-            className="mb-2 flex min-h-12 w-full items-center gap-3 py-1 pr-8 text-left"
+            className={`flex min-h-12 w-full items-center gap-3 text-left ${desktop ? "py-3 hover:bg-white/[0.03]" : "mb-2 py-1 pr-8"}`}
           >
             <CloudchatRowContent
               title={cloud.title}

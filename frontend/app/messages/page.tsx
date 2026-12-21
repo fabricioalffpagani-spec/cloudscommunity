@@ -16,7 +16,6 @@ import { ForwardToContactModal, type ForwardContact } from "../components/Forwar
 import { MessageMenuPortal } from "../components/MessageMenuPortal";
 import { ConversationListPreview } from "../components/ConversationListPreview";
 import { messagesConversationHref, requestedConversationId } from "../lib/navigation-memory";
-import { buildMessageContactList } from "../lib/message-contacts";
 import { useComposerPanLock } from "../lib/composer-pan-lock";
 import { isConversationForViewer } from "../lib/direct-conversation";
 import { MobileProfileLink } from "../components/MobileProfileLink";
@@ -1446,13 +1445,10 @@ function MessagesPageContent() {
   const searchParams = useSearchParams();
   const socketRef = useRef<Socket | null>(null);
   const activeConversationIdRef = useRef<string | null>(null);
-  const conversationsRef = useRef<Conversation[]>([]);
   const typingConversationIdRef = useRef<string | null>(null);
   const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const localTypingPreviewTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const presenceByUserIdRef = useRef<Record<string, Status>>({});
-  const followingIdsRef = useRef<string[]>([]);
-  const [presenceByUserId, setPresenceByUserId] = useState<Record<string, Status>>({});
 
   useEffect(() => {
     if (status === "authenticated" && user?.isGuest) {
@@ -1502,10 +1498,6 @@ function MessagesPageContent() {
   const [messageSearchOpen, setMessageSearchOpen] = useState(false);
   const [followedUsers, setFollowedUsers] = useState<PublicUserProfile[]>([]);
   const [loadingFollowed, setLoadingFollowed] = useState(false);
-
-  useEffect(() => {
-    conversationsRef.current = conversations;
-  }, [conversations]);
 
   const handleAudioRecordingStop = useCallback(async (recording: RecordedAudio) => {
     if (!activeConversationIdRef.current || !user?.id) {
@@ -1816,27 +1808,35 @@ function MessagesPageContent() {
     setDraft((current) => `${current}${emoji}`);
   }, []);
 
+  const inboxConversations = useMemo(() => conversations.filter((conversation) => Boolean(conversation.lastMessageAt)), [conversations]);
+
   useEffect(() => {
     const query = normalizeText(conversationSearch);
     if (!query) { setMessageMatchConversationIds(new Set()); setSearchingMessages(false); return; }
-    let cancelled = false;
+    const controller = new AbortController();
+    setMessageMatchConversationIds(new Set());
+    setSearchingMessages(true);
     const timer = window.setTimeout(() => {
-      setSearchingMessages(true);
-      void Promise.all(conversations.map(async (conversation) => {
-        const response = await fetch(`/api/direct-messages/conversations/${encodeURIComponent(conversation.id)}/messages?take=100`, { cache: "no-store" });
+      void Promise.all(inboxConversations.map(async (conversation) => {
+        const response = await fetch(`/api/direct-messages/conversations/${encodeURIComponent(conversation.id)}/messages?take=100`, { cache: "no-store", signal: controller.signal });
         const payload = await response.json().catch(() => null) as { messages?: BackendMessage[] } | null;
         return Array.isArray(payload?.messages) && payload.messages.some((message) => message.type === "text" && normalizeText(message.content ?? "").includes(query)) ? conversation.id : null;
       })).then((ids) => {
-        if (!cancelled) setMessageMatchConversationIds(new Set(ids.filter((id): id is string => Boolean(id))));
-      }).catch(() => { if (!cancelled) setMessageMatchConversationIds(new Set()); }).finally(() => { if (!cancelled) setSearchingMessages(false); });
+        if (!controller.signal.aborted) setMessageMatchConversationIds(new Set(ids.filter((id): id is string => Boolean(id))));
+      }).catch(() => undefined).finally(() => { if (!controller.signal.aborted) setSearchingMessages(false); });
     }, 250);
-    return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [conversationSearch, conversations]);
+    return () => { controller.abort(); window.clearTimeout(timer); };
+  }, [conversationSearch, inboxConversations]);
 
   const filteredConversations = useMemo(() => {
-    if (conversationSearch.trim()) return conversations.filter((conversation) => messageMatchConversationIds.has(conversation.id));
-    return buildMessageContactList(conversations, followedUsers, conversationSearch);
-  }, [conversationSearch, conversations, followedUsers, messageMatchConversationIds]);
+    const query = normalizeText(conversationSearch.replace(/^@+/, ""));
+    if (!query) return inboxConversations;
+    return inboxConversations.filter((conversation) =>
+      messageMatchConversationIds.has(conversation.id)
+      || normalizeText(conversation.name).includes(query)
+      || normalizeText(conversation.peerUsername).includes(query),
+    );
+  }, [conversationSearch, inboxConversations, messageMatchConversationIds]);
 
   const forwardContacts = useMemo<ForwardContact[]>(() => {
     const byId = new Map<string, ForwardContact>();
@@ -1883,9 +1883,7 @@ function MessagesPageContent() {
           status: presenceByUserIdRef.current[built.peerId] ?? built.status,
         }];
       });
-      const sortedConversations = sortConversations(mapped);
-      conversationsRef.current = sortedConversations;
-      setConversations(sortedConversations);
+      setConversations(sortConversations(mapped));
     } catch (fetchError) {
       setError(fetchError instanceof Error ? fetchError.message : "Não foi possível carregar as conversas.");
     } finally {
@@ -1893,27 +1891,17 @@ function MessagesPageContent() {
     }
   }, [user?.id]);
 
-  const loadFollowedUsers = useCallback(async () => {
+  const loadFollowedUsers = useCallback(async (signal: AbortSignal) => {
     setLoadingFollowed(true);
-    setError(null);
+    setFollowedUsers([]);
     try {
-      const response = await fetch("/api/users/following", { cache: "no-store" });
+      const response = await fetch("/api/users/following", { cache: "no-store", signal });
       const payload = await readJson<{ ok: true; users: PublicUserProfile[] }>(response);
-      // Exclude current user
-      const following = payload.users.filter(u => u.id !== user?.id);
-      followingIdsRef.current = following.map((person) => person.id);
-      setFollowedUsers(following);
-      const socket = socketRef.current;
-      if (socket?.connected) socket.emit("presence:lookup", { userIds: followingIdsRef.current }, (result: { ok: boolean; data?: Record<string, Status> }) => {
-        if (!result.ok || !result.data) return;
-        presenceByUserIdRef.current = { ...presenceByUserIdRef.current, ...result.data };
-        setPresenceByUserId(presenceByUserIdRef.current);
-      });
-    } catch (fetchError) {
-      setError(fetchError instanceof Error ? fetchError.message : "Não foi possível carregar os contatos seguidos.");
-      setFollowedUsers([]);
+      if (!signal.aborted) setFollowedUsers(payload.users.filter((person) => person.id !== user?.id));
+    } catch {
+      // Previous conversation contacts remain available for forwarding.
     } finally {
-      setLoadingFollowed(false);
+      if (!signal.aborted) setLoadingFollowed(false);
     }
   }, [user?.id]);
 
@@ -1984,10 +1972,13 @@ function MessagesPageContent() {
     void loadConversations();
   }, [loadConversations, status, user]);
 
+  const forwarding = Boolean(forwardMsg);
   useEffect(() => {
-    if (status !== "authenticated" || !user) return;
-    void loadFollowedUsers();
-  }, [loadFollowedUsers, status, user]);
+    if (status !== "authenticated" || !forwarding) return;
+    const controller = new AbortController();
+    void loadFollowedUsers(controller.signal);
+    return () => controller.abort();
+  }, [forwarding, loadFollowedUsers, status]);
 
   useEffect(() => {
     if (status !== "authenticated" || !user) return;
@@ -2079,12 +2070,12 @@ function MessagesPageContent() {
     socketRef.current = socket;
     setConnectionState("connecting");
 
+    let wasReady = false;
     socket.on("session:ready", () => {
       presenceByUserIdRef.current = {};
-      setPresenceByUserId({});
       setConnectionState("connected");
-      void loadConversations();
-      void loadFollowedUsers();
+      if (wasReady) void loadConversations();
+      wasReady = true;
       const conversationId = activeConversationIdRef.current;
       if (conversationId) {
         socket.emit("conversation:join", { conversationId });
@@ -2093,7 +2084,7 @@ function MessagesPageContent() {
       }
     });
 
-    socket.on("disconnect", () => { setConnectionState("disconnected"); presenceByUserIdRef.current = {}; setPresenceByUserId({}); setTypingByConversation({}); });
+    socket.on("disconnect", () => { setConnectionState("disconnected"); presenceByUserIdRef.current = {}; setTypingByConversation({}); });
     socket.on("connect_error", () => setConnectionState("disconnected"));
 
     socket.on("presence:update", (payload: { userId: string; status: "online" | "offline" }) => {
@@ -2101,7 +2092,6 @@ function MessagesPageContent() {
         ...presenceByUserIdRef.current,
         [payload.userId]: payload.status === "online" ? "online" : "offline",
       };
-      setPresenceByUserId(presenceByUserIdRef.current);
 
       setConversations((prev) =>
         sortConversations(
@@ -2241,7 +2231,7 @@ function MessagesPageContent() {
       socket.disconnect();
       socketRef.current = null;
     };
-  }, [status, user, loadConversations, loadFollowedUsers, loadMessages]);
+  }, [status, user, loadConversations, loadMessages]);
 
   useEffect(() => {
     messagesContainerRef.current?.scrollTo({ top: messagesContainerRef.current.scrollHeight, behavior: "smooth" });
@@ -2702,71 +2692,38 @@ function MessagesPageContent() {
           </div>
 
           <div className="flex-1 overflow-y-auto scrollbar-purple px-3 py-2 sm:px-2 sm:py-1">
-            {loadingFollowed && followedUsers.length === 0 ? (
-              <div className="px-3 py-6 text-center text-[14px] text-white/40">Carregando contatos seguidos...</div>
+            {loadingConversations && conversations.length === 0 ? (
+              <div role="status" className="px-3 py-6 text-center text-[14px] text-white/40">Carregando conversas…</div>
             ) : (
-              filteredConversations.map((item) => {
-                const isConversation = "lastMessageAt" in item;
-                
-                if (isConversation) {
-                  const conversation = item as Conversation;
-                  return (
-                    <button
-                      key={conversation.id}
-                      type="button"
-                      onClick={() => selectConversation(conversation.id)}
-                      className={`group flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left transition ${activeConversationId === conversation.id ? "bg-[#1a0e3d]" : "hover:bg-white/[0.04]"}`}
-                    >
-                      <div className="relative shrink-0">
-                        <UserAvatar user={{ id: conversation.peerId, username: conversation.peerUsername, displayName: conversation.name, avatarUrl: conversation.avatarUrl }} size={44} />
-                        <span className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-[#000000] ${statusDot[conversation.status]}`} />
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="truncate text-[14px] font-semibold text-white">{conversation.name}</span>
-                          <span className="shrink-0 text-[12px] text-white/40">{conversation.time}</span>
-                        </div>
-                        <div className="mt-0.5 flex items-center gap-1.5">
-                          <ConversationListPreview isTyping={Boolean(typingByConversation[conversation.id])} lastMessage={conversation.lastMessage} />
-                          {(conversation.unread ?? 0) > 0 && <span className="ml-auto shrink-0 rounded-full bg-[#9333EA] px-1.5 py-0.5 text-[11px] font-bold text-white">{conversation.unread}</span>}
-                        </div>
-                      </div>
-                    </button>
-                  );
-                } else {
-                  const followedUser = item as PublicUserProfile;
-                  return (
-                    <button
-                      key={followedUser.id}
-                      type="button"
-                      onClick={() => {
-                        ensureConversation(followedUser.id);
-                      }}
-                      className={`group flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left transition ${activeConversation?.peerId === followedUser.id ? "bg-[#1a0e3d]" : "hover:bg-white/[0.04]"}`}
-                    >
-                      <div className="relative shrink-0">
-                        <UserAvatar user={{ id: followedUser.id, username: followedUser.username, displayName: followedUser.displayName, avatarUrl: followedUser.avatarUrl }} size={44} />
-                        <span className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-[#000000] ${statusDot[presenceByUserId[followedUser.id] ?? "offline"]}`} />
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="truncate text-[14px] font-semibold text-white">{followedUser.displayName || followedUser.username}</span>
-                          <span className="shrink-0 text-[11px] font-medium text-[#9333EA]">Nova conversa</span>
-                        </div>
-                        <div className="mt-0.5 flex items-center gap-1.5">
-                          <span className="truncate text-[13px] text-white/50">Nenhuma mensagem ainda</span>
-                        </div>
-                      </div>
-                    </button>
-                  );
-                }
-              })
+              filteredConversations.map((conversation) => (
+                <button
+                  key={conversation.id}
+                  type="button"
+                  onClick={() => selectConversation(conversation.id)}
+                  className={`group flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left transition ${activeConversationId === conversation.id ? "bg-[#1a0e3d]" : "hover:bg-white/[0.04]"}`}
+                >
+                  <div className="relative shrink-0">
+                    <UserAvatar user={{ id: conversation.peerId, username: conversation.peerUsername, displayName: conversation.name, avatarUrl: conversation.avatarUrl }} size={44} />
+                    <span className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-[#000000] ${statusDot[conversation.status]}`} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate text-[14px] font-semibold text-white">{conversation.name}</span>
+                      <span className="shrink-0 text-[12px] text-white/40">{conversation.time}</span>
+                    </div>
+                    <div className="mt-0.5 flex items-center gap-1.5">
+                      <ConversationListPreview isTyping={Boolean(typingByConversation[conversation.id])} lastMessage={conversation.lastMessage} />
+                      {(conversation.unread ?? 0) > 0 && <span className="ml-auto shrink-0 rounded-full bg-[#9333EA] px-1.5 py-0.5 text-[11px] font-bold text-white">{conversation.unread}</span>}
+                    </div>
+                  </div>
+                </button>
+              ))
             )}
-            {!loadingFollowed && filteredConversations.length === 0 && (
+            {!loadingConversations && filteredConversations.length === 0 && (
               <p className="px-3 py-6 text-center text-[14px] text-white/40">
                 {conversationSearch.trim()
                   ? (searchingMessages ? "Buscando mensagens..." : "Nenhuma mensagem encontrada.")
-                  : "Você ainda não possui conversas nem contatos seguidos."}
+                  : "Você ainda não tem conversas com mensagens."}
               </p>
             )}
           </div>

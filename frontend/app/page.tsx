@@ -3231,7 +3231,8 @@ function DesktopCloudFeed({
   );
 }
 
-function MobileCloudFeed({
+function CloudchatList({
+  desktop = false,
   clouds,
   focusCloudId,
   initialCloudId,
@@ -3245,6 +3246,7 @@ function MobileCloudFeed({
   onDelete,
   onEdit,
 }: {
+  desktop?: boolean;
   clouds: Cloud[];
   focusCloudId: string | null;
   initialCloudId?: string | null;
@@ -3270,7 +3272,13 @@ function MobileCloudFeed({
     scope,
     order,
     navigationTargetRef,
+    useWindowScroll: desktop ? "desktop" : false,
   });
+  useEffect(() => {
+    if (!desktop) return;
+    window.addEventListener("scroll", syncPosition, { passive: true });
+    return () => window.removeEventListener("scroll", syncPosition);
+  }, [desktop, syncPosition]);
   const cloudRefs = useRef<Record<string, HTMLElement | null>>({});
   const [premiereId, setPremiereId] = useState<string | null>(null);
   const [remindedIds, setRemindedIds] = useState<Set<string>>(new Set());
@@ -3338,7 +3346,11 @@ function MobileCloudFeed({
     <div
       ref={feedRef}
       onScroll={syncPosition}
-      className={`mobile-cloud-feed cloud-feed-scroller px-3.5 pb-[calc(88px+env(safe-area-inset-bottom))] pt-3 bg-black`}
+      role={desktop ? "region" : undefined}
+      aria-label={desktop ? "Lista de Cloudchats ao vivo" : undefined}
+      className={desktop
+        ? "divide-y divide-white/10 rounded-2xl border border-white/10 px-4"
+        : "mobile-cloud-feed cloud-feed-scroller bg-black px-3.5 pb-[calc(88px+env(safe-area-inset-bottom))] pt-3"}
     >
       {clouds.map((cloud) => {
         const remaining = getTopicCountdown(cloud);
@@ -3381,7 +3393,7 @@ function MobileCloudFeed({
             ref={(element) => {
               cloudRefs.current[cloud.id] = element;
             }}
-            className="relative mb-2 flex items-start gap-1"
+            className={desktop ? "relative flex items-start gap-2 py-2" : "relative mb-2 flex items-start gap-1"}
           >
             {shareTarget?.id === cloud.id && (
               <ShareModal
@@ -3754,6 +3766,20 @@ function MobileCloudFeed({
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
+type CloudchatTopic = "affinity" | "recent" | "local" | "trending" | "ended";
+
+const desktopQuery = "(min-width: 768px)";
+
+function subscribeToDesktopViewport(listener: () => void) {
+  const media = window.matchMedia?.(desktopQuery);
+  media?.addEventListener("change", listener);
+  return () => media?.removeEventListener("change", listener);
+}
+
+const desktopViewportSnapshot = () => window.matchMedia?.(desktopQuery).matches ?? false;
+const serverDesktopViewportSnapshot = () => false;
+const desktopFilterClass = "rounded-full border border-white/15 px-3 py-1.5 text-sm text-white/70 hover:text-white focus-visible:outline-2 focus-visible:outline-violet-400 aria-pressed:border-violet-400/60 aria-pressed:bg-violet-500/20 aria-pressed:text-white";
+
 function PageContent() {
   const { user, refresh, incrementCloudCount } = useSessionUser();
   const router = useRouter();
@@ -3764,6 +3790,7 @@ function PageContent() {
   const searchRequested = searchParams.get("search") === "1";
   useEffect(() => { if (searchRequested) setModal("search"); }, [searchRequested]);
   const mobilePreview = searchParams.get("mobilePreview") === "1";
+  const desktopViewport = useSyncExternalStore(subscribeToDesktopViewport, desktopViewportSnapshot, serverDesktopViewportSnapshot);
   const initialScope =
     searchParams.get("scope") === "following" ? "following" : "for-you";
   const initialCacheKey = cloudFeedCacheKey(user?.id, initialScope);
@@ -4226,9 +4253,11 @@ function PageContent() {
       : allItems;
   const activeClouds = orderedClouds.filter(isCloudActive);
   const returnToArchive = searchParams.get("topic") === "ended";
-  const [mobileTopic, setMobileTopic] = useState<"affinity" | "recent" | "local" | "trending" | "ended">(
-    () => returnToArchive ? "ended" : "affinity",
+  const [mobileTopic, setMobileTopic] = useState<CloudchatTopic>(() => returnToArchive ? "ended" : "affinity");
+  const [desktopTopic, setDesktopTopic] = useState<CloudchatTopic>(
+    () => returnToArchive ? "ended" : searchParams.get("order") === "recent" ? "recent" : "affinity",
   );
+  const [desktopView, setDesktopView] = useState<"cards" | "list">("cards");
   const [mobileTopicsOpen, setMobileTopicsOpen] = useState(() => returnToArchive);
   const location = user?.location?.trim().toLocaleLowerCase("pt-BR");
   const mobileClouds = mobileTopic === "local"
@@ -4238,6 +4267,15 @@ function PageContent() {
       : mobileTopic === "trending"
         ? [...activeClouds].sort((a, b) => (b.hypes ?? 0) - (a.hypes ?? 0))
         : activeClouds;
+  const desktopClouds = desktopTopic === "local"
+    ? activeClouds.filter((cloud) => location && cloud.authorLocation?.trim().toLocaleLowerCase("pt-BR") === location)
+    : desktopTopic === "recent"
+      ? [...activeClouds].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+      : desktopTopic === "trending"
+        ? activeClouds.filter((cloud) => (cloud.hypes ?? 0) > 0).sort((a, b) => (b.hypes ?? 0) - (a.hypes ?? 0))
+        : feedOrder === "recent" ? clouds.filter(isCloudActive) : activeClouds;
+  const desktopFeedOrder = `${desktopTopic}:${desktopView}`;
+
   const currentCloud =
     activeClouds[
       Math.min(currentCloudIndex, Math.max(0, activeClouds.length - 1))
@@ -4268,6 +4306,27 @@ function PageContent() {
     return () =>
       document.removeEventListener("pointerdown", closeOnOutsidePointerDown);
   }, [scheduledDateOpen]);
+
+  const desktopFeedProps = {
+    clouds: desktopClouds,
+    initialCloudId: requestedCloudId,
+    navigationTargetRef,
+    scope: cloudScope,
+    order: desktopFeedOrder,
+    onEnter: enterConversation,
+    onDescription: (cloud: Cloud) => {
+      const index = activeClouds.findIndex(({ id }) => id === cloud.id);
+      if (index >= 0) setCurrentCloudIndex(index);
+      setCloudDescriptionOpen(true);
+    },
+    onReport: (cloud: Cloud) => {
+      const index = activeClouds.findIndex(({ id }) => id === cloud.id);
+      if (index >= 0) setCurrentCloudIndex(index);
+      setCloudReportOpen(true);
+    },
+    onDelete: deleteScheduledCloud,
+    onEdit: setEditingCloud,
+  };
 
   // Preserve o espaço do feed enquanto a primeira consulta termina.
   if (!hydrated)
@@ -4473,8 +4532,8 @@ function PageContent() {
       >
         <div className="relative flex h-full min-h-0 flex-1 flex-col">
           {mobileTopic === "ended" ? (
-            <ArchivedCloudchatFeed key={user?.id ?? "guest"} mobilePreview={mobilePreview} />
-          ) : <MobileCloudFeed
+            (!desktopViewport || mobilePreview) && <ArchivedCloudchatFeed key={user?.id ?? "guest"} mobilePreview={mobilePreview} />
+          ) : <CloudchatList
             key={`${cloudScope}:${feedOrder}`}
             clouds={mobileClouds}
             focusCloudId={mobileFocusCloudId}
@@ -4514,45 +4573,40 @@ function PageContent() {
               onSearch={() => setModal("search")}
             />
             <DesktopFeedComposer onPublish={requestCreate} />
-            {!trendingQuery && (
-              <button
-                type="button"
-                onClick={toggleRecentClouds}
-                aria-pressed={feedOrder === "recent"}
-                className="home-recent-button"
-              >
-                <ClockIcon s={16} />
-                {feedOrder === "recent"
-                  ? "Mais recentes"
-                  : "Ordenar por recentes"}
-              </button>
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <div role="group" aria-label="Tópicos dos Cloudchats" className="flex flex-wrap gap-2">
+                {([["affinity", "Para você"], ["recent", "Recentes"], ["local", "Locais"], ["trending", "Em alta"], ["ended", "Encerradas"]] as const).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    className={desktopFilterClass}
+                    aria-pressed={desktopTopic === value}
+                    onClick={() => {
+                      if (value === "affinity") changeCloudScope("for-you");
+                      setDesktopTopic(value);
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {desktopTopic !== "ended" && (
+                <div role="group" aria-label="Exibição dos Cloudchats" className="flex gap-2">
+                  <button type="button" className={desktopFilterClass} aria-pressed={desktopView === "cards"} onClick={() => setDesktopView("cards")}>Cartões</button>
+                  <button type="button" className={desktopFilterClass} aria-pressed={desktopView === "list"} onClick={() => setDesktopView("list")}>Lista</button>
+                </div>
+              )}
+            </div>
+            {desktopTopic === "local" && !location && (
+              <Link href="/settings" className="mb-4 block text-sm text-purple-200">Informe sua localização no perfil para ver Cloudchats locais.</Link>
             )}
-            <DesktopCloudFeed
-              key={`${cloudScope}:${feedOrder}`}
-              clouds={activeClouds}
-              initialCloudId={requestedCloudId}
-              navigationTargetRef={navigationTargetRef}
-              scope={cloudScope}
-              order={feedOrder}
-              currentUserId={user?.id}
-              onEnter={enterConversation}
-              onDescription={(cloud) => {
-                const index = activeClouds.findIndex(
-                  (item) => item.id === cloud.id,
-                );
-                if (index >= 0) setCurrentCloudIndex(index);
-                setCloudDescriptionOpen(true);
-              }}
-              onReport={(cloud) => {
-                const index = activeClouds.findIndex(
-                  (item) => item.id === cloud.id,
-                );
-                if (index >= 0) setCurrentCloudIndex(index);
-                setCloudReportOpen(true);
-              }}
-              onDelete={deleteScheduledCloud}
-              onEdit={setEditingCloud}
-            />
+            {desktopTopic === "ended" ? (
+              desktopViewport && <ArchivedCloudchatFeed key={`${user?.id ?? "guest"}:${cloudScope}`} desktop scope={cloudScope} mobilePreview={false} />
+            ) : desktopView === "list" ? (
+              desktopViewport && <CloudchatList key={`${cloudScope}:${desktopFeedOrder}`} {...desktopFeedProps} desktop focusCloudId={null} onCreate={requestCreate} />
+            ) : (
+              <DesktopCloudFeed key={`${cloudScope}:${desktopFeedOrder}`} {...desktopFeedProps} currentUserId={user?.id} />
+            )}
           </main>
         </div>
       )}
@@ -5107,7 +5161,7 @@ function PageContent() {
         </div>
       )}
 
-      <MobileAppNav active="home" force={mobilePreview} minimal />
+      <MobileAppNav active="home" force={mobilePreview} minimal iconOnly />
 
       {authPromptOpen && (
         <GuestCloudSignupModal

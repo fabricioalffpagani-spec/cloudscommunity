@@ -50,8 +50,8 @@ export function ArchivedConversation({ cloudId }: { cloudId: string }) {
   const fromCloudchats = searchParams.get("from") === "cloudchats";
   const fromArchiveFeed = fromCloudchats || searchParams.get("from") === "read";
   const preview = searchParams.get("mobilePreview") === "1" ? "&mobilePreview=1" : "";
-  const cloudchatsHref = `/?topic=ended${preview}`;
   const readScope = searchParams.get("scope") === "following" ? "following" : "for-you";
+  const cloudchatsHref = `/?topic=ended${readScope === "following" ? "&scope=following" : ""}${preview}`;
   const { user } = useSessionUser();
   const [cloud, setCloud] = useState<ArchivePayload["cloud"] | null>(null);
   const [messages, setMessages] = useState<ArchivedMessage[]>([]);

@@ -1,8 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, within, waitFor } from "@testing-library/react";
 import MessagesPage from "../app/messages/page";
 
-const { params, router } = vi.hoisted(() => ({ params: new URLSearchParams("conversation=conversation-1"), router: { push: vi.fn(), replace: vi.fn() } }));
+const { params, router, socketOn } = vi.hoisted(() => ({
+  params: new URLSearchParams("conversation=conversation-1"),
+  router: { push: vi.fn(), replace: vi.fn() },
+  socketOn: vi.fn(),
+}));
 vi.mock("next/navigation", () => {
   return { useRouter: () => router, useSearchParams: () => params };
 });
@@ -43,7 +47,7 @@ vi.mock("../app/components/session-user", () => {
 });
 
 vi.mock("socket.io-client", () => ({
-  io: () => ({ connected: false, on: vi.fn(), emit: vi.fn(), removeAllListeners: vi.fn(), disconnect: vi.fn() }),
+  io: () => ({ connected: false, on: socketOn, emit: vi.fn(), removeAllListeners: vi.fn(), disconnect: vi.fn() }),
 }));
 
 const oldPin = {
@@ -64,6 +68,7 @@ const oldPin = {
 };
 
 beforeEach(() => {
+  socketOn.mockClear();
   for (const key of Array.from(params.keys())) params.delete(key);
   params.set("conversation", "conversation-1");
   window.matchMedia = vi.fn().mockReturnValue({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() });
@@ -84,6 +89,38 @@ beforeEach(() => {
     }
     return { ok: true, status: 200, json: async () => body };
   }));
+});
+
+it("abre a caixa de entrada sem carregar contatos seguidos e esconde conversas vazias", async () => {
+  params.delete("conversation");
+  const inboxUrl = "/api/direct-messages/conversations";
+  const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    if (String(input) !== inboxUrl) return Response.json({ ok: true });
+    return Response.json({ ok: true, conversations: [
+      {
+        id: "with-messages", participantOneId: "viewer", participantTwoId: "ana",
+        lastMessageAt: "2026-01-01T12:00:00Z", lastMessagePreview: "Oi, tudo bem?", unreadCount: 1,
+        participant: { id: "ana", username: "ana", displayName: "Ana", avatarUrl: null },
+      },
+      {
+        id: "empty", participantOneId: "viewer", participantTwoId: "bia",
+        lastMessageAt: null, lastMessagePreview: null, unreadCount: 0,
+        participant: { id: "bia", username: "bia", displayName: "Bia", avatarUrl: null },
+      },
+    ] });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  render(<MessagesPage />);
+  expect(await screen.findByRole("button", { name: /Ana.*Oi, tudo bem/ })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /Bia/ })).not.toBeInTheDocument();
+  expect(fetchMock.mock.calls.filter(([input]) => String(input).startsWith("/api/users/following"))).toHaveLength(0);
+
+  const onReady = socketOn.mock.calls.find(([event]) => event === "session:ready")?.[1];
+  expect(onReady).toBeTypeOf("function");
+  await act(async () => onReady());
+  expect(fetchMock.mock.calls.filter(([input]) => String(input) === inboxUrl)).toHaveLength(1);
+  await act(async () => onReady());
+  expect(fetchMock.mock.calls.filter(([input]) => String(input) === inboxUrl)).toHaveLength(2);
 });
 
 describe("direct message pins", () => {

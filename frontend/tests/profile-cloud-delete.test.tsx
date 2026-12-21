@@ -117,7 +117,14 @@ afterEach(() => vi.unstubAllGlobals());
 it("reproduz Sparks e abre e fecha uma sequência dentro do perfil", async () => {
   setup(true);
   const posts = await screen.findByRole("navigation", { name: "Publicações do perfil" });
-  fireEvent.click(within(posts).getByRole("button", { name: "Sparks" }));
+  for (const name of ["Cloudchats", "Sparks", "Sequências", "Republicados"]) {
+    const button = within(posts).getByRole("button", { name });
+    expect(button.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+    expect(button.textContent).toBe("");
+  }
+  const sparksTab = within(posts).getByRole("button", { name: "Sparks" });
+  fireEvent.click(sparksTab);
+  expect(sparksTab).toHaveAttribute("aria-pressed", "true");
   const sparks = await screen.findByRole("region", { name: "Sparks do perfil" });
   expect(await within(sparks).findByLabelText("Meu primeiro Spark")).toHaveAttribute("controls");
   expect(screen.getByRole("heading", { name: "Owner" })).toBeInTheDocument();

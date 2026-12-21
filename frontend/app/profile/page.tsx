@@ -31,6 +31,7 @@ import { NotificationsBell } from "../components/NotificationsPanel";
 import { ProfilePhotoCropper } from "../components/ProfilePhotoCropper";
 import { CLOUD_SECTIONS, formatCountdown, ProfileAvatar, ProfileCloudEntry, ShareIcon } from "./ProfilePresentation";
 import { BookmarkIcon } from "../components/ui-icons";
+import { ProfilePublicationNav, type ProfilePublication } from "./ProfilePublicationNav";
 import { ProfileSparks } from "./ProfileSparks";
 import { Sequences } from "../sparks/sequencias/Sequences";
 
@@ -376,7 +377,7 @@ export default function ProfilePage() {
   const [shareStatus, setShareStatus] = useState<"copied" | "failed" | null>(null);
   const [clouds, setClouds] = useState<ProfileCloud[]>([]);
   const [cloudFilter, setCloudFilter] = useState<"all" | "reclouds" | "invites">("all");
-  const [publication, setPublication] = useState<"clouds" | "sparks" | "sequences" | "reposts">("clouds");
+  const [publication, setPublication] = useState<ProfilePublication>("clouds");
   const [profileSequence, setProfileSequence] = useState<string | null>(null);
   const [reclouds, setReclouds] = useState<Recloud[]>([]);
   const [recloudsLoading, setRecloudsLoading] = useState(false);
@@ -777,15 +778,11 @@ export default function ProfilePage() {
         </section>
 
         <div className="mt-4 md:mt-8">
-          <nav aria-label="Publicações do perfil" className="grid grid-cols-4 border-b border-white/25 text-center text-[13px] sm:text-[15px] md:mb-4">
-            {([["clouds", "Cloudchats"], ["sparks", "Sparks"], ["sequences", "Sequências"], ["reposts", "Republicados"]] as const).map(([value, label]) => (
-              <button key={value} type="button" aria-pressed={publication === value} onClick={() => {
-                setPublication(value);
-                if (value === "clouds") setCloudFilter("all");
-                if (value !== "sequences") setProfileSequence(null);
-              }} className={`relative px-1 py-3 ${publication === value ? "font-bold after:absolute after:inset-x-[14%] after:bottom-[-1px] after:h-[3px] after:rounded-t after:bg-[#d889ff]" : "text-white/65 hover:text-white"}`}>{label}</button>
-            ))}
-          </nav>
+          <ProfilePublicationNav active={publication} onSelect={(value) => {
+            setPublication(value);
+            if (value === "clouds") setCloudFilter("all");
+            if (value !== "sequences") setProfileSequence(null);
+          }} />
           {(publication === "sparks" || publication === "reposts") ? <ProfileSparks key={user.id + ":" + publication} reposted={publication === "reposts"} /> : publication === "sequences" ? (
             <Sequences key={`${user.id}:${profileSequence ?? "list"}`} id={profileSequence} onlyMine onProfileSelection={setProfileSequence} />
           ) : <>

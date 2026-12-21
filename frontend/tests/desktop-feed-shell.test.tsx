@@ -259,6 +259,8 @@ describe("shared desktop feed shell", () => {
     expect(
       screen.getByRole("link", { name: "Sparks" }),
     ).toHaveAttribute("href", "/sparks");
+    expect(screen.getByRole("link", { name: "Sequências" })).toHaveAttribute("href", "/sparks/sequencias");
+    expect(screen.getByRole("link", { name: "Sticks" })).toHaveAttribute("href", "/sticks");
     expect(screen.queryByRole("link", { name: "Em Alta" })).toBeNull();
     expect(
       view.container.querySelector(".home-trending-more"),
@@ -279,6 +281,8 @@ describe("shared desktop feed shell", () => {
   it.each([
     "/meet",
     "/sparks",
+    "/sparks/sequencias",
+    "/sticks",
     "/trending",
     "/trending/tech",
     "/messages",
@@ -308,6 +312,11 @@ describe("shared desktop feed shell", () => {
       expect(view.container.querySelector(".desktop-core-frame")).toBeTruthy();
       expect(view.container.querySelector(".home-sidebar")).toBeTruthy();
       expect(view.container.querySelector(".home-trending")).toBeNull();
+      if (pathname === "/sticks" || pathname === "/sparks/sequencias") {
+        const current = pathname === "/sticks" ? "Sticks" : "Sequências";
+        expect(screen.getByRole("link", { name: current })).toHaveAttribute("aria-current", "page");
+        expect(screen.getByRole("link", { name: "Sparks" })).not.toHaveAttribute("aria-current");
+      }
       expect(
         screen.getByRole("button", { name: "Recolher menu lateral" }),
       ).toBeInTheDocument();

@@ -393,7 +393,7 @@ function SparkFeedCard({
       )}
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <button type="button" aria-pressed={engagement.interested} disabled={engagement.pending || engagement.closed || engagement.interested}
-          onClick={() => void engagement.update("discuss")} className="rounded-full border border-violet-300/60 bg-black/65 px-3 py-2 text-left text-xs font-semibold text-white hover:bg-violet-900 disabled:opacity-75">
+          onClick={() => void engagement.update("discuss")} className="min-h-10 rounded-full border border-white/20 bg-[#353535] px-4 py-2 text-left text-sm font-semibold text-white hover:bg-[#484848] disabled:opacity-75">
           {engagement.closed ? "Conversa encerrada" : "Eu conversaria sobre isso"}
         </button>
         {engagement.cloudId && engagement.interested && <Link href={"/cloud/" + engagement.cloudId + "?join=1"} className="rounded-full bg-violet-600 px-3 py-2 text-xs font-semibold text-white">Abrir Cloudchat</Link>}
@@ -412,13 +412,13 @@ function SparkFeedCard({
         {/* Desktop left panel: author & caption beside the 9:16 Spark */}
         <aside
           data-testid="spark-desktop-meta"
-          className={`hidden self-end pb-6 md:w-[200px] md:flex-col md:justify-end lg:w-[250px] xl:w-[280px] ${commentsOpen ? "" : "md:flex"}`}
+          className={`hidden shrink-0 self-end pb-6 md:w-[clamp(10rem,22cqw,17.5rem)] md:flex-col md:justify-end ${commentsOpen ? "" : "@min-[45rem]:flex"}`}
         >
           {authorMetaBlock}
         </aside>
 
         {/* 9:16 Video Container — fills mobile viewport above bottom nav; letterboxes non-9:16 videos in #1C1D22 */}
-        <div className="relative flex h-full w-full items-center justify-center overflow-hidden bg-[#1C1D22] md:aspect-[9/16] md:h-[min(calc(100dvh-5.5rem),820px)] md:w-auto md:max-w-[calc(100vw-28rem)] md:rounded-[24px] md:border md:border-white/[0.12] md:shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
+        <div className="relative flex h-full w-full items-center justify-center overflow-hidden bg-[#1C1D22] md:aspect-[9/16] md:h-[min(calc(100dvh-5.5rem),820px)] md:w-auto md:min-w-0 md:max-w-full md:rounded-[24px] md:border md:border-white/[0.12] md:shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
           <video
             ref={videoRef}
             src={spark.media.url}
@@ -481,7 +481,7 @@ function SparkFeedCard({
           )}
 
           {/* Mobile-only bottom gradient + author & caption overlay */}
-          <div className={`pointer-events-none absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/85 via-black/45 to-transparent px-4 pb-5 pt-20 pr-20 ${commentsOpen ? "" : "md:hidden"}`}>
+          <div className={`pointer-events-none absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/85 via-black/45 to-transparent px-4 pb-5 pt-20 pr-20 ${commentsOpen ? "" : "@min-[45rem]:hidden"}`}>
             <div className="pointer-events-auto">{authorMetaBlock}</div>
           </div>
 
@@ -492,7 +492,7 @@ function SparkFeedCard({
           )}
         </div>
 
-        <div className="absolute bottom-5 right-3 z-30 md:static md:self-end md:pb-6">{actionRail}</div>
+        <div className="absolute bottom-5 right-3 z-30 md:static md:shrink-0 md:self-end md:pb-6">{actionRail}</div>
       </div>
     </article>
   );
@@ -938,7 +938,7 @@ function SparksFeedContent() {
       ) : (
         <main
           ref={scrollerRef}
-          className={`sparks-feed-scroller h-[calc(100dvh-64px-env(safe-area-inset-bottom))] w-full snap-y snap-mandatory md:h-[100dvh] ${commentSpark ? "overflow-y-hidden md:min-w-0 md:flex-1" : "overflow-y-auto"}`}
+          className={`sparks-feed-scroller @container h-[calc(100dvh-64px-env(safe-area-inset-bottom))] w-full snap-y snap-mandatory md:h-[100dvh] ${commentSpark ? "overflow-y-hidden md:min-w-0 md:flex-1" : "overflow-y-auto"}`}
         >
           {sparks.map((spark) => (
             <SparkFeedCard

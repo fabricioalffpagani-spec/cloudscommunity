@@ -337,10 +337,14 @@ export function SequencePlayer({
             </form>
           )}
           {clipUrl && (
-            <button type="button" onClick={() => step(1)} className="pointer-events-auto mx-auto mt-1 flex min-h-8 items-center justify-center gap-2 px-2 text-xs text-white/80 hover:text-white" aria-label={index + 1 === queue.length ? "Concluir sequência" : "Próximo Spark"}>
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="m5 15 7-7 7 7" /></svg>
-              Deslize para o próximo
-            </button>
+            <div className="pointer-events-auto mx-auto mt-1 flex w-fit items-center gap-3">
+              {index > 0 && <button type="button" onClick={() => step(-1)} className="hidden min-h-8 rounded-full px-3 text-xs text-white/80 hover:bg-white/10 hover:text-white md:inline-flex md:items-center">Spark anterior</button>}
+              <button type="button" onClick={() => step(1)} className="flex min-h-8 items-center justify-center gap-2 rounded-full px-3 text-xs text-white/80 hover:bg-white/10 hover:text-white" aria-label={index + 1 === queue.length ? "Concluir sequência" : "Próximo Spark"}>
+                <svg className="md:hidden" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="m5 15 7-7 7 7" /></svg>
+                <span className="md:hidden">Deslize para o próximo</span>
+                <span className="hidden md:inline">{index + 1 === queue.length ? "Concluir sequência" : "Próximo Spark"}</span>
+              </button>
+            </div>
           )}
         </div>
       </div>

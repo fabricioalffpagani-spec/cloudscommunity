@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MessagesNavLink } from "../app/components/MessagesNavLink";
 import { MobileAppNav, useMobileFeedTabSwipe } from "../app/components/MobileAppChrome";
+import { MobileProfileLink } from "../app/components/MobileProfileLink";
 import { PwaInstallPrompt } from "../app/components/PwaInstallPrompt";
 import { installComposerPanLock } from "../app/lib/composer-pan-lock";
 
@@ -19,9 +20,10 @@ vi.mock("../app/components/session-user", () => ({
   SessionUserAvatar: () => null,
 }));
 
-function SwipeProbe({ enabled = true }: { enabled?: boolean }) {
+function SwipeProbe({ enabled = true, children }: { enabled?: boolean; children?: React.ReactNode }) {
   return <div data-testid="swipe" {...useMobileFeedTabSwipe(enabled)}>
     <dialog open><div data-testid="dialog-content" /></dialog>
+    {children}
   </div>;
 }
 
@@ -266,6 +268,28 @@ describe("mobile regressions", () => {
     swipe(feed, 80, 200);
     expect(navigation.push.mock.calls).toEqual([["/sparks"], ["/"]]);
     act(() => vi.advanceTimersByTime(400));
+  });
+
+  it("keeps the profile shortcut tappable during a feed swipe transition", () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("matchMedia", vi.fn().mockReturnValue({ matches: true }));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ unreadCount: 0 }) }));
+    const tapped = vi.fn();
+    render(
+      <SwipeProbe>
+        <div onClick={(event) => { tapped(event.defaultPrevented); event.preventDefault(); }}>
+          <MobileProfileLink force />
+        </div>
+      </SwipeProbe>,
+    );
+    const shortcut = screen.getByRole("link", { name: "Meu perfil" });
+    expect(shortcut).toHaveAttribute("href", "/profile");
+    swipe(shortcut, 200, 80);
+    expect(navigation.push).not.toHaveBeenCalled();
+    swipe(screen.getByTestId("swipe"), 200, 80);
+    expect(navigation.push).toHaveBeenCalledWith("/sparks");
+    fireEvent.click(shortcut);
+    expect(tapped).toHaveBeenCalledWith(false);
   });
 
   it("swipes left from Sparks to Sequências and right to return", () => {

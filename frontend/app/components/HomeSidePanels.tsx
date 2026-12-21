@@ -31,7 +31,7 @@ type TrendingCloud = {
   hypesCount: number;
 };
 
-function NavIcon({ name }: { name: "home" | "people" | "sparks" }) {
+function NavIcon({ name }: { name: "home" | "people" | "sparks" | "sequences" | "sticks" }) {
   const path = {
     home: (
       <>
@@ -45,7 +45,9 @@ function NavIcon({ name }: { name: "home" | "people" | "sparks" }) {
         <path d="M4 21a8 8 0 0 1 16 0" />
       </>
     ),
-    sparks: <path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z" />,
+    sparks: <path d="M6 19h12a4.7 4.7 0 0 0 .3-9.4 6.4 6.4 0 0 0-12.6 0A4.7 4.7 0 0 0 6 19Z M10.5 10.5l4.5 2.8-4.5 2.7Z" />,
+    sequences: <path d="M6 4h12 M4 7h16 M5 10h14a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2Z M10 12.5l4 2.5-4 2.5Z" />,
+    sticks: <path d="M14 19H6a4.7 4.7 0 0 1-.3-9.4 6.4 6.4 0 0 1 12.6 0 4.7 4.7 0 0 1 3.7 5.2L17 19Z M14 19v-2.2a2 2 0 0 1 2-2h6" />,
   }[name];
   return (
     <svg
@@ -153,7 +155,9 @@ export function HomeSidebar({
   const isHomeActive = pathname === "/" || pathname === "/read";
   const isMessagesActive = pathname.startsWith("/messages");
   const isMeetActive = pathname === "/meet";
-  const isSparksActive = pathname.startsWith("/sparks");
+  const isSequencesActive = pathname === "/sparks/sequencias" || pathname.startsWith("/sparks/sequencias/");
+  const isSparksActive = !isSequencesActive && (pathname === "/sparks" || pathname.startsWith("/sparks/"));
+  const isSticksActive = pathname === "/sticks" || pathname.startsWith("/sticks/");
   const isProfileActive = pathname === "/profile";
   const isSettingsActive = pathname.startsWith("/settings");
 
@@ -266,6 +270,26 @@ export function HomeSidebar({
           >
             <NavIcon name="sparks" />
             <span className="home-sidebar-label">Sparks</span>
+          </Link>
+          <Link
+            href="/sparks/sequencias"
+            aria-label="Sequências"
+            title="Sequências"
+            aria-current={isSequencesActive ? "page" : undefined}
+            className={`home-sidebar-link ${isSequencesActive ? "home-sidebar-link-active" : ""}`}
+          >
+            <NavIcon name="sequences" />
+            <span className="home-sidebar-label">Sequências</span>
+          </Link>
+          <Link
+            href="/sticks"
+            aria-label="Sticks"
+            title="Sticks"
+            aria-current={isSticksActive ? "page" : undefined}
+            className={`home-sidebar-link ${isSticksActive ? "home-sidebar-link-active" : ""}`}
+          >
+            <NavIcon name="sticks" />
+            <span className="home-sidebar-label">Sticks</span>
           </Link>
           <button
             type="button"

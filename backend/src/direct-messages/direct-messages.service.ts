@@ -30,12 +30,6 @@ type ConversationWithRelations = Prisma.ConversationGetPayload<{
   include: {
     participantOne: { include: { profile: true } };
     participantTwo: { include: { profile: true } };
-    lastMessage: {
-      include: {
-        sender: { include: { profile: true } };
-        mediaAsset: true;
-      };
-    };
   };
 }>;
 
@@ -146,19 +140,20 @@ export class DirectMessagesService {
   async listConversations(
     userId: string,
   ): Promise<DirectConversationPayload[]> {
-    const conversations = await this.prisma.conversation.findMany({
-      where: {
-        deletedAt: null,
-        OR: [{ participantOneId: userId }, { participantTwoId: userId }],
-      },
-      orderBy: [{ lastMessageAt: 'desc' }, { updatedAt: 'desc' }],
-      include: this.conversationInclude(),
-    });
-
-    const blocks = await this.prisma.userBlock.findMany({
-      where: { OR: [{ blockerId: userId }, { blockedId: userId }] },
-      select: { blockerId: true, blockedId: true },
-    });
+    const [conversations, blocks] = await Promise.all([
+      this.prisma.conversation.findMany({
+        where: {
+          deletedAt: null,
+          OR: [{ participantOneId: userId }, { participantTwoId: userId }],
+        },
+        orderBy: [{ lastMessageAt: 'desc' }, { updatedAt: 'desc' }],
+        include: this.conversationInclude(),
+      }),
+      this.prisma.userBlock.findMany({
+        where: { OR: [{ blockerId: userId }, { blockedId: userId }] },
+        select: { blockerId: true, blockedId: true },
+      }),
+    ]);
     return conversations.map((conversation) => {
       const peerId = this.getPeerId(conversation, userId);
       const block = blocks.find(
@@ -1079,12 +1074,6 @@ export class DirectMessagesService {
     return {
       participantOne: { include: { profile: true } },
       participantTwo: { include: { profile: true } },
-      lastMessage: {
-        include: {
-          sender: { include: { profile: true } },
-          mediaAsset: true,
-        },
-      },
     } as const;
   }
 

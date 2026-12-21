@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { StickerIcon } from "./ui-icons";
 import { LongPressHint } from "./LongPressHint";
 import { MessagesNavLink } from "./MessagesNavLink";
 
@@ -107,7 +106,7 @@ export function useMobileFeedTabSwipe(enabled = true) {
       start.current = null;
     },
     onClickCapture: (event: React.MouseEvent<HTMLElement>) => {
-      if (!swipeHandled.current) return;
+      if (!swipeHandled.current || blocksFeedSwipe(event.target)) return;
       event.preventDefault();
       event.stopPropagation();
     },
@@ -200,6 +199,15 @@ function SparkIcon() {
     >
       <path d="M6 19h12a4.7 4.7 0 0 0 .3-9.4 6.4 6.4 0 0 0-12.6 0A4.7 4.7 0 0 0 6 19Z" />
       <path d="m10.25 9.75 5.25 3.05-5.25 3.05Z" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+function SticksIcon() {
+  return (
+    <svg viewBox="0 0 24 22" width="24" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M14 19H6a4.7 4.7 0 0 1-.3-9.4 6.4 6.4 0 0 1 12.6 0 4.7 4.7 0 0 1 3.7 5.2L17 19Z" />
+      <path d="M14 19v-2.2a2 2 0 0 1 2-2h6" />
     </svg>
   );
 }
@@ -367,7 +375,7 @@ function MobileAppNavContent({
         aria-current={isActive("sticks") ? "page" : undefined}
         className={`flex flex-col items-center justify-center gap-1 py-1 transition hover:text-[#C084FC] ${color("sticks")}`}
       >
-        <StickerIcon s={24} />
+        <SticksIcon />
         {!iconOnly && <span className="text-[11px] font-semibold leading-none">Sticks</span>}
       </Link>
       {!minimal && <Link

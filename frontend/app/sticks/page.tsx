@@ -170,7 +170,7 @@ function SticksContent() {
 
   return (
     <div className="min-h-dvh bg-black text-white">
-      <main className="mx-auto max-w-3xl px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))]">
+      <main className={`mx-auto px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] ${mobilePreview ? "max-w-[430px]" : "max-w-6xl md:px-8 md:pb-12 md:pt-8"}`}>
         <header className="mb-5 flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
             {packId && <Link href={basePath} aria-label="Voltar para Sticks" className="grid size-10 shrink-0 place-items-center rounded-xl hover:bg-white/10"><ArrowLeftIcon /></Link>}
@@ -182,7 +182,7 @@ function SticksContent() {
         {!selected && !confirmPackRemoval && <div className="mb-3 space-y-1">{notices}</div>}
 
         {!packId && <>
-          <div className="mb-4 grid grid-cols-2 gap-2">
+          <div className={`mb-4 grid grid-cols-2 gap-2 ${mobilePreview ? "" : "md:flex md:justify-end"}`}>
             {memberId ? <>
               <button type="button" className={primaryAction + " flex items-center justify-center gap-1.5"} onClick={() => setEditor("sticker")}><PlusIcon />Criar figurinha</button>
               <button type="button" disabled={busy} onClick={() => fileInput.current?.click()} className={secondaryAction}>Importar</button>
@@ -245,7 +245,7 @@ function SticksContent() {
             <button type="submit" aria-label="Buscar" className="grid size-11 shrink-0 place-items-center rounded-xl bg-violet-600"><SearchIcon s={21} /></button>
           </form> : <button type="button" className={primaryAction + " mb-4"} onClick={() => setEditor("pack")}>Criar pacote</button>}
           {directory ? <>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <div className={`grid grid-cols-2 gap-3 ${mobilePreview ? "" : "sm:grid-cols-3 xl:grid-cols-4"}`}>
               {directory.packs.map((item) => <Link key={item.id} href={packPath(item.id)} className="min-w-0 rounded-2xl border border-white/10 bg-[#16131b] p-3 hover:border-violet-500">
                 <div className="mb-2 grid aspect-[4/3] place-items-center overflow-hidden rounded-xl bg-violet-500/10 text-violet-300">
                   {item.coverUrl ? <StickerImage sticker={{ id: item.id, mediaUrl: item.coverUrl }} /> : <StickerIcon s={38} />}

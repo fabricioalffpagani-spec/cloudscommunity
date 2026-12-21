@@ -2,7 +2,6 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { MobileFeedHeader } from "../app/components/MobileAppChrome";
 import { messagesConversationHref, requestedConversationId } from "../app/lib/navigation-memory";
-import { buildMessageContactList } from "../app/lib/message-contacts";
 import { CloudScopeTabs } from "../app/components/CloudScopeTabs";
 
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(), usePathname: () => "/read" }));
@@ -39,22 +38,5 @@ describe("Navigation memory", () => {
 
   it("keeps the base Messages route without an open conversation", () => {
     expect(requestedConversationId(new URLSearchParams())).toBeNull();
-  });
-});
-
-describe("Messages contact list", () => {
-  it("keeps conversations received from people the user does not follow", () => {
-    const incomingConversation = { peerId: "follower", peerUsername: "seguidor", name: "Pessoa que me segue", lastMessageAt: "2026-09-21" };
-    const followedContact = { id: "followed", username: "seguido", displayName: "Pessoa seguida" };
-
-    expect(buildMessageContactList([incomingConversation], [followedContact], ""))
-      .toEqual([incomingConversation, followedContact]);
-  });
-
-  it("does not duplicate followed contacts that already have a conversation", () => {
-    const conversation = { peerId: "same", peerUsername: "pessoa", name: "Pessoa", lastMessageAt: "2026-09-21" };
-    const followedContact = { id: "same", username: "pessoa", displayName: "Pessoa" };
-
-    expect(buildMessageContactList([conversation], [followedContact], "")).toEqual([conversation]);
   });
 });

@@ -162,11 +162,11 @@ export function Sequences({ id, onlyMine, initialSpark, initialComment, onProfil
   return <>
     {!id ? <div {...mobileFeedTabSwipe} className={onProfileSelection ? "bg-black text-white" : "min-h-dvh bg-black pb-24 pt-[max(1rem,env(safe-area-inset-top))] text-white [touch-action:pan-y_pinch-zoom]"}>
       {!onProfileSelection && <SequenceTabs active="sequences" />}
-      <Content className="mx-auto max-w-3xl px-4 pt-6">
+      <Content className={`mx-auto px-4 pt-6 ${onProfileSelection ? "max-w-3xl" : "max-w-6xl md:px-8 md:pt-8"}`}>
         {!modal && alert}
         {!loaded && <p role="status">Carregando sequências…</p>}
         <header className="mb-8 flex items-start justify-between gap-3">
-          {onProfileSelection ? <h2 className="text-lg font-bold">{onlyMine ? "Minhas sequências" : "Sequências do perfil"}</h2> : <h1 className="max-w-[17rem] text-2xl font-bold leading-tight">{onlyMine ? "Minhas sequências" : "Assista sequências de seus amigos"}</h1>}
+          {onProfileSelection ? <h2 className="text-lg font-bold">{onlyMine ? "Minhas sequências" : "Sequências do perfil"}</h2> : <h1 className="max-w-[17rem] text-2xl font-bold leading-tight md:max-w-none">{onlyMine ? "Minhas sequências" : "Assista sequências de seus amigos"}</h1>}
           {(!onProfileSelection || onlyMine) && <button type="button" aria-label="Criar sequência" aria-expanded={modal === "create"} aria-controls="sequence-creation" className="size-11 shrink-0 rounded-full bg-white/10 text-2xl" onClick={() => { if (requireAccount()) setModal("create"); }}>+</button>}
         </header>
         {modal === "create" && (
@@ -181,7 +181,7 @@ export function Sequences({ id, onlyMine, initialSpark, initialComment, onProfil
             </div>
           </section>
         )}
-        <div className="grid grid-cols-3 gap-x-2 gap-y-8 sm:gap-y-10">
+        <div className={`grid grid-cols-3 gap-x-2 gap-y-8 sm:gap-y-10 ${onProfileSelection ? "" : "md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6"}`}>
           {display.map(item => {
             const label = item.title + (item.recommended ? ", recomendada" : "");
             const itemClass = "flex min-w-0 flex-col items-center text-center";
