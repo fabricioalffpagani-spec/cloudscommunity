@@ -10,6 +10,7 @@ import { SticksService } from './sticks.service';
 
 const packId = '11111111-1111-4111-8111-111111111111';
 const stickerId = '22222222-2222-4222-8222-222222222222';
+const ownerId = '33333333-3333-4333-8333-333333333333';
 const mediaUrl = 'data:image/gif;base64,R0lGODlh';
 
 function setup() {
@@ -102,4 +103,38 @@ it('adiciona o pacote visível à biblioteca dos chats de forma idempotente', as
     data: [{ userId: 'viewer', mediaUrl, contentHash: 'hash' }],
     skipDuplicates: true,
   });
+});
+
+it('filtra os pacotes do perfil por autor, publicação e privacidade', async () => {
+  const { service, prisma } = setup();
+  await service.list('token', true, undefined, 12, ownerId);
+  const visibility = {
+    ownerId,
+    isPublic: true,
+    entries: { some: {} },
+    owner: {
+      blockedUsers: { none: { blockedId: 'viewer' } },
+      blockedByUsers: { none: { blockerId: 'viewer' } },
+      OR: [
+        { profile: { is: { isPrivate: false } } },
+        { id: 'viewer' },
+        { followers: { some: { followerId: 'viewer' } } },
+      ],
+    },
+  };
+  const [list] = prisma.stickerPack.findMany.mock.calls[0] as [
+    Prisma.StickerPackFindManyArgs,
+  ];
+  expect(list).toMatchObject({ where: visibility, skip: 12 });
+  await expect(service.detail('token', packId, ownerId)).rejects.toThrow(
+    NotFoundException,
+  );
+  const [detail] = prisma.stickerPack.findFirst.mock.calls[0] as [
+    Prisma.StickerPackFindFirstArgs,
+  ];
+  expect(detail.where).toMatchObject({ id: packId, ...visibility });
+  await expect(service.list(null, false, undefined, 0, '')).rejects.toThrow(
+    BadRequestException,
+  );
+  expect(prisma.stickerPack.findMany).toHaveBeenCalledTimes(1);
 });

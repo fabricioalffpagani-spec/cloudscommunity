@@ -33,6 +33,7 @@ import { CLOUD_SECTIONS, formatCountdown, ProfileAvatar, ProfileCloudEntry, Shar
 import { BookmarkIcon } from "../components/ui-icons";
 import { ProfilePublicationNav, type ProfilePublication } from "./ProfilePublicationNav";
 import { ProfileSparks } from "./ProfileSparks";
+import { ProfileSticks } from "./ProfileSticks";
 import { Sequences } from "../sparks/sequencias/Sequences";
 
 function GearIcon({ s = 15 }: { s?: number }) {
@@ -785,7 +786,7 @@ export default function ProfilePage() {
           }} />
           {(publication === "sparks" || publication === "reposts") ? <ProfileSparks key={user.id + ":" + publication} reposted={publication === "reposts"} /> : publication === "sequences" ? (
             <Sequences key={`${user.id}:${profileSequence ?? "list"}`} id={profileSequence} onlyMine onProfileSelection={setProfileSequence} />
-          ) : <>
+          ) : publication === "sticks" ? <ProfileSticks key={user.id} ownerId={user.id} /> : <>
           <div className="hidden md:block">
             <div role="tablist" aria-label="Conteúdo do perfil" className="mb-6 flex justify-center gap-2">
               {([["all", "Minhas Clouds"], ["reclouds", "Reclouds"], ["invites", "Meus Convites"]] as const).map(([value, label]) => (

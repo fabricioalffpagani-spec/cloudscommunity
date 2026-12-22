@@ -374,21 +374,17 @@ textarea {
   display: none;
 }
 
-.home-desktop-layout {
-  display: none;
-}
 .desktop-core-sidebar {
   display: none;
 }
 .desktop-feed-sidebar,
-.desktop-feed-trending,
-.read-desktop-header {
+.desktop-feed-trending {
   display: none;
 }
 
 @media (min-width: 768px) {
-  html:has(.desktop-feed-frame) {
-    scrollbar-gutter: stable;
+  html:has(.desktop-feed-content .home-page-shell) {
+    overflow-y: hidden;
   }
   .desktop-feed-frame {
     display: grid;
@@ -421,34 +417,14 @@ textarea {
     display: block;
     min-width: 0;
   }
-  .desktop-feed-trending {
-    display: block;
-    min-width: 0;
-  }
   .desktop-feed-content,
   .desktop-core-content {
     min-width: 0;
     width: 100%;
   }
-  .desktop-feed-frame .home-desktop-layout {
-    display: block;
-    width: 100%;
-    padding: 0;
-    margin: 0;
-  }
-  .home-page-shell:has(.home-desktop-layout) {
-    height: auto;
-    min-height: 100dvh;
-    overflow: visible;
-  }
-  .home-desktop-layout {
-    display: grid;
-    grid-template-columns: 228px minmax(0, 1fr);
-    gap: clamp(16px, 2vw, 32px);
-    width: min(100%, 1500px);
-    margin: 0 auto;
-    padding: 0 clamp(16px, 2vw, 32px);
-    align-items: start;
+  .desktop-cloudchat-scroller {
+    scrollbar-gutter: stable;
+    padding-inline-end: .5rem;
   }
   .home-sidebar {
     position: sticky;
@@ -492,16 +468,19 @@ textarea {
   .home-sidebar-brand [aria-label="Clouds Community"] span span:first-child {
     font-size: 24px;
   }
+  .home-sidebar-brand [aria-label="Clouds Community"] span span:last-child {
+    padding-inline-start: 0;
+  }
   .home-sidebar-toggle {
     position: absolute;
-    top: 26px;
-    right: -16px;
+    top: 30px;
+    right: -13px;
     z-index: 45;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 32px;
-    height: 32px;
+    width: 26px;
+    height: 26px;
     border-radius: 9999px;
     border: 1px solid rgb(255 255 255 / 24%);
     background: #0b061d;
@@ -573,8 +552,7 @@ textarea {
     width: 22px;
     height: 22px;
   }
-  .home-sidebar-publish,
-  .home-composer-publish {
+  .home-sidebar-publish {
     display: flex;
     align-items: center;
     justify-content: center;
@@ -606,8 +584,7 @@ textarea {
     object-fit: contain;
     filter: drop-shadow(0 0 0.2px white);
   }
-  .home-sidebar-publish:hover,
-  .home-composer-publish:hover {
+  .home-sidebar-publish:hover {
     background: #a855f7;
   }
   .home-sidebar-people {
@@ -695,9 +672,6 @@ textarea {
     overflow: visible;
     padding: 18px 0 60px;
   }
-  .read-desktop-header {
-    display: block;
-  }
   .read-main {
     display: block;
     overflow: visible;
@@ -773,169 +747,15 @@ textarea {
     position: fixed;
     right: 18px;
   }
-  .home-desktop-center {
-    min-width: 0;
-    padding: 18px 0 60px;
-  }
-  .home-desktop-search {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    width: 100%;
-    border: 1px solid rgb(255 255 255 / 9%);
-    border-radius: 999px;
-    background: rgb(255 255 255 / 5%);
-    padding: 10px 16px;
-    text-align: left;
-    font-size: 14px;
-    color: rgb(255 255 255 / 55%);
-  }
-  .home-desktop-search:hover {
-    border-color: rgb(168 85 247 / 45%);
-  }
-  .home-desktop-tabs {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    margin: 18px 0;
-    border-bottom: 1px solid rgb(255 255 255 / 9%);
-  }
-  .home-desktop-tabs nav {
-    display: flex;
-    gap: 20px;
-    white-space: nowrap;
-    font-size: 14px;
-  }
-  .home-desktop-tabs nav > * {
-    padding: 0 0 13px;
-    color: rgb(255 255 255 / 55%);
-  }
-  .home-desktop-tabs nav > [aria-current] {
-    color: #c084fc;
-    border-bottom: 2px solid #a855f7;
-  }
-  .home-desktop-tabs > div {
-    width: auto;
-    padding: 0 0 10px;
-  }
-  .home-composer {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    margin-bottom: 20px;
-    border-bottom: 1px solid rgb(255 255 255 / 9%);
-    padding: 10px 0 20px;
-  }
-  .home-composer-prompt {
-    flex: 1;
-    min-width: 0;
-    text-align: left;
-    font-size: 15px;
-    color: rgb(255 255 255 / 70%);
-  }
-  .home-composer-publish {
-    flex: none;
-    padding: 9px 18px;
-    font-size: 13px;
-  }
-  .home-desktop-center .desktop-cloud-feed {
-    height: auto;
-    overflow: visible;
-    scroll-behavior: auto;
-  }
-  .home-desktop-center .cloud-feed-scroller {
-    padding: 0;
-    scroll-snap-type: none;
-    overscroll-behavior-y: auto;
-  }
-  .home-desktop-center .desktop-cloud-feed [data-cloud-page] {
-    margin-bottom: 16px;
-    border: 1px solid rgb(255 255 255 / 9%);
-    border-radius: 18px;
-    background: rgb(16 8 40 / 80%);
-    overflow: visible;
-  }
-  .home-desktop-center .talk-card-header {
-    padding: 18px 20px 10px;
-  }
-  .home-desktop-center .talk-card-avatar {
-    width: 46px;
-    height: 46px;
-  }
-  .home-desktop-center .talk-card-header p:first-child {
-    font-size: 15px;
-  }
-  .home-desktop-center .talk-card-header p:last-child {
-    font-size: 12px;
-  }
-  .home-desktop-center .talk-card-header button img,
-  .home-desktop-center .talk-card-header button > span {
-    width: 30px;
-    height: 30px;
-  }
-  .home-desktop-center .talk-card-title {
-    display: block;
-    padding: 10px 20px 16px;
-    text-align: left;
-  }
-  .home-desktop-center .talk-card-title h2 {
-    max-width: 100%;
-    font-size: clamp(19px, 2vw, 26px);
-    line-height: 1.35;
-  }
-  .home-desktop-center [data-cloud-media] {
-    position: relative;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: calc(100% - 40px);
-    aspect-ratio: 16 / 9;
-    margin: 0 20px 16px;
-    overflow: hidden;
-    border: 1px solid rgb(255 255 255 / 9%);
-    border-radius: 14px;
-    background-color: #1c1d22;
-  }
-  .home-desktop-center [data-cloud-media] img,
-  .home-desktop-center [data-cloud-media] video {
-    display: block;
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
-    object-position: center;
-  }
-  .home-desktop-center .talk-card-actions {
-    padding: 10px 20px 18px;
-    border-top: 1px solid rgb(255 255 255 / 7%);
-  }
-  .home-desktop-center .talk-card-countdown {
-    padding: 6px 10px;
-    font-size: 13px;
-  }
-  .home-desktop-center .talk-card-actions button {
-    padding-top: 7px;
-    padding-bottom: 7px;
-  }
-  .home-desktop-center
-    .desktop-cloud-feed
-    article
-    > a[aria-label^="Ver perfil"] {
-    left: 20px;
-    top: 18px;
-    width: min(240px, 55%);
-    height: 48px;
-  }
-  .home-desktop-center [data-testid="cloud-feed-navigation"] {
-    position: fixed;
-    right: 18px;
-  }
   .home-trending {
     display: none;
-    position: sticky;
-    top: 18px;
-    padding-top: 18px;
+    max-height: 100dvh;
+    overflow-y: auto;
+    scrollbar-width: none;
+    padding-block: 18px;
+  }
+  .home-trending::-webkit-scrollbar {
+    display: none;
   }
   .home-trending-card {
     border: 1px solid rgb(255 255 255 / 8%);
@@ -991,15 +811,10 @@ textarea {
   }
   .desktop-feed-trending {
     display: block;
-  }
-  .home-desktop-layout {
-    grid-template-columns: 228px minmax(0, 1fr) minmax(245px, 285px);
+    min-width: 0;
   }
   .home-trending {
     display: block;
-  }
-  .home-desktop-center [data-testid="cloud-feed-navigation"] {
-    right: max(300px, calc((100vw - 1500px) / 2 + 300px));
   }
 }
 

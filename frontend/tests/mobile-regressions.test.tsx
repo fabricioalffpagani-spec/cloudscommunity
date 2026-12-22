@@ -100,6 +100,7 @@ describe("mobile regressions", () => {
     expect(links[3]).toHaveClass("bg-[#9333EA]");
     expect(links[1]).toHaveAttribute("href", "/sparks");
     expect(links[2]).toHaveAttribute("href", "/sticks");
+    expect(links[2].querySelector('[aria-hidden="true"]')).toHaveStyle({ maskImage: "url(/sticks-icon.png)" });
     expect(links[1].querySelectorAll("svg path")).toHaveLength(2);
     expect(links[1].querySelector('svg path[fill="currentColor"]')).toBeInTheDocument();
   });

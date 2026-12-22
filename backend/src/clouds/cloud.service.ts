@@ -18,6 +18,7 @@ import { Resend } from 'resend';
 import { AuthService } from '../auth/auth.service';
 import { PrismaService } from '../infrastructure/prisma/prisma.service';
 import { PushNotificationsService } from '../infrastructure/push/push-notifications.service';
+import { visibleSparkProfile } from '../sparks/spark-profile-visibility';
 import { CloudMediaStorageService } from './cloud-media-storage.service';
 import { CloudTopicClassifierService } from './topic-classification/cloud-topic-classifier.service';
 import { TOPIC_DEFINITIONS } from './topic-classification/topic-classification.config';
@@ -302,6 +303,75 @@ export class CloudService {
           id,
           name: TOPIC_DEFINITIONS[id as TopicId].publicName,
         })),
+    };
+  }
+
+  async listTrendingClouds(token: string | null) {
+    const [session] = await Promise.all([
+      this.authService.resolveSession(token),
+      this.expireDueClouds(),
+    ]);
+    const viewerId = session?.user.id ?? null;
+    const now = new Date();
+    const where: Prisma.CloudWhereInput = {
+      deletedAt: null,
+      visibility: CloudVisibility.public,
+      status: CloudStatus.active,
+      acceptingMembers: true,
+      hypes: { some: {} },
+      AND: [
+        { OR: [{ startedAt: { lte: now } }, { startedAt: null }] },
+        { OR: [{ scheduledAt: { lte: now } }, { scheduledAt: null }] },
+        { OR: [{ endedAt: { gt: now } }, { endedAt: null }] },
+      ],
+      author: visibleSparkProfile(viewerId),
+      ...(viewerId ? { bans: { none: { userId: viewerId } } } : {}),
+    };
+    const [clouds, totalActiveClouds] = await Promise.all([
+      this.prisma.cloud.findMany({
+        where,
+        orderBy: [
+          { hypes: { _count: 'desc' } },
+          { createdAt: 'desc' },
+          { id: 'asc' },
+        ],
+        take: 25,
+        select: {
+          id: true,
+          title: true,
+          duration: true,
+          author: {
+            select: {
+              profile: {
+                select: {
+                  displayName: true,
+                  username: true,
+                  avatarUrl: true,
+                  location: true,
+                },
+              },
+            },
+          },
+          _count: {
+            select: { hypes: true, members: { where: { leftAt: null } } },
+          },
+        },
+      }),
+      this.prisma.cloud.count({ where }),
+    ]);
+    return {
+      ok: true,
+      clouds: clouds.map(({ author, _count, ...cloud }, index) => ({
+        ...cloud,
+        author: author.profile
+          ? { ...author.profile, name: author.profile.displayName }
+          : undefined,
+        rank: index + 1,
+        hypesCount: _count.hypes,
+        membersCount: _count.members,
+      })),
+      totalActiveClouds,
+      nearbyUnavailable: false,
     };
   }
 

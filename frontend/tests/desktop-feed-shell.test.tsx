@@ -1,9 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  DesktopCoreNavigation,
-  DesktopFeedHeader,
-} from "../app/components/HomeSidePanels";
+import { DesktopCoreNavigation } from "../app/components/HomeSidePanels";
 
 const route = vi.hoisted(() => ({ pathname: "/" }));
 vi.mock("next/navigation", () => ({
@@ -86,9 +83,9 @@ describe("shared desktop feed shell", () => {
       </DesktopCoreNavigation>,
     );
     expect(await screen.findByText("Bia")).toBeInTheDocument();
-    expect(
-      await screen.findByText("Assunto real da consulta"),
-    ).toBeInTheDocument();
+    const highlight = await screen.findByRole("link", { name: /Assunto real da consulta/ });
+    expect(highlight).toHaveAttribute("href", "/cloud/cloud-1?join=1");
+    expect(highlight).toHaveTextContent("3 hypes");
     expect(screen.getByText("@vicente")).toBeInTheDocument();
     expect(screen.queryByText("@@vicente")).not.toBeInTheDocument();
     const sidebar = view.container.querySelector(".home-sidebar");
@@ -116,44 +113,6 @@ describe("shared desktop feed shell", () => {
     expect(view.container.querySelector(".home-sidebar")).toBe(sidebar);
     expect(view.container.querySelector(".home-trending")).toBe(trending);
     expect(fetchMock).toHaveBeenCalledTimes(2);
-  });
-
-  it("uses the same controls for both feed tabs", () => {
-    const onScopeChange = vi.fn();
-    const onSearch = vi.fn();
-    const view = render(
-      <DesktopFeedHeader
-        active="live"
-        scope="for-you"
-        onScopeChange={onScopeChange}
-        onSearch={onSearch}
-      />,
-    );
-    expect(
-      screen.getByRole("link", { name: "Converse ao vivo" }),
-    ).toHaveAttribute("aria-current", "page");
-    expect(screen.getByRole("tab", { name: "For You" })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
-    view.rerender(
-      <DesktopFeedHeader
-        active="read"
-        scope="for-you"
-        onScopeChange={onScopeChange}
-        onSearch={onSearch}
-      />,
-    );
-    expect(
-      screen.getByRole("link", { name: "Leia conversas" }),
-    ).toHaveAttribute("aria-current", "page");
-    expect(
-      screen.getByRole("button", { name: "Buscar Clouds, pessoas ou temas" }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "For You" })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
   });
 
   it("toggles sidebar between expanded and icon-only collapsed states and persists preference", async () => {
@@ -259,8 +218,10 @@ describe("shared desktop feed shell", () => {
     expect(
       screen.getByRole("link", { name: "Sparks" }),
     ).toHaveAttribute("href", "/sparks");
-    expect(screen.getByRole("link", { name: "Sequências" })).toHaveAttribute("href", "/sparks/sequencias");
-    expect(screen.getByRole("link", { name: "Sticks" })).toHaveAttribute("href", "/sticks");
+    expect(screen.queryByRole("link", { name: "Sequências" })).not.toBeInTheDocument();
+    const sticksLink = screen.getByRole("link", { name: "Sticks" });
+    expect(sticksLink).toHaveAttribute("href", "/sticks");
+    expect(sticksLink.querySelector('[aria-hidden="true"]')).toHaveStyle({ maskImage: "url(/sticks-icon.png)" });
     expect(screen.queryByRole("link", { name: "Em Alta" })).toBeNull();
     expect(
       view.container.querySelector(".home-trending-more"),
@@ -313,9 +274,9 @@ describe("shared desktop feed shell", () => {
       expect(view.container.querySelector(".home-sidebar")).toBeTruthy();
       expect(view.container.querySelector(".home-trending")).toBeNull();
       if (pathname === "/sticks" || pathname === "/sparks/sequencias") {
-        const current = pathname === "/sticks" ? "Sticks" : "Sequências";
+        const current = pathname === "/sticks" ? "Sticks" : "Sparks";
         expect(screen.getByRole("link", { name: current })).toHaveAttribute("aria-current", "page");
-        expect(screen.getByRole("link", { name: "Sparks" })).not.toHaveAttribute("aria-current");
+        expect(screen.queryByRole("link", { name: "Sequências" })).not.toBeInTheDocument();
       }
       expect(
         screen.getByRole("button", { name: "Recolher menu lateral" }),

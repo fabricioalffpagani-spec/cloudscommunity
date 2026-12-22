@@ -5,11 +5,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { CloudScope } from "./CloudScopeTabs";
 import { requestReadFeed, type ReadFeedPage } from "../lib/cloud-read-feed";
 import { CloudchatRowContent } from "./CloudchatRowContent";
+import { ReadFeed } from "./ReadFeed";
 
-export function ArchivedCloudchatFeed({ mobilePreview, desktop = false, scope = "for-you" }: {
+export function ArchivedCloudchatFeed({ mobilePreview, desktop = false, scope = "for-you", initialCloudId, currentUserId }: {
   mobilePreview: boolean;
   desktop?: boolean;
   scope?: CloudScope;
+  initialCloudId?: string | null;
+  currentUserId?: string;
 }) {
   const [page, setPage] = useState<ReadFeedPage | null>(null);
   const [loading, setLoading] = useState(true);
@@ -48,16 +51,44 @@ export function ArchivedCloudchatFeed({ mobilePreview, desktop = false, scope = 
 
   const query = new URLSearchParams({ from: "cloudchats" });
   if (mobilePreview) query.set("mobilePreview", "1");
-  if (desktop && scope === "following") query.set("scope", scope);
+  if (scope === "following") query.set("scope", scope);
+  const rowHref = (id: string) => `/cloud/${encodeURIComponent(id)}/conversation?${query}`;
+
+  const deleteCloud = async (id: string) => {
+    const response = await fetch(`/api/clouds/${encodeURIComponent(id)}`, { method: "DELETE" });
+    if (!response.ok) {
+      const payload = await response.json().catch(() => null) as { message?: string } | null;
+      throw new Error(payload?.message ?? "Não foi possível excluir a cloud.");
+    }
+    setPage((current) => {
+      if (!current || !current.clouds.some((cloud) => cloud.id === id)) return current;
+      return {
+        clouds: current.clouds.filter((cloud) => cloud.id !== id),
+        nextOffset: current.nextOffset === null ? null : Math.max(0, current.nextOffset - 1),
+      };
+    });
+  };
+
   return (
-    <div role="region" className={desktop ? "divide-y divide-white/10 rounded-2xl border border-white/10 px-4" : "cloud-feed-scroller px-3.5 pt-3 pb-[calc(88px+env(safe-area-inset-bottom))]"} aria-label="Cloudchats encerrados">
-      {page?.clouds.map((cloud) => {
+    <div role="region" className={desktop ? "flex min-h-0 min-w-0 flex-1 flex-col" : "cloud-feed-scroller px-3.5 pt-3 pb-[calc(88px+env(safe-area-inset-bottom))]"} aria-label="Cloudchats encerrados">
+      {desktop ? (page?.clouds.length ? <ReadFeed
+        rowHref={rowHref}
+        clouds={page.clouds}
+        scope={scope}
+        initialCloudId={initialCloudId}
+        currentUserId={currentUserId}
+        onDelete={deleteCloud}
+        onEdited={(updated) => setPage((current) => current && ({
+          ...current,
+          clouds: current.clouds.map((cloud) => cloud.id === updated.id ? { ...cloud, ...updated } : cloud),
+        }))}
+      /> : null) : page?.clouds.map((cloud) => {
         const { author } = cloud;
         return (
           <Link
             key={cloud.id}
-            href={`/cloud/${encodeURIComponent(cloud.id)}/conversation?${query}`}
-            className={`flex min-h-12 w-full items-center gap-3 text-left ${desktop ? "py-3 hover:bg-white/[0.03]" : "mb-2 py-1 pr-8"}`}
+            href={rowHref(cloud.id)}
+            className="mb-2 flex min-h-12 w-full items-center gap-3 py-1 pr-8 text-left"
           >
             <CloudchatRowContent
               title={cloud.title}

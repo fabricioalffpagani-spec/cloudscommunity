@@ -1,10 +1,11 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import Page from "../app/page";
+import ReadPage from "../app/read/page";
 
-const navigation = vi.hoisted(() => ({ search: "mobilePreview=1" }));
+const navigation = vi.hoisted(() => ({ search: "mobilePreview=1", replace: vi.fn() }));
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
+  useRouter: () => ({ push: vi.fn(), replace: navigation.replace, prefetch: vi.fn() }),
   usePathname: () => "/",
   useSearchParams: () => new URLSearchParams(navigation.search),
 }));
@@ -20,7 +21,7 @@ vi.mock("../app/components/MobileAppChrome", async (importOriginal) => ({
 vi.mock("../app/components/NotificationsPanel", () => ({ NotificationsBell: () => null }));
 vi.mock("../app/components/InviteCloudsButton", () => ({ InviteCloudsButton: () => null }));
 
-afterEach(() => { navigation.search = "mobilePreview=1"; vi.unstubAllGlobals(); localStorage.clear(); });
+afterEach(() => { navigation.search = "mobilePreview=1"; navigation.replace.mockClear(); vi.unstubAllGlobals(); localStorage.clear(); sessionStorage.clear(); });
 
 it("exibe Cloudchats com miniatura ou avatar e filtra por localização e popularidade", async () => {
   const base = {
@@ -42,7 +43,7 @@ it("exibe Cloudchats com miniatura ou avatar e filtra por localização e popula
   const links = within(nav).getAllByRole("link");
   expect(links.map((link) => link.getAttribute("aria-label"))).toEqual(["Início", "Sparks", "Sticks", "Mensagens"]);
   for (const link of links) {
-    expect(link.querySelector("svg")).toBeInTheDocument();
+    expect(link.querySelector('[aria-hidden="true"]')).toBeInTheDocument();
     expect(link.textContent).toBe("");
   }
   expect((await screen.findByRole("button", { name: "Criar Cloudchat" })).querySelector("img"))
@@ -141,12 +142,24 @@ it("oferece lista, tópicos e arquivo no painel central do desktop", async () =>
   });
   vi.stubGlobal("fetch", fetchMock);
   render(<Page />);
-  const display = within(await screen.findByRole("group", { name: "Exibição dos Cloudchats" }));
-  expect(display.getByRole("button", { name: "Cartões" })).toHaveAttribute("aria-pressed", "true");
-  fireEvent.click(display.getByRole("button", { name: "Lista" }));
+  const live = await screen.findByRole("region", { name: "Lista de Cloudchats ao vivo" });
+  expect(live).toHaveClass("desktop-cloudchat-scroller");
+  live.scrollTop = 48;
+  fireEvent.scroll(live);
+  expect(sessionStorage.getItem("clouds:feed-position:/:for-you:default:affinity")).toContain('"scrollOffset":48');
   const getList = () => within(screen.getByRole("region", { name: "Lista de Cloudchats ao vivo" }));
+  expect(screen.queryByRole("group", { name: "Exibição dos Cloudchats" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("tab", { name: /For You|Seguindo/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Leia conversas" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Para você" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Criar Cloudchat" }));
+  const composer = await screen.findByRole("dialog", { name: "Criar uma Cloud" });
+  expect(within(composer).queryByRole("button", { name: /anexar/i })).not.toBeInTheDocument();
+  fireEvent.click(within(composer).getByRole("button", { name: "Fechar" }));
   expect(getList().getByRole("button", { name: /Café de Chapecó @ana/ })).toBeInTheDocument();
-  const filters = within(screen.getByRole("group", { name: "Tópicos dos Cloudchats" }));
+  fireEvent.click(screen.getByRole("button", { name: "Tópicos" }));
+  const filters = within(screen.getByRole("group", { name: "Filtrar Cloudchats" }));
+  expect(filters.getByRole("button", { name: "Recolher tópicos" })).toHaveAttribute("aria-expanded", "true");
   fireEvent.click(filters.getByRole("button", { name: "Locais" }));
   expect(getList().queryByRole("button", { name: /Filmes em alta @bia/ })).not.toBeInTheDocument();
   fireEvent.click(filters.getByRole("button", { name: "Em alta" }));
@@ -156,9 +169,28 @@ it("oferece lista, tópicos e arquivo no painel central do desktop", async () =>
 
   fireEvent.click(filters.getByRole("button", { name: "Encerradas" }));
   const ended = within(await screen.findByRole("region", { name: "Cloudchats encerrados" }));
-  expect(await ended.findByRole("link", { name: /Cloud arquivada/ }))
-    .toHaveAttribute("href", "/cloud/ended-1/conversation?from=cloudchats");
+  const history = await ended.findByRole("link", { name: /Cloud arquivada/ });
+  expect(history.closest(".desktop-cloudchat-scroller")).not.toBeNull();
+  expect(history).toHaveAttribute("href", "/cloud/ended-1/conversation?from=cloudchats");
+  expect(history.querySelector("img")).toHaveAttribute("src", "/arquivo.jpg");
+  fireEvent.click(ended.getByRole("button", { name: "Mais opções da Cloud" }));
+  expect(ended.getByRole("button", { name: "Ver participantes" })).toBeInTheDocument();
+  expect(ended.getByRole("button", { name: "Denunciar" })).toBeInTheDocument();
+  fireEvent.click(filters.getByRole("button", { name: "Recolher tópicos" }));
+  expect(screen.getByRole("button", { name: "Tópicos" })).toHaveAttribute("aria-expanded", "false");
   expect(fetchMock.mock.calls.filter(([url]) => url === "/api/clouds/read")).toHaveLength(1);
+});
+
+it("leva o endereço antigo de Ler à lista Encerradas no desktop", async () => {
+  navigation.search = "cloud=ended-1&scope=following";
+  vi.stubGlobal("matchMedia", vi.fn((query: string) => ({
+    matches: query === "(min-width: 768px)",
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  })));
+  render(<ReadPage />);
+  await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith("/?topic=ended&cloud=ended-1&scope=following"));
+  expect(screen.queryByRole("tab", { name: "For You" })).not.toBeInTheDocument();
 });
 
 it("restaura Encerradas ao voltar de uma conversa e deixa repetir a consulta", async () => {

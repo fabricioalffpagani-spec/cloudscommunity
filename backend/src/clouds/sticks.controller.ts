@@ -23,6 +23,7 @@ export class SticksController {
     @Query('mine') mine?: string,
     @Query('q') query?: string,
     @Query('offset') offset?: string,
+    @Query('ownerId') ownerId?: string,
   ) {
     const parsed = Number(offset ?? 0);
     return this.sticks.list(
@@ -32,6 +33,7 @@ export class SticksController {
       Number.isSafeInteger(parsed) && parsed > 0 && parsed < 10_000
         ? parsed
         : 0,
+      ownerId,
     );
   }
 
@@ -41,8 +43,12 @@ export class SticksController {
   }
 
   @Get(':id')
-  detail(@Req() request: Request, @Param('id') id: string) {
-    return this.sticks.detail(extractSessionToken(request), id);
+  detail(
+    @Req() request: Request,
+    @Param('id') id: string,
+    @Query('ownerId') ownerId?: string,
+  ) {
+    return this.sticks.detail(extractSessionToken(request), id, ownerId);
   }
 
   @Patch(':id')

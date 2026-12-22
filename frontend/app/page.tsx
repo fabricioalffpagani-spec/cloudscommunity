@@ -15,6 +15,7 @@ import {
 } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useFeedPosition } from "./lib/feed-position";
+import { useDesktopViewport } from "./lib/use-desktop-viewport";
 import { cacheFeed, getCachedFeed } from "./lib/feed-cache";
 import { requestCloudFeed } from "./lib/cloud-feed-request";
 import { cloudRemainingSeconds } from "./lib/cloud-countdown";
@@ -33,10 +34,6 @@ const CloudChat = dynamic(() => import("./cloud/[id]/CloudChat"), {
   ),
 });
 import { HeaderBrand } from "./components/HeaderBrand";
-import {
-  DesktopFeedComposer,
-  DesktopFeedHeader,
-} from "./components/HomeSidePanels";
 import { FlameIcon } from "./components/FlameIcon";
 import { NotificationsBell } from "./components/NotificationsPanel";
 import { AudioWaveformPlayer } from "./components/AudioWaveformPlayer";
@@ -75,7 +72,6 @@ const CreateSparkModal = dynamic(
   },
 );
 import { GuestCloudSignupModal } from "./components/GuestCloudSignupModal";
-import { CloudFeedNavigation } from "./components/CloudFeedNavigation";
 import { CloudMediaPreview } from "./components/CloudMediaPreview";
 import type { CloudMedia } from "./lib/cloud-media";
 import {
@@ -2854,383 +2850,6 @@ function LiveCardActionButton({
   );
 }
 
-function DesktopCloudFeed({
-  clouds,
-  initialCloudId,
-  scope,
-  order,
-  navigationTargetRef,
-  currentUserId,
-  onEnter,
-  onDescription,
-  onReport,
-  onDelete,
-  onEdit,
-}: {
-  clouds: Cloud[];
-  initialCloudId?: string | null;
-  scope: string;
-  order: string;
-  navigationTargetRef: RefObject<string | null>;
-  currentUserId?: string;
-  onEnter: (cloud: Cloud) => void;
-  onDescription: (cloud: Cloud) => void;
-  onReport: (cloud: Cloud) => void;
-  onDelete: (cloudId: string) => void;
-  onEdit: (cloud: Cloud) => void;
-}) {
-  const connectionIds = useConnectionIds(currentUserId);
-  const [optionsCloudId, setOptionsCloudId] = useState<string | null>(null);
-  const [shareTarget, setShareTarget] = useState<Cloud | null>(null);
-  const [participantsCloudId, setParticipantsCloudId] = useState<string | null>(
-    null,
-  );
-  const siteOrigin = useSiteOrigin();
-  const [activeIndex, setActiveIndex] = useState(0);
-  const feedRef = useRef<HTMLDivElement | null>(null);
-  const syncPosition = useFeedPosition({
-    cloudIds: clouds.map((cloud) => cloud.id),
-    feedRef,
-    initialCloudId,
-    scope,
-    order,
-    onActiveIndex: setActiveIndex,
-    navigationTargetRef,
-    useWindowScroll: true,
-  });
-
-  useEffect(() => {
-    window.addEventListener("scroll", syncPosition, { passive: true });
-    return () => window.removeEventListener("scroll", syncPosition);
-  }, [syncPosition]);
-
-  useEffect(() => {
-    if (!optionsCloudId) return;
-    const closeOptions = () => setOptionsCloudId(null);
-    document.addEventListener("click", closeOptions);
-    return () => document.removeEventListener("click", closeOptions);
-  }, [optionsCloudId]);
-
-  const navigateFeed = (direction: number) => {
-    const nextIndex = Math.max(
-      0,
-      Math.min(clouds.length - 1, activeIndex + direction),
-    );
-    const target =
-      feedRef.current?.querySelectorAll<HTMLElement>("[data-cloud-page]")[
-        nextIndex
-      ];
-    target?.scrollIntoView({ behavior: "smooth", block: "start" });
-    setActiveIndex(nextIndex);
-  };
-
-  const handleDesktopKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    if (
-      event.key !== "ArrowDown" &&
-      event.key !== "ArrowUp" &&
-      event.key !== "PageDown" &&
-      event.key !== "PageUp"
-    )
-      return;
-    event.preventDefault();
-    navigateFeed(
-      event.key === "ArrowDown" || event.key === "PageDown" ? 1 : -1,
-    );
-  };
-
-  if (clouds.length === 0)
-    return (
-      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-5 text-center">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src="/empty-clouds-available.png"
-          alt="Sem clouds ativas"
-          className="h-auto w-[min(72vw,420px)] select-none object-contain md:w-[420px]"
-          style={{ aspectRatio: "1536 / 1024" }}
-          draggable={false}
-        />
-        <p className="text-[18px] font-semibold text-white/80">
-          Sem Clouds ativas no momento.
-        </p>
-      </div>
-    );
-
-  return (
-    <div className="relative min-h-0 flex-1">
-      <div
-        ref={feedRef}
-        tabIndex={0}
-        role="region"
-        aria-label="Clouds ativas"
-        onScroll={syncPosition}
-        onKeyDown={handleDesktopKeyDown}
-        className="desktop-cloud-feed cloud-feed-scroller h-full px-8 outline-none"
-      >
-        {clouds.map((cloud) => {
-          const profile = getTopicProfile(cloud, 0);
-          const participants = (cloud.participantProfiles ?? []).filter(
-            (participant) => participant.id !== cloud.authorId,
-          );
-          const isScheduled = Boolean(
-            cloud.scheduledAt &&
-              new Date(cloud.scheduledAt).getTime() > Date.now(),
-          );
-          return (
-            <article
-              key={cloud.id}
-              data-cloud-page
-              className="relative mx-auto flex w-full flex-col"
-            >
-              <div className="talk-card-header flex items-center justify-between gap-6 px-12 pb-7 pt-10">
-                <div className="flex min-w-0 items-center gap-5">
-                  <span className="relative shrink-0">
-                    <UserAvatar
-                      user={{
-                        id: cloud.authorId ?? profile.handle,
-                        username: profile.handle,
-                        displayName: profile.name,
-                        avatarUrl: profile.avatar,
-                      }}
-                      size={80}
-                      className="talk-card-avatar ring-2 ring-white/10"
-                    />
-                    <span className="absolute -bottom-0.5 -right-0.5 h-5 w-5 rounded-full border-2 border-[#0f0832] bg-[#22C55E]" />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="truncate text-[21px] font-semibold text-white">
-                      {profile.name}
-                    </p>
-                    <p className="text-[16px] text-white/45">
-                      @{profile.handle}
-                    </p>
-                  </div>
-                </div>
-                <div className="flex shrink-0 items-center gap-6">
-                  <button
-                    type="button"
-                    onClick={() => setParticipantsCloudId(cloud.id)}
-                    className="flex -space-x-4 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-[#C084FC]"
-                    aria-label={`${participants.length} participantes da Cloud`}
-                  >
-                    {participants.slice(0, 7).map((participant) =>
-                      participant.avatarUrl ? (
-                        <img
-                          key={participant.id}
-                          src={participant.avatarUrl}
-                          alt={participant.name}
-                          title={participant.name}
-                          className="h-14 w-14 rounded-full border-2 border-[#160a3e] object-cover"
-                          referrerPolicy="no-referrer"
-                        />
-                      ) : (
-                        <span
-                          key={participant.id}
-                          title={participant.name}
-                          className="flex h-14 w-14 items-center justify-center rounded-full border-2 border-[#160a3e] bg-[#7C3AED] text-[16px] font-bold"
-                        >
-                          {participant.name.slice(0, 1).toUpperCase()}
-                        </span>
-                      ),
-                    )}
-                    {participants.length > 7 && (
-                      <span className="flex h-14 w-14 items-center justify-center rounded-full border-2 border-[#160a3e] bg-[#32106f] text-[16px] font-bold">
-                        +{participants.length - 7}
-                      </span>
-                    )}
-                  </button>
-                  <div className="relative">
-                    <button
-                      type="button"
-                      aria-label="Mais opções da Cloud"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        setOptionsCloudId((current) =>
-                          current === cloud.id ? null : cloud.id,
-                        );
-                      }}
-                      className="p-2 text-[26px] leading-none text-white/80 hover:text-white"
-                    >
-                      ⋮
-                    </button>
-                    {optionsCloudId === cloud.id && (
-                      <div
-                        onClick={(event) => event.stopPropagation()}
-                        className="absolute right-0 top-11 z-30 w-52 overflow-hidden rounded-xl border border-white/10 bg-[#15161C] py-1 shadow-2xl"
-                      >
-                        {(cloud.visibility !== "private" ||
-                          cloud.authorId === currentUserId) && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setOptionsCloudId(null);
-                              setShareTarget(cloud);
-                            }}
-                            className="flex w-full items-center gap-2.5 px-4 py-3 text-left text-[13px] text-white/80 hover:bg-white/5"
-                          >
-                            <PaperPlaneIcon s={16} />
-                            Enviar
-                          </button>
-                        )}
-                        {cloud.description?.trim() && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setOptionsCloudId(null);
-                              onDescription(cloud);
-                            }}
-                            className="w-full px-4 py-3 text-left text-[13px] text-white/80 hover:bg-white/5"
-                          >
-                            Ver descrição
-                          </button>
-                        )}
-                        {currentUserId && (
-                          <RecloudMenuItem cloudId={cloud.id} />
-                        )}
-                        {currentUserId && cloud.authorId !== currentUserId && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setOptionsCloudId(null);
-                              onReport(cloud);
-                            }}
-                            className="w-full px-4 py-3 text-left text-[13px] text-red-300 hover:bg-white/5"
-                          >
-                            Denunciar Cloud
-                          </button>
-                        )}
-                        {currentUserId && cloud.authorId === currentUserId && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setOptionsCloudId(null);
-                              onEdit(cloud);
-                            }}
-                            className="flex w-full items-center gap-2.5 px-4 py-3 text-left text-[13px] text-white/80 hover:bg-white/5"
-                          >
-                            <PencilIcon s={16} />
-                            Editar Cloud
-                          </button>
-                        )}
-                        {cloud.authorId === currentUserId && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setOptionsCloudId(null);
-                              onDelete(cloud.id);
-                            }}
-                            className="flex w-full items-center gap-2.5 px-4 py-3 text-left text-[13px] text-red-300 hover:bg-white/5"
-                          >
-                            <TrashIcon s={16} />
-                            Excluir Cloud
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
-              {participantsCloudId === cloud.id && (
-                <CloudParticipantsSheet
-                  title={cloud.title}
-                  participants={cloud.participantProfiles ?? []}
-                  onClose={() => setParticipantsCloudId(null)}
-                />
-              )}
-              {shareTarget?.id === cloud.id && (
-                <ShareModal
-                  cloudId={cloud.id}
-                  cloudTitle={cloud.title}
-                  cloudUrl={siteOrigin + (cloud.href ?? "/cloud/" + cloud.id)}
-                  onClose={() => setShareTarget(null)}
-                />
-              )}
-              <Link
-                href={`/users/${encodeURIComponent(cloud.authorId ?? profile.handle)}`}
-                aria-label={`Ver perfil de ${profile.name}`}
-                className="absolute left-12 top-10 z-20 h-20 w-[340px] rounded-xl outline-none transition focus-visible:ring-2 focus-visible:ring-[#C084FC]"
-              />
-              <div
-                role="button"
-                tabIndex={0}
-                aria-label={`Cloud ${cloud.title}. Clique duas vezes para entrar.`}
-                onDoubleClick={() => {
-                  if (!isScheduled) onEnter(cloud);
-                }}
-                onKeyDown={(event) => {
-                  if (
-                    !isScheduled &&
-                    (event.key === "Enter" || event.key === " ")
-                  ) {
-                    event.preventDefault();
-                    onEnter(cloud);
-                  }
-                }}
-                className="talk-card-title flex flex-1 cursor-pointer flex-col items-center justify-center px-12 py-10 text-center"
-              >
-                <h2
-                  lang="pt-BR"
-                  className="cloud-feed-title max-w-[90%] hyphens-auto break-normal text-[72px] font-extrabold leading-[1.06] tracking-tight text-white"
-                  style={{
-                    fontFamily:
-                      "'Space Grotesk', 'DM Sans', system-ui, sans-serif",
-                    hyphenateCharacter: "–",
-                  }}
-                >
-                  {cloud.title}
-                </h2>
-              </div>
-              <CloudMediaPreview
-                media={cloud.media}
-                alt={cloud.title}
-                variant="feed"
-              />
-              <div className="talk-card-actions flex items-center justify-between gap-4 px-12 pb-16">
-                <div className="min-w-0">
-                  {isScheduled ? (
-                    <DesktopScheduledCloudActions
-                      cloudId={cloud.id}
-                      title={cloud.title}
-                      scheduledAt={cloud.scheduledAt}
-                      initiallyReminded={Boolean(
-                        currentUserId &&
-                          cloud.participantProfiles?.some(
-                            (participant) => participant.id === currentUserId,
-                          ),
-                      )}
-                    />
-                  ) : (
-                    <ConnectedParticipants
-                      participants={cloud.participantProfiles ?? []}
-                      ids={connectionIds}
-                    />
-                  )}
-                </div>
-                <span className="talk-card-countdown shrink-0 rounded-full bg-white/[0.07] px-6 py-3 text-[22px] font-bold tabular-nums text-white">
-                  {formatCountdown(getTopicCountdown(cloud))}
-                </span>
-                {!isScheduled && (
-                  <button
-                    type="button"
-                    onClick={() => onEnter(cloud)}
-                    className="rounded-full bg-[#9333EA] px-6 py-2 text-sm font-semibold text-white hover:bg-[#A855F7]"
-                  >
-                    Entrar
-                  </button>
-                )}
-              </div>
-            </article>
-          );
-        })}
-      </div>
-      <CloudFeedNavigation
-        activeIndex={activeIndex}
-        cloudCount={clouds.length}
-        onNavigate={navigateFeed}
-      />
-    </div>
-  );
-}
-
 function CloudchatList({
   desktop = false,
   clouds,
@@ -3272,13 +2891,7 @@ function CloudchatList({
     scope,
     order,
     navigationTargetRef,
-    useWindowScroll: desktop ? "desktop" : false,
   });
-  useEffect(() => {
-    if (!desktop) return;
-    window.addEventListener("scroll", syncPosition, { passive: true });
-    return () => window.removeEventListener("scroll", syncPosition);
-  }, [desktop, syncPosition]);
   const cloudRefs = useRef<Record<string, HTMLElement | null>>({});
   const [premiereId, setPremiereId] = useState<string | null>(null);
   const [remindedIds, setRemindedIds] = useState<Set<string>>(new Set());
@@ -3346,10 +2959,11 @@ function CloudchatList({
     <div
       ref={feedRef}
       onScroll={syncPosition}
-      role={desktop ? "region" : undefined}
-      aria-label={desktop ? "Lista de Cloudchats ao vivo" : undefined}
+      role="region"
+      aria-label="Lista de Cloudchats ao vivo"
+      tabIndex={desktop ? 0 : undefined}
       className={desktop
-        ? "divide-y divide-white/10 rounded-2xl border border-white/10 px-4"
+        ? "desktop-cloudchat-scroller cloud-feed-scroller relative min-w-0 bg-black pb-6 pt-3"
         : "mobile-cloud-feed cloud-feed-scroller bg-black px-3.5 pb-[calc(88px+env(safe-area-inset-bottom))] pt-3"}
     >
       {clouds.map((cloud) => {
@@ -3393,7 +3007,7 @@ function CloudchatList({
             ref={(element) => {
               cloudRefs.current[cloud.id] = element;
             }}
-            className={desktop ? "relative flex items-start gap-2 py-2" : "relative mb-2 flex items-start gap-1"}
+            className="relative mb-2 flex min-w-0 items-start gap-1"
           >
             {shareTarget?.id === cloud.id && (
               <ShareModal
@@ -3612,6 +3226,15 @@ function CloudchatList({
                     participants={cloud.participantProfiles ?? []}
                     ids={connectionIds}
                   />
+                ) : desktop ? (
+                  <DesktopScheduledCloudActions
+                    cloudId={cloud.id}
+                    title={cloud.title}
+                    scheduledAt={cloud.scheduledAt}
+                    initiallyReminded={remindedIds.has(cloud.id) || Boolean(
+                      currentUser && cloud.participantProfiles?.some(({ id }) => id === currentUser.id),
+                    )}
+                  />
                 ) : (
                   <div className="flex items-center gap-2">
                     <div className="relative">
@@ -3768,18 +3391,6 @@ function CloudchatList({
 
 type CloudchatTopic = "affinity" | "recent" | "local" | "trending" | "ended";
 
-const desktopQuery = "(min-width: 768px)";
-
-function subscribeToDesktopViewport(listener: () => void) {
-  const media = window.matchMedia?.(desktopQuery);
-  media?.addEventListener("change", listener);
-  return () => media?.removeEventListener("change", listener);
-}
-
-const desktopViewportSnapshot = () => window.matchMedia?.(desktopQuery).matches ?? false;
-const serverDesktopViewportSnapshot = () => false;
-const desktopFilterClass = "rounded-full border border-white/15 px-3 py-1.5 text-sm text-white/70 hover:text-white focus-visible:outline-2 focus-visible:outline-violet-400 aria-pressed:border-violet-400/60 aria-pressed:bg-violet-500/20 aria-pressed:text-white";
-
 function PageContent() {
   const { user, refresh, incrementCloudCount } = useSessionUser();
   const router = useRouter();
@@ -3790,7 +3401,7 @@ function PageContent() {
   const searchRequested = searchParams.get("search") === "1";
   useEffect(() => { if (searchRequested) setModal("search"); }, [searchRequested]);
   const mobilePreview = searchParams.get("mobilePreview") === "1";
-  const desktopViewport = useSyncExternalStore(subscribeToDesktopViewport, desktopViewportSnapshot, serverDesktopViewportSnapshot);
+  const desktop = useDesktopViewport() === true && !mobilePreview;
   const initialScope =
     searchParams.get("scope") === "following" ? "following" : "for-you";
   const initialCacheKey = cloudFeedCacheKey(user?.id, initialScope);
@@ -3824,7 +3435,7 @@ function PageContent() {
   );
   const [recentNoticeMounted, setRecentNoticeMounted] = useState(false);
   const [recentNoticeVisible, setRecentNoticeVisible] = useState(false);
-  const [cloudScope, setCloudScope] = useState<CloudScope>(initialScope);
+  const cloudScope: CloudScope = initialScope;
   const [cloudOptionsOpen, setCloudOptionsOpen] = useState(false);
   const [cloudDescriptionOpen, setCloudDescriptionOpen] = useState(false);
   const [cloudReportOpen, setCloudReportOpen] = useState(false);
@@ -3892,14 +3503,6 @@ function PageContent() {
     setOriginSparkId(null);
     setCreateInitialMode("cloud");
     setModal("create");
-  };
-
-  const changeCloudScope = (scope: CloudScope) => {
-    if (scope === "following" && (!user || user.isGuest)) {
-      setAuthPromptOpen(true);
-      return;
-    }
-    setCloudScope(scope);
   };
 
   // A ordem é aplicada antes de alimentar o carrossel, garantindo que as setas
@@ -4253,28 +3856,20 @@ function PageContent() {
       : allItems;
   const activeClouds = orderedClouds.filter(isCloudActive);
   const returnToArchive = searchParams.get("topic") === "ended";
-  const [mobileTopic, setMobileTopic] = useState<CloudchatTopic>(() => returnToArchive ? "ended" : "affinity");
-  const [desktopTopic, setDesktopTopic] = useState<CloudchatTopic>(
-    () => returnToArchive ? "ended" : searchParams.get("order") === "recent" ? "recent" : "affinity",
-  );
-  const [desktopView, setDesktopView] = useState<"cards" | "list">("cards");
-  const [mobileTopicsOpen, setMobileTopicsOpen] = useState(() => returnToArchive);
+  const [topic, setTopic] = useState<CloudchatTopic>(() => returnToArchive ? "ended" : "affinity");
+  const [topicsOpen, setTopicsOpen] = useState(() => returnToArchive);
+  useEffect(() => {
+    setTopic(returnToArchive ? "ended" : "affinity");
+    setTopicsOpen(returnToArchive);
+  }, [returnToArchive]);
   const location = user?.location?.trim().toLocaleLowerCase("pt-BR");
-  const mobileClouds = mobileTopic === "local"
+  const topicClouds = topic === "local"
     ? activeClouds.filter(cloud => location && cloud.authorLocation?.trim().toLocaleLowerCase("pt-BR") === location)
-    : mobileTopic === "recent"
+    : topic === "recent"
       ? [...activeClouds].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
-      : mobileTopic === "trending"
-        ? [...activeClouds].sort((a, b) => (b.hypes ?? 0) - (a.hypes ?? 0))
-        : activeClouds;
-  const desktopClouds = desktopTopic === "local"
-    ? activeClouds.filter((cloud) => location && cloud.authorLocation?.trim().toLocaleLowerCase("pt-BR") === location)
-    : desktopTopic === "recent"
-      ? [...activeClouds].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
-      : desktopTopic === "trending"
+      : topic === "trending"
         ? activeClouds.filter((cloud) => (cloud.hypes ?? 0) > 0).sort((a, b) => (b.hypes ?? 0) - (a.hypes ?? 0))
-        : feedOrder === "recent" ? clouds.filter(isCloudActive) : activeClouds;
-  const desktopFeedOrder = `${desktopTopic}:${desktopView}`;
+        : activeClouds;
 
   const currentCloud =
     activeClouds[
@@ -4307,51 +3902,9 @@ function PageContent() {
       document.removeEventListener("pointerdown", closeOnOutsidePointerDown);
   }, [scheduledDateOpen]);
 
-  const desktopFeedProps = {
-    clouds: desktopClouds,
-    initialCloudId: requestedCloudId,
-    navigationTargetRef,
-    scope: cloudScope,
-    order: desktopFeedOrder,
-    onEnter: enterConversation,
-    onDescription: (cloud: Cloud) => {
-      const index = activeClouds.findIndex(({ id }) => id === cloud.id);
-      if (index >= 0) setCurrentCloudIndex(index);
-      setCloudDescriptionOpen(true);
-    },
-    onReport: (cloud: Cloud) => {
-      const index = activeClouds.findIndex(({ id }) => id === cloud.id);
-      if (index >= 0) setCurrentCloudIndex(index);
-      setCloudReportOpen(true);
-    },
-    onDelete: deleteScheduledCloud,
-    onEdit: setEditingCloud,
-  };
-
-  // Preserve o espaço do feed enquanto a primeira consulta termina.
-  if (!hydrated)
-    return (
-      <div className="home-page-shell min-h-screen text-white">
-        <div className="home-desktop-layout">
-          <main className="home-desktop-center">
-            <DesktopFeedHeader
-              active="live"
-              scope={cloudScope}
-              onScopeChange={changeCloudScope}
-              onSearch={() => setModal("search")}
-            />
-            <DesktopFeedComposer onPublish={requestCreate} />
-            <div role="status" className="p-8 text-center text-white/55">
-              Carregando Clouds...
-            </div>
-          </main>
-        </div>
-      </div>
-    );
-
   return (
     <div
-      className={`home-page-shell flex h-[100dvh] min-h-screen flex-col overflow-hidden text-white ${mobilePreview ? "mx-auto max-w-[430px] border-x border-white/[.08] shadow-[0_0_80px_rgba(115,45,255,.35)]" : ""}`}
+      className={`home-page-shell flex h-[100dvh] min-h-screen flex-col overflow-hidden text-white ${mobilePreview ? "mx-auto max-w-[430px] border-x border-white/[.08] shadow-[0_0_80px_rgba(115,45,255,.35)]" : "md:min-h-0"}`}
       {...mobileFeedTabSwipe}
     >
       {/* ── Modals ── */}
@@ -4464,9 +4017,9 @@ function PageContent() {
         </div>
       </header>
 
-      <div className={`shrink-0 bg-black px-4 pb-3 pt-[max(.75rem,env(safe-area-inset-top))] ${mobilePreview ? "" : "md:hidden"}`}>
+      <div className={`shrink-0 bg-black px-4 pb-3 pt-[max(.75rem,env(safe-area-inset-top))] ${mobilePreview ? "" : "md:px-0 md:pt-[18px]"}`}>
         <div className="flex items-center gap-3">
-          <img src="/logo_clouds.png" alt="Clouds Community" className="size-9 object-contain" />
+          <img src="/logo_clouds.png" alt="Clouds Community" className={`size-9 object-contain ${mobilePreview ? "" : "md:hidden"}`} />
           <button type="button" onClick={() => setModal("search")} className="flex flex-1 items-center justify-between rounded-full bg-white/10 px-4 py-2 text-left text-white/80">Pesquisar por… <SearchIcon s={20} /></button>
           <MobileProfileLink force={mobilePreview} />
         </div>
@@ -4478,29 +4031,29 @@ function PageContent() {
         </div>
         <div
           className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-1.5 sm:gap-x-2"
-          role={mobileTopicsOpen ? "group" : undefined}
-          aria-label={mobileTopicsOpen ? "Filtrar Cloudchats" : undefined}
+          role={topicsOpen ? "group" : undefined}
+          aria-label={topicsOpen ? "Filtrar Cloudchats" : undefined}
         >
           <button
             type="button"
-            aria-label={mobileTopicsOpen ? "Recolher tópicos" : "Tópicos"}
-            aria-expanded={mobileTopicsOpen}
+            aria-label={topicsOpen ? "Recolher tópicos" : "Tópicos"}
+            aria-expanded={topicsOpen}
             aria-controls="cloudchat-primary-filters cloudchat-secondary-filters"
-            onClick={() => setMobileTopicsOpen(open => !open)}
+            onClick={() => setTopicsOpen(open => !open)}
             className="inline-flex min-h-10 min-w-10 items-center justify-center gap-2 rounded-full border border-white/20 bg-black px-3 text-sm hover:border-white/40"
           >
-            {!mobileTopicsOpen && <span>Tópicos</span>}
-            <span aria-hidden="true" className={`text-lg leading-none motion-safe:transition-transform motion-safe:duration-200 ${mobileTopicsOpen ? "rotate-180" : ""}`}>→</span>
+            {!topicsOpen && <span>Tópicos</span>}
+            <span aria-hidden="true" className={`text-lg leading-none motion-safe:transition-transform motion-safe:duration-200 ${topicsOpen ? "rotate-180" : ""}`}>→</span>
           </button>
           <div
             id="cloudchat-primary-filters"
-            aria-hidden={!mobileTopicsOpen}
-            inert={!mobileTopicsOpen}
-            className={`grid min-w-0 motion-safe:transition-[grid-template-columns,opacity] motion-safe:duration-300 ${mobileTopicsOpen ? "grid-cols-[1fr] opacity-100" : "grid-cols-[0fr] opacity-0"}`}
+            aria-hidden={!topicsOpen}
+            inert={!topicsOpen}
+            className={`grid min-w-0 motion-safe:transition-[grid-template-columns,opacity] motion-safe:duration-300 ${topicsOpen ? "grid-cols-[1fr] opacity-100" : "grid-cols-[0fr] opacity-0"}`}
           >
             <div className="flex min-w-0 items-center gap-1 overflow-hidden min-[375px]:gap-1.5 sm:gap-2">
               {([["affinity", "Para você"], ["recent", "Recentes"], ["local", "Locais"]] as const).map(([value, label]) => (
-                <button key={value} type="button" aria-pressed={mobileTopic === value} onClick={() => setMobileTopic(value)}
+                <button key={value} type="button" aria-pressed={topic === value} onClick={() => setTopic(value)}
                   className="min-h-9 shrink-0 whitespace-nowrap rounded-full border border-white/20 px-[5px] text-[13px] aria-pressed:bg-purple-800 min-[375px]:px-3 min-[375px]:text-sm">
                   {label}
                 </button>
@@ -4509,38 +4062,38 @@ function PageContent() {
           </div>
           <div
             id="cloudchat-secondary-filters"
-            aria-hidden={!mobileTopicsOpen}
-            inert={!mobileTopicsOpen}
-            className={`col-span-2 grid motion-safe:transition-[grid-template-rows,opacity] motion-safe:duration-300 ${mobileTopicsOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}
+            aria-hidden={!topicsOpen}
+            inert={!topicsOpen}
+            className={`col-span-2 grid motion-safe:transition-[grid-template-rows,opacity] motion-safe:duration-300 ${topicsOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}
           >
             <div className="min-h-0 overflow-hidden">
               <div className="flex items-center gap-2 pt-2">
                 {([["trending", "Em alta"], ["ended", "Encerradas"]] as const).map(([value, label]) => (
-                  <button key={value} type="button" aria-pressed={mobileTopic === value} onClick={() => setMobileTopic(value)}
+                  <button key={value} type="button" aria-pressed={topic === value} onClick={() => setTopic(value)}
                     className="min-h-9 whitespace-nowrap rounded-full border border-white/20 px-3 text-sm aria-pressed:bg-purple-800">
                     {label}
                   </button>
                 ))}
               </div>
-              {mobileTopic === "local" && !location && <Link href="/settings" className="mt-2 block text-sm text-purple-200">Informe sua localização no perfil para ver Cloudchats locais.</Link>}
+              {topic === "local" && !location && <Link href="/settings" className="mt-2 block text-sm text-purple-200">Informe sua localização no perfil para ver Cloudchats locais.</Link>}
             </div>
           </div>
         </div>
       </div>
-      <main
-        className={`${mobilePreview ? "flex" : "flex md:hidden"} cloud-feed-main`}
-      >
+      <main className="cloud-feed-main flex">
         <div className="relative flex h-full min-h-0 flex-1 flex-col">
-          {mobileTopic === "ended" ? (
-            (!desktopViewport || mobilePreview) && <ArchivedCloudchatFeed key={user?.id ?? "guest"} mobilePreview={mobilePreview} />
-          ) : <CloudchatList
-            key={`${cloudScope}:${feedOrder}`}
-            clouds={mobileClouds}
+          {topic === "ended" ? (
+            <ArchivedCloudchatFeed key={`${user?.id ?? "guest"}:${cloudScope}`} mobilePreview={mobilePreview}
+              desktop={desktop} scope={cloudScope} initialCloudId={requestedCloudId} currentUserId={user?.id} />
+          ) : !hydrated ? <p role="status" className="p-8 text-center text-white/55">Carregando Clouds...</p> : <CloudchatList
+            key={`${cloudScope}:${feedOrder}:${topic}`}
+            desktop={desktop}
+            clouds={topicClouds}
             focusCloudId={mobileFocusCloudId}
             initialCloudId={requestedCloudId}
             navigationTargetRef={navigationTargetRef}
             scope={cloudScope}
-            order={feedOrder}
+            order={`${feedOrder}:${topic}`}
             onEnter={enterConversation}
             onCreate={requestCreate}
             onDescription={(cloud) => {
@@ -4562,54 +4115,6 @@ function PageContent() {
           />}
         </div>
       </main>
-
-      {homeStage === "topics" && !mobilePreview && (
-        <div className="home-desktop-layout">
-          <main className="home-desktop-center">
-            <DesktopFeedHeader
-              active="live"
-              scope={cloudScope}
-              onScopeChange={changeCloudScope}
-              onSearch={() => setModal("search")}
-            />
-            <DesktopFeedComposer onPublish={requestCreate} />
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-              <div role="group" aria-label="Tópicos dos Cloudchats" className="flex flex-wrap gap-2">
-                {([["affinity", "Para você"], ["recent", "Recentes"], ["local", "Locais"], ["trending", "Em alta"], ["ended", "Encerradas"]] as const).map(([value, label]) => (
-                  <button
-                    key={value}
-                    type="button"
-                    className={desktopFilterClass}
-                    aria-pressed={desktopTopic === value}
-                    onClick={() => {
-                      if (value === "affinity") changeCloudScope("for-you");
-                      setDesktopTopic(value);
-                    }}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-              {desktopTopic !== "ended" && (
-                <div role="group" aria-label="Exibição dos Cloudchats" className="flex gap-2">
-                  <button type="button" className={desktopFilterClass} aria-pressed={desktopView === "cards"} onClick={() => setDesktopView("cards")}>Cartões</button>
-                  <button type="button" className={desktopFilterClass} aria-pressed={desktopView === "list"} onClick={() => setDesktopView("list")}>Lista</button>
-                </div>
-              )}
-            </div>
-            {desktopTopic === "local" && !location && (
-              <Link href="/settings" className="mb-4 block text-sm text-purple-200">Informe sua localização no perfil para ver Cloudchats locais.</Link>
-            )}
-            {desktopTopic === "ended" ? (
-              desktopViewport && <ArchivedCloudchatFeed key={`${user?.id ?? "guest"}:${cloudScope}`} desktop scope={cloudScope} mobilePreview={false} />
-            ) : desktopView === "list" ? (
-              desktopViewport && <CloudchatList key={`${cloudScope}:${desktopFeedOrder}`} {...desktopFeedProps} desktop focusCloudId={null} onCreate={requestCreate} />
-            ) : (
-              <DesktopCloudFeed key={`${cloudScope}:${desktopFeedOrder}`} {...desktopFeedProps} currentUserId={user?.id} />
-            )}
-          </main>
-        </div>
-      )}
 
       {/* ── Main: vertical-scroll carousel ── */}
       <main

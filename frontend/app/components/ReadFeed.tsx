@@ -21,6 +21,7 @@ import { PencilIcon, SendIcon, TrashIcon } from "./ui-icons";
 import { UserAvatar } from "./session-user";
 import { CloudFeedNavigation } from "./CloudFeedNavigation";
 import { CloudMediaPreview } from "./CloudMediaPreview";
+import { CloudchatRowContent } from "./CloudchatRowContent";
 import type { CloudMedia } from "../lib/cloud-media";
 
 export type ReadCloud = {
@@ -57,6 +58,7 @@ export function ReadFeed({
   hasMore = false,
   onReachEnd,
   isLoadingMore = false,
+  rowHref,
 }: {
   clouds: ReadCloud[];
   initialCloudId?: string | null;
@@ -67,6 +69,7 @@ export function ReadFeed({
   hasMore?: boolean;
   onReachEnd?: () => void;
   isLoadingMore?: boolean;
+  rowHref?: (id: string) => string;
 }) {
   const router = useRouter();
   const connectionIds = useConnectionIds(currentUserId);
@@ -101,11 +104,11 @@ export function ReadFeed({
     initialCloudId,
     scope,
     onActiveIndex: setActiveIndex,
-    useWindowScroll: "desktop",
+    useWindowScroll: rowHref ? false : "desktop",
   });
 
   useEffect(() => {
-    if (typeof window.matchMedia !== "function") return;
+    if (rowHref || typeof window.matchMedia !== "function") return;
     const media = window.matchMedia("(min-width: 768px)");
     const update = () => {
       if (media.matches)
@@ -118,7 +121,7 @@ export function ReadFeed({
       media.removeEventListener?.("change", update);
       window.removeEventListener("scroll", syncPosition);
     };
-  }, [syncPosition]);
+  }, [rowHref, syncPosition]);
   const participantsCloud =
     clouds.find((cloud) => cloud.id === participantsCloudId) ?? null;
 
@@ -199,11 +202,12 @@ export function ReadFeed({
   }
 
   return (
-    <div className="relative flex min-h-0 h-full w-full flex-col">
+    <div className={`relative flex min-h-0 w-full flex-col ${rowHref ? "flex-1" : "h-full"}`}>
       <div
         ref={feedRef}
         onScroll={syncPosition}
-        className="mobile-cloud-feed desktop-cloud-feed cloud-feed-scroller px-3.5 pb-[calc(88px+env(safe-area-inset-bottom))] pt-3 md:mx-auto md:w-full md:max-w-[1100px] md:p-0"
+        tabIndex={rowHref ? 0 : undefined}
+        className={rowHref ? "desktop-cloudchat-scroller cloud-feed-scroller min-w-0 pt-3" : "mobile-cloud-feed desktop-cloud-feed cloud-feed-scroller px-3.5 pb-[calc(88px+env(safe-area-inset-bottom))] pt-3 md:mx-auto md:w-full md:max-w-[1100px] md:p-0"}
       >
         {clouds.map((cloud) => {
           const participants = cloud.participantProfiles.filter(
@@ -212,6 +216,109 @@ export function ReadFeed({
           const participantsCount = Math.max(
             participants.length,
             Math.max((cloud.participantsCount ?? 0) - 1, 0),
+          );
+          const options = (
+            <div
+              ref={optionsCloudId === cloud.id ? optionsRef : undefined}
+              className="relative"
+            >
+              <button
+                type="button"
+                aria-label="Mais opções da Cloud"
+                aria-expanded={optionsCloudId === cloud.id}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  setOptionsCloudId((id) =>
+                    id === cloud.id ? null : cloud.id,
+                  );
+                }}
+                className="px-1 text-xl text-white/75"
+              >
+                ⋮
+              </button>
+              {optionsCloudId === cloud.id && (
+                <div className="absolute right-0 top-8 z-30 w-48 overflow-hidden rounded-xl border border-white/10 bg-[#15161C] py-1 shadow-2xl">
+                  {rowHref && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOptionsCloudId(null);
+                        setParticipantsCloudId(cloud.id);
+                      }}
+                      className="w-full px-4 py-2.5 text-left text-[13px] text-white/80 hover:bg-white/5"
+                    >
+                      Ver participantes
+                    </button>
+                  )}
+                  {currentUserId === cloud.author.id && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOptionsCloudId(null);
+                        setDeleteError("");
+                        setCloudToDelete(cloud);
+                      }}
+                      className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-[13px] text-red-300 hover:bg-white/5"
+                    >
+                      <TrashIcon s={16} />
+                      Excluir a Cloud
+                    </button>
+                  )}
+                  {currentUserId && currentUserId === cloud.author.id && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOptionsCloudId(null);
+                        setEditingCloud(cloud);
+                      }}
+                      className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-[13px] text-white/80 hover:bg-white/5"
+                    >
+                      <PencilIcon s={16} />
+                      Editar Cloud
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOptionsCloudId(null);
+                      setShareCloud(cloud);
+                    }}
+                    className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-[13px] text-white/80 hover:bg-white/5"
+                  >
+                    <SendIcon s={16} />
+                    Enviar para
+                  </button>
+                  {currentUserId && (
+                    <RecloudMenuItem cloudId={cloud.id} />
+                  )}
+                  {currentUserId && currentUserId !== cloud.author.id && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOptionsCloudId(null);
+                        setReportCloud(cloud);
+                      }}
+                      className="w-full px-4 py-2.5 text-left text-[13px] text-red-300 hover:bg-white/5"
+                    >
+                      Denunciar
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+          if (rowHref) return (
+            <article key={cloud.id} data-cloud-page className="relative mb-2 flex min-w-0 items-center gap-1">
+              <Link href={rowHref(cloud.id)} className="flex min-h-12 min-w-0 flex-1 items-center gap-3 py-1 text-left">
+                <CloudchatRowContent
+                  title={cloud.title}
+                  author={{ ...cloud.author, displayName: cloud.author.name }}
+                  imageUrl={cloud.media?.kind === "IMAGE" ? cloud.media.url : undefined}
+                  detail={cloud.endedAt ? new Date(cloud.endedAt).toLocaleDateString("pt-BR") : "Encerrada"}
+                />
+              </Link>
+              {options}
+            </article>
           );
           return (
             <article
@@ -278,82 +385,7 @@ export function ReadFeed({
                       </span>
                     )}
                   </button>
-                  <div
-                    ref={optionsCloudId === cloud.id ? optionsRef : undefined}
-                    className="relative"
-                  >
-                    <button
-                      type="button"
-                      aria-label="Mais opções da Cloud"
-                      aria-expanded={optionsCloudId === cloud.id}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        setOptionsCloudId((id) =>
-                          id === cloud.id ? null : cloud.id,
-                        );
-                      }}
-                      className="px-1 text-xl text-white/75"
-                    >
-                      ⋮
-                    </button>
-                    {optionsCloudId === cloud.id && (
-                      <div className="absolute right-0 top-8 z-30 w-48 overflow-hidden rounded-xl border border-white/10 bg-[#15161C] py-1 shadow-2xl">
-                        {currentUserId === cloud.author.id && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setOptionsCloudId(null);
-                              setDeleteError("");
-                              setCloudToDelete(cloud);
-                            }}
-                            className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-[13px] text-red-300 hover:bg-white/5"
-                          >
-                            <TrashIcon s={16} />
-                            Excluir a Cloud
-                          </button>
-                        )}
-                        {currentUserId && currentUserId === cloud.author.id && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setOptionsCloudId(null);
-                              setEditingCloud(cloud);
-                            }}
-                            className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-[13px] text-white/80 hover:bg-white/5"
-                          >
-                            <PencilIcon s={16} />
-                            Editar Cloud
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setOptionsCloudId(null);
-                            setShareCloud(cloud);
-                          }}
-                          className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-[13px] text-white/80 hover:bg-white/5"
-                        >
-                          <SendIcon s={16} />
-                          Enviar para
-                        </button>
-                        {currentUserId && (
-                          <RecloudMenuItem cloudId={cloud.id} />
-                        )}
-                        {currentUserId && currentUserId !== cloud.author.id && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setOptionsCloudId(null);
-                              setReportCloud(cloud);
-                            }}
-                            className="w-full px-4 py-2.5 text-left text-[13px] text-red-300 hover:bg-white/5"
-                          >
-                            Denunciar
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </div>
+                  {options}
                 </div>
               </div>
 
@@ -441,11 +473,11 @@ export function ReadFeed({
           </div>
         )}
       </div>
-      <CloudFeedNavigation
+      {!rowHref && <CloudFeedNavigation
         activeIndex={activeIndex}
         cloudCount={clouds.length}
         onNavigate={navigateFeed}
-      />
+      />}
       {participantsCloud && (
         <CloudParticipantsSheet
           title={participantsCloud.title}
@@ -479,7 +511,9 @@ export function ReadFeed({
       )}
       {shareCloud &&
         (() => {
-          const url = `${window.location.origin}/cloud/${encodeURIComponent(shareCloud.id)}/conversation?from=read`;
+          const url = window.location.origin + (rowHref
+            ? rowHref(shareCloud.id)
+            : `/cloud/${encodeURIComponent(shareCloud.id)}/conversation?from=read`);
           return (
             <ForwardToContactModal
               title="Compartilhar Cloud"
@@ -501,7 +535,7 @@ export function ReadFeed({
                   : undefined
               }
               externalShareText={`Venha ler a conversa “${shareCloud.title}” no Clouds!\n${url}`}
-              externalSharePrompt="Convide amigos para ler esta conversa na aba Leia!"
+              externalSharePrompt={rowHref ? "Convide amigos para ler esta conversa!" : "Convide amigos para ler esta conversa na aba Leia!"}
               onClose={() => setShareCloud(null)}
             />
           );

@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useSessionUser } from "../components/session-user";
 import { ReadFeed, type ReadCloud } from "../components/ReadFeed";
 import { SearchModal } from "../components/SearchModal";
@@ -10,10 +10,7 @@ import { CloudScopeTabs, type CloudScope } from "../components/CloudScopeTabs";
 import { cacheFeed, getCachedFeed } from "../lib/feed-cache";
 import { requestReadFeed, type ReadFeedPage } from "../lib/cloud-read-feed";
 import { GuestCloudSignupModal } from "../components/GuestCloudSignupModal";
-import {
-  DesktopFeedComposer,
-  DesktopFeedHeader,
-} from "../components/HomeSidePanels";
+import { useDesktopViewport } from "../lib/use-desktop-viewport";
 
 function getCachedReadPage(key: string): ReadFeedPage | null {
   const cached = getCachedFeed<unknown>(key);
@@ -29,9 +26,27 @@ function getCachedReadPage(key: string): ReadFeedPage | null {
 export default function ReadPage() {
   return (
     <Suspense fallback={null}>
-      <ReadPageContent />
+      <ReadEntry />
     </Suspense>
   );
+}
+
+function ReadEntry() {
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const desktop = useDesktopViewport();
+  const mobilePreview = searchParams.get("mobilePreview") === "1";
+  const archiveParams = new URLSearchParams({ topic: "ended" });
+  const cloudId = searchParams.get("cloud");
+  if (cloudId) archiveParams.set("cloud", cloudId);
+  if (searchParams.get("scope") === "following") archiveParams.set("scope", "following");
+  const archiveHref = `/?${archiveParams}`;
+
+  useEffect(() => {
+    if (desktop && !mobilePreview) router.replace(archiveHref);
+  }, [archiveHref, desktop, mobilePreview, router]);
+
+  return mobilePreview || desktop === false ? <ReadPageContent /> : null;
 }
 
 function ReadPageContent() {
@@ -161,15 +176,6 @@ function ReadPageContent() {
       className="read-page-shell flex h-[100dvh] min-h-screen flex-col overflow-hidden text-white"
     >
       {searchOpen && <SearchModal onClose={() => setSearchOpen(false)} />}
-      <div className="read-desktop-header">
-        <DesktopFeedHeader
-          active="read"
-          scope={cloudScope}
-          onScopeChange={changeScope}
-          onSearch={() => setSearchOpen(true)}
-        />
-        <DesktopFeedComposer />
-      </div>
       <MobileFeedHeader
         active="following"
         onSearch={() => setSearchOpen(true)}

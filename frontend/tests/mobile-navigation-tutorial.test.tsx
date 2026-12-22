@@ -26,17 +26,16 @@ describe("mobile welcome tutorial", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("shows the Ler explanation on its first visit, independently of Ao Vivo", () => {
-    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  it.each([true, false])("opens Ler without a first-visit dialog (mobile: %s)", (mobile) => {
+    vi.stubGlobal("matchMedia", () => ({ matches: mobile }));
+    state.pathname = "/read";
     const view = render(<MobileNavigationTutorial />);
-    fireEvent.click(screen.getByRole("button", { name: "Entendi" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    state.pathname = "/";
+    view.rerender(<MobileNavigationTutorial />);
+    expect(screen.getByRole("dialog")).toHaveTextContent("Conheça a aba Ao Vivo");
     state.pathname = "/read";
     view.rerender(<MobileNavigationTutorial />);
-    expect(screen.getByRole("dialog")).toHaveTextContent("Conheça a aba Ler");
-    expect(screen.getByRole("dialog")).toHaveTextContent("Para abrir uma conversa, toque duas vezes rapidamente no título.");
-    fireEvent.click(screen.getByRole("button", { name: "Fechar aviso" }));
-    view.unmount();
-    render(<MobileNavigationTutorial />);
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
@@ -51,17 +50,12 @@ describe("mobile welcome tutorial", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("shows desktop instructions on the corresponding Ao Vivo and Ler pages only once each", () => {
+  it("shows the desktop Ao Vivo instructions only once", () => {
     vi.stubGlobal("matchMedia", () => ({ matches: false }));
     const view = render(<MobileNavigationTutorial />);
     expect(screen.getByRole("dialog")).toHaveTextContent("Conheça a aba Ao Vivo");
     expect(screen.getByRole("dialog")).toHaveTextContent("Para abrir o chat ao vivo, clique duas vezes no título da conversa.");
     fireEvent.click(screen.getByRole("button", { name: "Entendi" }));
-    state.pathname = "/read";
-    view.rerender(<MobileNavigationTutorial />);
-    expect(screen.getByRole("dialog")).toHaveTextContent("Conheça a aba Ler");
-    expect(screen.getByRole("dialog")).toHaveTextContent("Para abrir uma conversa, clique duas vezes no título.");
-    fireEvent.click(screen.getByRole("button", { name: "Fechar aviso" }));
     view.unmount();
     render(<MobileNavigationTutorial />);
     expect(screen.queryByRole("dialog")).toBeNull();

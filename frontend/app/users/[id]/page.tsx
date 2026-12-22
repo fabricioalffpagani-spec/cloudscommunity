@@ -6,6 +6,7 @@ import { MutualFollowers } from "../../components/MutualFollowers";
 import Link from "next/link";
 import { ProfilePublicationNav, type ProfilePublication } from "../../profile/ProfilePublicationNav";
 import { ProfileSparks } from "../../profile/ProfileSparks";
+import { ProfileSticks } from "../../profile/ProfileSticks";
 import { Sequences } from "../../sparks/sequencias/Sequences";
 import { createPortal } from "react-dom";
 import { CloudParticipantsSheet } from "../../components/CloudParticipantsSheet";
@@ -733,7 +734,7 @@ export default function UserProfilePage() {
             <Sequences key={`${publicationKey}:${publication.sequenceId ?? "list"}`} id={publication.sequenceId ?? null} onlyMine={isOwnProfile}
               profileAuthorId={profile.id} profileHref={`/users/${encodeURIComponent(profile.username)}`}
               onProfileSelection={(sequenceId) => setPublication({ profileId: profile.id, type: "sequences", sequenceId: sequenceId ?? undefined })} />
-          ) : canViewPublications ? <section className="pt-4 text-left md:pt-2" aria-label="Clouds do perfil">
+          ) : activePublication === "sticks" ? <ProfileSticks key={publicationKey} ownerId={profile.id} /> : canViewPublications ? <section className="pt-4 text-left md:pt-2" aria-label="Clouds do perfil">
             <div role="tablist" aria-label="Conteúdo do perfil" className="mb-6 hidden justify-center gap-3 md:flex">
               <button type="button" role="tab" aria-selected={activeCloudTab === "all"} onClick={() => selectCloudTab("all")} className={`min-w-0 flex-1 rounded-full border px-1 py-2 text-center text-[12px] font-semibold leading-tight transition sm:flex-none sm:whitespace-nowrap sm:px-4 ${activeCloudTab === "all" ? "border-[#A855F7] bg-[#7C3AED] text-white" : "border-[#8B5CF6]/35 bg-transparent text-white/55 hover:text-white"}`}>{isOwnProfile ? "Minhas Clouds" : "Clouds"}</button>
               <button type="button" role="tab" aria-selected={activeCloudTab === "reclouds"} onClick={() => selectCloudTab("reclouds")} className={`min-w-0 flex-1 rounded-full border px-1 py-2 text-center text-[12px] font-semibold leading-tight transition sm:flex-none sm:whitespace-nowrap sm:px-4 ${activeCloudTab === "reclouds" ? "border-[#A855F7] bg-[#7C3AED] text-white" : "border-[#8B5CF6]/35 bg-transparent text-white/55 hover:text-white"}`}>Reclouds</button>

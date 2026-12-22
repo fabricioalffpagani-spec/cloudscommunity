@@ -70,6 +70,9 @@ function setup(deleteSucceeds: boolean, profileClouds: Array<Record<string, unkn
       if (url === "/api/sparks?mine=1&limit=8") {
         return Response.json({ ok: true, sparks: [{ id: "spark-a", caption: "Meu primeiro Spark", media: { url: "/spark-a.mp4" } }], nextCursor: null });
       }
+      if (url === "/api/sticks?ownerId=owner&offset=0") {
+        return Response.json({ packs: [{ id: "pack-a", title: "Meu pacote publicado", count: 1 }], nextOffset: null });
+      }
       if (url === "/api/spark-rooms/sequences/owner") {
         return Response.json(ownSequenceExpiresAt ? [{ hostId: "owner", expiresAt: ownSequenceExpiresAt }] : []);
       }
@@ -113,6 +116,18 @@ async function requestDeletion() {
 }
 
 afterEach(() => vi.unstubAllGlobals());
+
+it("mostra os pacotes publicados na aba Sticks do próprio perfil", async () => {
+  const fetchMock = setup(true);
+  const posts = await screen.findByRole("navigation", { name: "Publicações do perfil" });
+  const sticks = within(posts).getByRole("button", { name: "Sticks" });
+  expect(sticks.querySelector('[aria-hidden="true"]')).toHaveStyle({ maskImage: "url(/sticks-icon.png)" });
+  expect(sticks.textContent).toBe("");
+  fireEvent.click(sticks);
+  expect(sticks).toHaveAttribute("aria-pressed", "true");
+  expect(await screen.findByRole("button", { name: "Meu pacote publicado" })).toBeInTheDocument();
+  expect(fetchMock.mock.calls.every(([url]) => !String(url).includes("/api/sticks?mine"))).toBe(true);
+});
 
 it("reproduz Sparks e abre e fecha uma sequência dentro do perfil", async () => {
   setup(true);

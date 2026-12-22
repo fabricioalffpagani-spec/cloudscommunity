@@ -6,8 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { HeaderBrand } from "./HeaderBrand";
 import { MessagesNavLink } from "./MessagesNavLink";
 import { NotificationsBell } from "./NotificationsPanel";
-import { CloudScopeTabs, type CloudScope } from "./CloudScopeTabs";
-import { GearIcon } from "./ui-icons";
+import { GearIcon, SticksIcon } from "./ui-icons";
 import {
   SessionUserAvatar,
   UserAvatar,
@@ -31,7 +30,7 @@ type TrendingCloud = {
   hypesCount: number;
 };
 
-function NavIcon({ name }: { name: "home" | "people" | "sparks" | "sequences" | "sticks" }) {
+function NavIcon({ name }: { name: "home" | "people" | "sparks" }) {
   const path = {
     home: (
       <>
@@ -46,8 +45,6 @@ function NavIcon({ name }: { name: "home" | "people" | "sparks" | "sequences" | 
       </>
     ),
     sparks: <path d="M6 19h12a4.7 4.7 0 0 0 .3-9.4 6.4 6.4 0 0 0-12.6 0A4.7 4.7 0 0 0 6 19Z M10.5 10.5l4.5 2.8-4.5 2.7Z" />,
-    sequences: <path d="M6 4h12 M4 7h16 M5 10h14a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2Z M10 12.5l4 2.5-4 2.5Z" />,
-    sticks: <path d="M14 19H6a4.7 4.7 0 0 1-.3-9.4 6.4 6.4 0 0 1 12.6 0 4.7 4.7 0 0 1 3.7 5.2L17 19Z M14 19v-2.2a2 2 0 0 1 2-2h6" />,
   }[name];
   return (
     <svg
@@ -123,8 +120,8 @@ function useSidebarCollapsed() {
 function SidebarToggleIcon() {
   return (
     <svg
-      width="15"
-      height="15"
+      width="13"
+      height="13"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -155,8 +152,7 @@ export function HomeSidebar({
   const isHomeActive = pathname === "/" || pathname === "/read";
   const isMessagesActive = pathname.startsWith("/messages");
   const isMeetActive = pathname === "/meet";
-  const isSequencesActive = pathname === "/sparks/sequencias" || pathname.startsWith("/sparks/sequencias/");
-  const isSparksActive = !isSequencesActive && (pathname === "/sparks" || pathname.startsWith("/sparks/"));
+  const isSparksActive = pathname === "/sparks" || pathname.startsWith("/sparks/");
   const isSticksActive = pathname === "/sticks" || pathname.startsWith("/sticks/");
   const isProfileActive = pathname === "/profile";
   const isSettingsActive = pathname.startsWith("/settings");
@@ -272,23 +268,13 @@ export function HomeSidebar({
             <span className="home-sidebar-label">Sparks</span>
           </Link>
           <Link
-            href="/sparks/sequencias"
-            aria-label="Sequências"
-            title="Sequências"
-            aria-current={isSequencesActive ? "page" : undefined}
-            className={`home-sidebar-link ${isSequencesActive ? "home-sidebar-link-active" : ""}`}
-          >
-            <NavIcon name="sequences" />
-            <span className="home-sidebar-label">Sequências</span>
-          </Link>
-          <Link
             href="/sticks"
             aria-label="Sticks"
             title="Sticks"
             aria-current={isSticksActive ? "page" : undefined}
             className={`home-sidebar-link ${isSticksActive ? "home-sidebar-link-active" : ""}`}
           >
-            <NavIcon name="sticks" />
+            <SticksIcon />
             <span className="home-sidebar-label">Sticks</span>
           </Link>
           <button
@@ -426,80 +412,6 @@ export function DesktopCoreNavigation({
           <HomeTrendingPanel />
         </div>
       )}
-    </div>
-  );
-}
-
-function FeedSearchIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      width="20"
-      height="20"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      aria-hidden="true"
-    >
-      <circle cx="11" cy="11" r="7.5" />
-      <path d="m20 20-3.5-3.5" />
-    </svg>
-  );
-}
-
-export function DesktopFeedHeader({
-  active,
-  scope,
-  onScopeChange,
-  onSearch,
-}: {
-  active: "live" | "read";
-  scope: CloudScope;
-  onScopeChange: (scope: CloudScope) => void;
-  onSearch: () => void;
-}) {
-  return (
-    <div className="desktop-feed-header">
-      <button type="button" onClick={onSearch} className="home-desktop-search">
-        <FeedSearchIcon />
-        <span>Buscar Clouds, pessoas ou temas</span>
-      </button>
-      <div className="home-desktop-tabs">
-        <nav aria-label="Áreas de conteúdo">
-          <Link href="/" aria-current={active === "live" ? "page" : undefined}>
-            Converse ao vivo
-          </Link>
-          <Link
-            href="/read"
-            aria-current={active === "read" ? "page" : undefined}
-          >
-            Leia conversas
-          </Link>
-        </nav>
-        <CloudScopeTabs value={scope} onChange={onScopeChange} />
-      </div>
-    </div>
-  );
-}
-
-export function DesktopFeedComposer({
-  onPublish,
-}: {
-  onPublish?: () => void;
-}) {
-  const { user } = useSessionUser();
-  const router = useRouter();
-  const publish = onPublish ?? (() => router.push("/?create=1"));
-  return (
-    <div className="home-composer">
-      <SessionUserAvatar user={user} size={42} className="rounded-full" />
-      <button type="button" onClick={publish} className="home-composer-prompt">
-        Sobre o que vamos conversar?
-      </button>
-      <button type="button" onClick={publish} className="home-composer-publish">
-        Publicar
-      </button>
     </div>
   );
 }

@@ -46,6 +46,15 @@ export async function GET(req: Request) {
   try {
     const scope = new URL(req.url).searchParams.get("scope") === "nearby" ? "nearby" : "world";
     const backendOrigin = resolveBackendOrigin();
+    if (scope === "world") {
+      const response = await fetch(`${backendOrigin}/clouds/trending`, {
+        headers: { cookie: req.headers.get("cookie") ?? "" },
+        cache: "no-store",
+      });
+      return response.ok
+        ? NextResponse.json(await response.json())
+        : NextResponse.json({ ok: false, clouds: [] });
+    }
     const response = await fetch(`${backendOrigin}/clouds`, {
       headers: { cookie: req.headers.get("cookie") ?? "" },
       cache: "no-store",
@@ -58,26 +67,15 @@ export async function GET(req: Request) {
     const payload = (await response.json()) as { clouds?: CloudApiPayload[] };
     const clouds = Array.isArray(payload?.clouds) ? payload.clouds : [];
 
-    // Filtra apenas clouds ativas e públicas
-    let activeClouds = clouds.filter(
-      (c) => c.visibility === "public" && isCloudActive(c) && c.hypesCount > 0,
-    );
-
-    let nearbyUnavailable = false;
-    if (scope === "nearby") {
-      const profileResponse = await fetch(`${backendOrigin}/auth/me`, {
-        headers: { cookie: req.headers.get("cookie") ?? "" },
-        cache: "no-store",
-      });
-      const profilePayload = await profileResponse.json().catch(() => null) as { user?: { location?: string | null } } | null;
-      const country = normalizeCountry(profilePayload?.user?.location);
-      if (!country) {
-        nearbyUnavailable = true;
-        activeClouds = [];
-      } else {
-        activeClouds = activeClouds.filter((cloud) => normalizeCountry(cloud.author?.location) === country);
-      }
-    }
+    const profileResponse = await fetch(`${backendOrigin}/auth/me`, {
+      headers: { cookie: req.headers.get("cookie") ?? "" },
+      cache: "no-store",
+    });
+    const profilePayload = await profileResponse.json().catch(() => null) as { user?: { location?: string | null } } | null;
+    const country = normalizeCountry(profilePayload?.user?.location);
+    const activeClouds = country ? clouds.filter(
+      (c) => c.visibility === "public" && isCloudActive(c) && c.hypesCount > 0 && normalizeCountry(c.author?.location) === country,
+    ) : [];
 
     // Hype é o sinal principal. Em empate, a Cloud mais recente aparece primeiro.
     const rankedClouds = activeClouds
@@ -85,7 +83,7 @@ export async function GET(req: Request) {
       .slice(0, 25)
       .map((cloud, index) => ({ ...cloud, rank: index + 1 }));
 
-    return NextResponse.json({ ok: true, clouds: rankedClouds, totalActiveClouds: activeClouds.length, nearbyUnavailable });
+    return NextResponse.json({ ok: true, clouds: rankedClouds, totalActiveClouds: activeClouds.length, nearbyUnavailable: !country });
   } catch {
     return NextResponse.json({ ok: false, clouds: [] }, { status: 200 });
   }

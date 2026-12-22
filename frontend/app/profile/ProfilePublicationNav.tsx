@@ -1,3 +1,5 @@
+import { SticksIcon } from "../components/ui-icons";
+
 const publications = [
   {
     id: "clouds",
@@ -19,6 +21,7 @@ const publications = [
     label: "Republicados",
     path: "m16 3 4 4-4 4m4-4H8a4 4 0 0 0-4 4m4 10-4-4 4-4m-4 4h12a4 4 0 0 0 4-4",
   },
+  { id: "sticks", label: "Sticks", path: null },
 ] as const;
 
 export type ProfilePublication = (typeof publications)[number]["id"];
@@ -32,7 +35,7 @@ export function ProfilePublicationNav({
 }) {
   return (
     <nav aria-label="Publicações do perfil" className="border-b border-white/25 md:mb-4">
-      <div className="mx-auto grid max-w-xs grid-cols-4">
+      <div className="grid grid-cols-5 md:mx-auto md:max-w-xs">
         {publications.map(({ id, label, path }) => (
           <button
             key={id}
@@ -41,11 +44,11 @@ export function ProfilePublicationNav({
             aria-pressed={active === id}
             title={label}
             onClick={() => onSelect(id)}
-            className="relative grid h-11 place-items-center rounded-t-md text-white/60 transition-colors hover:text-white focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-violet-300 aria-pressed:text-[#d889ff] aria-pressed:after:absolute aria-pressed:after:bottom-[-1px] aria-pressed:after:left-1/2 aria-pressed:after:h-[3px] aria-pressed:after:w-8 aria-pressed:after:-translate-x-1/2 aria-pressed:after:rounded-t aria-pressed:after:bg-[#d889ff]"
+            className="relative grid h-12 place-items-center rounded-t-md text-white/60 transition-colors hover:text-white focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-violet-300 aria-pressed:text-[#d889ff] aria-pressed:after:absolute aria-pressed:after:bottom-[-1px] aria-pressed:after:left-1/2 aria-pressed:after:h-[3px] aria-pressed:after:w-8 aria-pressed:after:-translate-x-1/2 aria-pressed:after:rounded-t aria-pressed:after:bg-[#d889ff] max-md:[&>*]:scale-125 md:h-11"
           >
-            <svg aria-hidden="true" viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            {path ? <svg aria-hidden="true" viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
               <path d={path} />
-            </svg>
+            </svg> : <SticksIcon />}
           </button>
         ))}
       </div>

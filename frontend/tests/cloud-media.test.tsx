@@ -1,7 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CloudMediaPreview } from "../app/components/CloudMediaPreview";
-import { DesktopFeedComposer } from "../app/components/HomeSidePanels";
 import {
   MAX_CLOUD_IMAGE_BYTES,
   MAX_CLOUD_VIDEO_BYTES,
@@ -482,12 +481,5 @@ describe("cloud media helpers & preview", () => {
     expect(screen.queryByTestId("cloud-video-loading")).not.toBeInTheDocument();
   });
 
-  it("opens the desktop Cloud composer without attachment shortcuts", () => {
-    const onPublish = vi.fn();
-    render(<DesktopFeedComposer onPublish={onPublish} />);
 
-    expect(screen.queryByRole("button", { name: /anexar/i })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Publicar" }));
-    expect(onPublish).toHaveBeenCalledTimes(1);
-  });
 });

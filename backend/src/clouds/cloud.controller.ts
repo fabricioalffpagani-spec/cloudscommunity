@@ -135,6 +135,11 @@ export class CloudController {
     return this.cloudService.listTrendingTopics();
   }
 
+  @Get('trending')
+  async trending(@Req() req: Request) {
+    return this.cloudService.listTrendingClouds(extractSessionToken(req));
+  }
+
   @Get('invite/:token')
   async resolveInvite(
     @Param('token') inviteToken: string,

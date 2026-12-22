@@ -34,6 +34,7 @@ function setup() {
   };
   const prisma = {
     cloud: {
+      count: jest.fn<Promise<number>, [Prisma.CloudCountArgs]>(),
       findMany: jest
         .fn<Promise<unknown>, [Prisma.CloudFindManyArgs]>()
         .mockResolvedValue([]),
@@ -306,6 +307,42 @@ describe('temas em alta para a criação de Clouds', () => {
       }),
     );
   });
+});
+
+it('consulta o ranking global por hypes antes de limitar os destaques', async () => {
+  const { service, prisma, cloud } = setup();
+  prisma.cloud.findMany
+    .mockResolvedValueOnce([])
+    .mockResolvedValueOnce([{ ...cloud, _count: { hypes: 30, members: 4 } }]);
+  prisma.cloud.count.mockResolvedValueOnce(120);
+
+  await expect(service.listTrendingClouds('token')).resolves.toMatchObject({
+    ok: true,
+    clouds: [{ id: cloudId, rank: 1, hypesCount: 30, membersCount: 4 }],
+    totalActiveClouds: 120,
+  });
+  const [query] = prisma.cloud.findMany.mock.calls[1];
+  expect(query).toMatchObject({
+    where: {
+      deletedAt: null,
+      status: 'active',
+      visibility: 'public',
+      acceptingMembers: true,
+      author: {
+        blockedUsers: { none: { blockedId: 'viewer' } },
+        blockedByUsers: { none: { blockerId: 'viewer' } },
+      },
+      bans: { none: { userId: 'viewer' } },
+      hypes: { some: {} },
+    },
+    orderBy: [
+      { hypes: { _count: 'desc' } },
+      { createdAt: 'desc' },
+      { id: 'asc' },
+    ],
+    take: 25,
+  });
+  expect(prisma.cloud.count).toHaveBeenCalledWith({ where: query.where });
 });
 
 describe('Recloud', () => {

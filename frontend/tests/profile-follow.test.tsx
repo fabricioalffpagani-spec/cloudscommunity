@@ -73,6 +73,33 @@ it("exibe somente as publicações da pessoa visitada e abre o player dentro do 
   expect(await screen.findByRole("button", { name: "Sequência da Ana" })).toBeInTheDocument();
 });
 
+it("pagina pacotes da pessoa visitada e mostra as figurinhas dentro do perfil", async () => {
+  const fetchMock = vi.fn(async (url: string) => {
+    if (url === "/api/sticks?ownerId=ana-id&offset=0") {
+      return Response.json({ packs: [{ id: "ana-pack", title: "Figurinhas da Ana", count: 1 }], nextOffset: 12 });
+    }
+    if (url === "/api/sticks?ownerId=ana-id&offset=12") {
+      return Response.json({ packs: [{ id: "other-pack", title: "Segundo pacote da Ana", count: 2 }], nextOffset: null });
+    }
+    if (url === "/api/sticks/ana-pack?ownerId=ana-id") {
+      return Response.json({ pack: { id: "ana-pack", title: "Figurinhas da Ana", isPublic: true, stickers: [{ id: "a", mediaUrl: "/ana.png" }] } });
+    }
+    return result(profile(false));
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  render(<PublicProfilePage />);
+  const tabs = await screen.findByRole("navigation", { name: "Publicações do perfil" });
+  expect(fetchMock.mock.calls.some(([url]) => url.startsWith("/api/sticks"))).toBe(false);
+  fireEvent.click(within(tabs).getByRole("button", { name: "Sticks" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Carregar mais" }));
+  expect(await screen.findByRole("button", { name: "Segundo pacote da Ana" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Figurinhas da Ana" }));
+  expect(await screen.findByRole("img", { name: "Figurinha 1 de Figurinhas da Ana" })).toHaveAttribute("src", "/ana.png");
+  expect(tabs).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Voltar aos pacotes" }));
+  expect(screen.getByRole("button", { name: "Segundo pacote da Ana" })).toBeInTheDocument();
+});
+
 it.each([
   { isPrivate: true },
   { isBlockedByMe: true },
@@ -91,7 +118,7 @@ it.each([
   expect(screen.queryByText("Histórico restrito")).not.toBeInTheDocument();
   const avatar = screen.getByRole("button", { name: "Ampliar foto de perfil de Ana" });
   expect(avatar.querySelector("[data-active-sequence]")).toHaveAttribute("data-active-sequence", "false");
-  expect(fetchMock.mock.calls.every(([url]) => !url.startsWith("/api/spark"))).toBe(true);
+  expect(fetchMock.mock.calls.every(([url]) => !url.startsWith("/api/spark") && !url.startsWith("/api/sticks"))).toBe(true);
 });
 
 it("remove o anel do perfil visitado quando a última sequência expira", async () => {

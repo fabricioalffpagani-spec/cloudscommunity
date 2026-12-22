@@ -63,12 +63,28 @@ export class SticksService {
     };
   }
 
-  async list(token: string | null, mine: boolean, query?: string, offset = 0) {
-    const viewerId = mine ? await this.member(token) : await this.viewer(token);
+  async list(
+    token: string | null,
+    mine: boolean,
+    query?: string,
+    offset = 0,
+    ownerId?: string,
+  ) {
+    if (
+      ownerId !== undefined &&
+      (typeof ownerId !== 'string' || !UUID.test(ownerId))
+    ) {
+      throw new BadRequestException('Perfil inválido.');
+    }
+    const ownPacks = mine && ownerId === undefined;
+    const viewerId = ownPacks
+      ? await this.member(token)
+      : await this.viewer(token);
     const title = query?.trim().slice(0, 60);
     const packs = await this.prisma.stickerPack.findMany({
       where: {
-        ...(mine ? { ownerId: viewerId! } : this.publicPacks(viewerId)),
+        ...(ownPacks ? { ownerId: viewerId! } : this.publicPacks(viewerId)),
+        ...(ownerId !== undefined ? { ownerId } : {}),
         ...(title ? { title: { contains: title, mode: 'insensitive' } } : {}),
       },
       orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
@@ -99,15 +115,27 @@ export class SticksService {
     };
   }
 
-  private async findPack(id: string, viewerId: string | null) {
-    if (!UUID.test(id)) throw new NotFoundException('Pacote não encontrado.');
+  private async findPack(
+    id: string,
+    viewerId: string | null,
+    ownerId?: string,
+  ) {
+    if (
+      !UUID.test(id) ||
+      (ownerId !== undefined &&
+        (typeof ownerId !== 'string' || !UUID.test(ownerId)))
+    ) {
+      throw new NotFoundException('Pacote não encontrado.');
+    }
     const publicPacks = this.publicPacks(viewerId);
     const pack = await this.prisma.stickerPack.findFirst({
       where: {
         id,
-        ...(viewerId
-          ? { OR: [{ ownerId: viewerId }, publicPacks] }
-          : publicPacks),
+        ...(ownerId !== undefined
+          ? { ownerId, ...publicPacks }
+          : viewerId
+            ? { OR: [{ ownerId: viewerId }, publicPacks] }
+            : publicPacks),
       },
       include: packDetails,
     });
@@ -115,7 +143,7 @@ export class SticksService {
     return pack;
   }
 
-  async detail(token: string | null, id: string) {
+  async detail(token: string | null, id: string, profileOwnerId?: string) {
     const viewerId = await this.viewer(token);
     const {
       entries,
@@ -125,7 +153,7 @@ export class SticksService {
       isPublic,
       ownerId,
       owner,
-    } = await this.findPack(id, viewerId);
+    } = await this.findPack(id, viewerId, profileOwnerId);
     return {
       pack: {
         id: packId,

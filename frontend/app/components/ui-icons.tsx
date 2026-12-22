@@ -15,6 +15,21 @@ export function StickerIcon({ s = 17, className = "" }: IconProps) {
   );
 }
 
+export function SticksIcon() {
+  return (
+    <span
+      aria-hidden="true"
+      className="inline-block size-[22px] shrink-0 bg-current"
+      style={{
+        maskImage: "url(/sticks-icon.png)",
+        maskPosition: "center",
+        maskSize: "125% auto",
+        maskRepeat: "no-repeat",
+      }}
+    />
+  );
+}
+
 export function SearchIcon({ s = 20, className = "" }: IconProps) {
   return (
     <svg
