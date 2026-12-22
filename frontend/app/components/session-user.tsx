@@ -186,10 +186,12 @@ export function UserAvatar({
   user,
   size = 48,
   className = "",
+  loading,
 }: {
   user: AvatarUser;
   size?: number;
   className?: string;
+  loading?: "eager" | "lazy";
 }) {
   const initial = getSessionUserInitial(user);
   const backgroundColor = getSessionUserColor(user);
@@ -217,6 +219,7 @@ export function UserAvatar({
           width={size}
           height={size}
           decoding="async"
+          loading={loading}
           className={`absolute inset-0 block h-full w-full object-cover transition-opacity duration-150 ${imageLoaded ? "opacity-100" : "opacity-0"}`}
           onLoad={() => { setFailedUrl(null); setLoadedUrl(avatarUrl); }}
           onError={() => { setLoadedUrl(null); setFailedUrl(avatarUrl); }}

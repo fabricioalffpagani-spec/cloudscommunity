@@ -390,8 +390,8 @@ textarea {
     display: grid;
     grid-template-columns: 228px minmax(0, 1fr);
     gap: clamp(16px, 2vw, 32px);
-    width: min(100%, 1500px);
-    margin: 0;
+    width: min(100%, 1660px);
+    margin-inline: auto;
     padding: 0 clamp(16px, 2vw, 32px) 0 0;
     align-items: start;
     transition: grid-template-columns 200ms ease;
@@ -425,6 +425,265 @@ textarea {
   .desktop-cloudchat-scroller {
     scrollbar-gutter: stable;
     padding-inline-end: .5rem;
+  }
+  .desktop-cloudchat-header > div:first-child button {
+    min-height: 42px;
+    background: #191919;
+  }
+  .desktop-cloudchat-header h1 {
+    font-size: clamp(1.5rem, 2.1vw, 2rem);
+  }
+  .desktop-cloudchat-scroller,
+  .cloud-feed-main:has(> div > .desktop-cloudchat-grid) {
+    container-type: inline-size;
+  }
+  .desktop-cloudchat-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    padding: 0 2px 4px;
+  }
+  @container (min-width: 36rem) {
+    .desktop-cloudchat-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  .desktop-cloudchat-card,
+  .desktop-cloudchat-empty,
+  .home-trending-card {
+    --feed-border: #303030;
+    --feed-surface: #080808;
+    --feed-muted: #b5b5b5;
+    --feed-live: #55cf93;
+    --feed-accent: #a855f7;
+    border: 1px solid var(--feed-border);
+    border-radius: 16px;
+    background: var(--feed-surface);
+  }
+  .desktop-cloudchat-card {
+    position: relative;
+    display: grid;
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 12px;
+    min-width: 0;
+    min-height: 244px;
+    padding: 14px 16px 16px;
+  }
+  .desktop-cloudchat-card:has(.desktop-cloudchat-options[aria-expanded="true"]) {
+    z-index: 2;
+  }
+  .desktop-cloudchat-progress,
+  .desktop-cloudchat-progress-placeholder {
+    display: block;
+    width: 100%;
+    height: 4px;
+    overflow: hidden;
+    appearance: none;
+    border: 0;
+    border-radius: 999px;
+    background: #1c1c1c;
+  }
+  .desktop-cloudchat-progress::-webkit-progress-bar {
+    border-radius: inherit;
+    background: #1c1c1c;
+  }
+  .desktop-cloudchat-progress::-webkit-progress-value {
+    border-radius: 999px;
+    background: var(--feed-accent);
+  }
+  .desktop-cloudchat-progress::-moz-progress-bar {
+    border-radius: 999px;
+    background: var(--feed-accent);
+  }
+  .desktop-cloudchat-progress[data-urgent="true"] {
+    --feed-accent: #f0a76a;
+  }
+  .desktop-cloudchat-card-header,
+  .desktop-cloudchat-host,
+  .desktop-cloudchat-people,
+  .desktop-cloudchat-entry {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .desktop-cloudchat-card-header {
+    justify-content: space-between;
+  }
+  .desktop-cloudchat-host-copy {
+    display: grid;
+    min-width: 0;
+    gap: 2px;
+    font-size: 13px;
+  }
+  .desktop-cloudchat-host-copy strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .desktop-cloudchat-live {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--feed-live, #55cf93);
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .desktop-cloudchat-live::before {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: currentColor;
+    content: "";
+  }
+  .desktop-cloudchat-card-title {
+    align-self: center;
+    justify-self: center;
+    max-inline-size: min(100%, 22ch);
+    padding-block: 8px;
+    text-align: center;
+    color: white;
+    font-size: clamp(1.125rem, 4cqi, 1.375rem);
+    font-weight: 750;
+    line-height: 1.2;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+  }
+  .desktop-cloudchat-card-title[data-long-title="true"] {
+    max-inline-size: min(100%, 34ch);
+    font-size: clamp(1rem, 3cqi, 1.125rem);
+  }
+  .desktop-cloudchat-card-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    align-self: end;
+  }
+  .desktop-cloudchat-people,
+  .desktop-cloudchat-muted {
+    color: var(--feed-muted);
+    font-size: 12px;
+  }
+  .desktop-cloudchat-avatars {
+    display: flex;
+    flex: none;
+    padding-inline-end: 2px;
+  }
+  .desktop-cloudchat-avatars > * {
+    box-shadow: 0 0 0 2px var(--feed-surface);
+  }
+  .desktop-cloudchat-avatars > * + * {
+    margin-inline-start: -8px;
+  }
+  .desktop-cloudchat-entry {
+    gap: clamp(8px, 2cqi, 16px);
+    margin-inline-start: auto;
+  }
+  .desktop-cloudchat-timer {
+    color: #d4a5ff;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .desktop-cloudchat-enter {
+    min-height: 36px;
+    padding-inline: 16px;
+    border-radius: 999px;
+    background: #842bd4;
+    color: white;
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .desktop-cloudchat-enter:hover {
+    background: #9436e6;
+  }
+  .desktop-cloudchat-options {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    color: #b5b5b5;
+    font-size: 20px;
+    line-height: 1;
+  }
+  .desktop-cloudchat-options:hover,
+  .desktop-cloudchat-options[aria-expanded="true"] {
+    background: #202020;
+    color: white;
+  }
+  .desktop-cloudchat-menu {
+    position: absolute;
+    z-index: 2;
+    top: 100%;
+    right: 0;
+    width: max-content;
+    min-width: 176px;
+    max-width: 220px;
+    padding-block: 4px;
+    border: 1px solid #343434;
+    border-radius: 12px;
+    background: #151515;
+  }
+  .desktop-cloudchat-card :is(a, button):focus-visible,
+  .desktop-cloudchat-header button:focus-visible,
+  .desktop-cloudchat-empty button:focus-visible,
+  .desktop-cloudchat-retry button:focus-visible,
+  .home-sidebar :is(a, button):focus-visible,
+  .home-trending a:focus-visible {
+    outline: 2px solid #c084fc;
+    outline-offset: 2px;
+  }
+  .desktop-cloudchat-skeleton {
+    grid-template-rows: 34px 1fr 26px;
+    align-items: center;
+  }
+  .desktop-cloudchat-skeleton span,
+  .home-trending-skeleton span {
+    display: block;
+    width: 44%;
+    height: 10px;
+    border-radius: 999px;
+    background: #222;
+  }
+  .desktop-cloudchat-skeleton span:nth-child(2) {
+    justify-self: center;
+    width: 64%;
+    height: 16px;
+  }
+  .desktop-cloudchat-skeleton span:last-child {
+    justify-self: end;
+    width: 24%;
+    height: 24px;
+  }
+  .desktop-cloudchat-empty {
+    display: grid;
+    justify-items: start;
+    gap: 10px;
+    padding: 28px;
+    font-size: 14px;
+  }
+  .desktop-cloudchat-empty h2 {
+    font-size: 17px;
+    font-weight: 700;
+  }
+  .desktop-cloudchat-empty p {
+    color: var(--feed-muted);
+  }
+  .desktop-cloudchat-retry {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    padding: 8px 4px 12px;
+    color: #c2c2c2;
+    font-size: 13px;
+  }
+  .desktop-cloudchat-retry button {
+    color: #d4a5ff;
+    text-decoration: underline;
   }
   .home-sidebar {
     position: sticky;
@@ -757,45 +1016,70 @@ textarea {
   .home-trending::-webkit-scrollbar {
     display: none;
   }
-  .home-trending-card {
-    border: 1px solid rgb(255 255 255 / 8%);
-    border-radius: 18px;
-    background: rgb(16 8 40 / 80%);
-    padding: 20px;
-  }
+  .home-trending-card { padding: 15px; }
   .home-trending-card h2 {
-    font-size: 24px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 17px;
     font-weight: 700;
   }
-  .home-trending-card > p {
-    font-size: 13px;
-    color: rgb(255 255 255 / 55%);
-  }
   .home-trending-card ol {
-    margin: 14px 0;
+    margin-block: 8px;
   }
-  .home-trending-card li {
-    border-bottom: 1px solid rgb(255 255 255 / 8%);
+  .home-trending-card li + li {
+    border-top: 1px solid #252525;
   }
   .home-trending-card li a {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 0;
+    font-size: 13px;
+  }
+  .home-trending-card li a:hover strong {
+    color: #d4a5ff;
+  }
+  .home-trending-card li strong {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+  .home-trending-meta {
     display: flex;
-    align-items: start;
-    gap: 12px;
-    padding: 12px 0;
-    font-size: 14px;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 8px;
+    color: var(--feed-muted);
+    font-size: 11px;
   }
-  .home-trending-card li a:hover {
-    color: #c084fc;
+  .home-trending-hypes {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    color: #d4a5ff;
+    font-variant-numeric: tabular-nums;
   }
-  .home-trending-rank {
-    width: 22px;
-    flex: none;
-    color: #c084fc;
+  .home-trending-card h2 svg,
+  .home-trending-hypes svg {
+    color: var(--feed-accent);
+  }
+  .home-trending-empty,
+  .home-trending-skeleton {
+    padding-block: 12px;
+    color: var(--feed-muted);
+    font-size: 13px;
+  }
+  .home-trending-skeleton span + span {
+    width: 62%;
+    margin-top: 10px;
   }
   .home-trending-more {
     display: block;
     text-align: right;
-    color: #c084fc;
+    color: #d4a5ff;
     font-size: 13px;
   }
 }
@@ -904,6 +1188,14 @@ textarea {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .desktop-feed-frame,
+  .desktop-core-frame,
+  .home-sidebar-toggle {
+    transition: none;
+  }
+  .desktop-cloudchat-card img {
+    transition: none;
+  }
   .cloud-title-marquee {
     display: block;
     max-width: 100%;

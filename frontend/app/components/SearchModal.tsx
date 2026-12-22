@@ -74,7 +74,7 @@ function mergeRecentSearches(...groups: HistoryEntry[][]): HistoryEntry[] {
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
-export function SearchModal({ onClose }: { onClose: () => void }) {
+export function SearchModal({ onClose, desktopFeed = false }: { onClose: () => void; desktopFeed?: boolean }) {
   const router = useRouter();
   const { user } = useSessionUser();
   const [query, setQuery] = useState("");
@@ -299,8 +299,9 @@ export function SearchModal({ onClose }: { onClose: () => void }) {
         )}
 
         {showEmpty && (
-          <div className="mt-6 pb-3 text-center text-[13px] text-white/30">
+          <div className={`mt-6 pb-3 text-center text-[13px] ${desktopFeed ? "text-white/70" : "text-white/30"}`}>
             Nenhum resultado para <span className="text-white/50">&ldquo;{query}&rdquo;</span>
+            {desktopFeed && <p className="mt-2">Tente outro título ou nome de perfil.</p>}
           </div>
         )}
 

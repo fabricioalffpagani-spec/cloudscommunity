@@ -71,6 +71,7 @@ describe("shared desktop feed shell", () => {
                   title: "Assunto real da consulta",
                   rank: 1,
                   hypesCount: 3,
+                  author: { username: "bia" },
                 },
               ],
             },
@@ -86,6 +87,8 @@ describe("shared desktop feed shell", () => {
     const highlight = await screen.findByRole("link", { name: /Assunto real da consulta/ });
     expect(highlight).toHaveAttribute("href", "/cloud/cloud-1?join=1");
     expect(highlight).toHaveTextContent("3 hypes");
+    expect(highlight).toHaveTextContent("@bia");
+    expect(highlight).toHaveTextContent("Ao vivo");
     expect(screen.getByText("@vicente")).toBeInTheDocument();
     expect(screen.queryByText("@@vicente")).not.toBeInTheDocument();
     const sidebar = view.container.querySelector(".home-sidebar");

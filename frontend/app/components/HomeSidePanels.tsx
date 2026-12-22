@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { HeaderBrand } from "./HeaderBrand";
+import { FlameIcon } from "./FlameIcon";
 import { MessagesNavLink } from "./MessagesNavLink";
 import { NotificationsBell } from "./NotificationsPanel";
 import { GearIcon, SticksIcon } from "./ui-icons";
@@ -26,8 +27,8 @@ type RecommendedUser = {
 type TrendingCloud = {
   id: string;
   title: string;
-  rank: number;
   hypesCount: number;
+  author?: { username?: string; name?: string };
 };
 
 function NavIcon({ name }: { name: "home" | "people" | "sparks" }) {
@@ -417,57 +418,75 @@ export function DesktopCoreNavigation({
 }
 
 export function HomeTrendingPanel() {
-  const [clouds, setClouds] = useState<TrendingCloud[]>([]);
+  const { user } = useSessionUser();
+  const [clouds, setClouds] = useState<TrendingCloud[] | null>(null);
+  const [unavailable, setUnavailable] = useState(false);
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
+    let loading = false;
+    setClouds(null);
+    setUnavailable(false);
     const load = async () => {
+      if (loading) return;
+      loading = true;
       try {
         const response = await fetch("/api/trending?scope=world", {
           cache: "no-store",
+          signal: controller.signal,
         });
         const data = (await response.json()) as {
           ok?: boolean;
           clouds?: TrendingCloud[];
         };
-        if (!cancelled && response.ok && data.ok) setClouds(data.clouds ?? []);
+        if (!response.ok || !data.ok) throw new Error("Ranking indisponível");
+        if (!controller.signal.aborted) {
+          setClouds(data.clouds ?? []);
+          setUnavailable(false);
+        }
       } catch {
-        /* Keep the latest successful ranking. */
+        if (!controller.signal.aborted) setUnavailable(true);
+      } finally {
+        loading = false;
       }
     };
     void load();
     const timer = window.setInterval(() => void load(), 60_000);
+    window.addEventListener("online", load);
     return () => {
-      cancelled = true;
+      controller.abort();
       window.clearInterval(timer);
+      window.removeEventListener("online", load);
     };
-  }, []);
+  }, [user?.id]);
   return (
     <aside className="home-trending" aria-label="Em Alta">
       <div className="home-trending-card">
-        <h2>Em Alta</h2>
-        <p>Clouds mais hypadas na plataforma</p>
-        {clouds.length ? (
+        <h2><FlameIcon s={18} /> Em Alta</h2>
+        {clouds?.length ? (
           <ol>
             {clouds.slice(0, 8).map((cloud) => (
               <li key={cloud.id}>
-                <Link href={`/cloud/${encodeURIComponent(cloud.id)}?join=1`}>
-                  <span className="home-trending-rank">{cloud.rank}</span>
+                <Link href={`/cloud/${encodeURIComponent(cloud.id)}?join=1`} title={cloud.title} prefetch={false}>
                   <span className="min-w-0">
-                    <strong className="block break-words">{cloud.title}</strong>
-                    <small className="text-white/50">
-                      {cloud.hypesCount}{" "}
-                      {cloud.hypesCount === 1 ? "hype" : "hypes"}
-                    </small>
+                    <strong className="block wrap-anywhere font-semibold">{cloud.title}</strong>
+                    <span className="home-trending-meta">
+                      {(cloud.author?.username || cloud.author?.name) && (
+                        <span className="min-w-0 truncate">{cloud.author.username ? `@${cloud.author.username.replace(/^@/, "")}` : cloud.author.name}</span>
+                      )}
+                      <span className="desktop-cloudchat-live">Ao vivo</span>
+                    </span>
+                  </span>
+                  <span className="home-trending-hypes">
+                    <FlameIcon s={14} />
+                    {cloud.hypesCount}<span className="sr-only"> {cloud.hypesCount === 1 ? "hype" : "hypes"}</span>
                   </span>
                 </Link>
               </li>
             ))}
           </ol>
-        ) : (
-          <p className="py-6 text-sm text-white/45">
-            Nenhuma Cloud em alta no momento.
-          </p>
-        )}
+        ) : unavailable ? <p role="status" className="home-trending-empty">Em Alta está temporariamente indisponível.</p>
+          : clouds === null ? <div role="status" aria-label="Carregando Em Alta" className="home-trending-skeleton"><span /><span /><span /></div>
+          : <p className="home-trending-empty">Nenhuma Cloud em alta no momento.</p>}
         <Link href="/trending" className="home-trending-more">
           Ver mais
         </Link>

@@ -18,7 +18,11 @@ import { useFeedPosition } from "./lib/feed-position";
 import { useDesktopViewport } from "./lib/use-desktop-viewport";
 import { cacheFeed, getCachedFeed } from "./lib/feed-cache";
 import { requestCloudFeed } from "./lib/cloud-feed-request";
-import { cloudRemainingSeconds } from "./lib/cloud-countdown";
+import { cloudEndsAt, cloudRemainingSeconds } from "./lib/cloud-countdown";
+import { cloudFeedTime, serverCloudFeedTime, subscribeToCloudFeedClock } from "./lib/cloud-feed-clock";
+import { useDismissMenu } from "./lib/use-dismiss-menu";
+import { DesktopCloudchatCard, DesktopCloudchatSkeleton } from "./components/DesktopCloudchatCard";
+import { CloudDetailsDialog } from "./components/CloudDetailsDialog";
 import { CreateCloudModal } from "./components/CreateCloudModal";
 import { ArchivedCloudchatFeed } from "./components/ArchivedCloudchatFeed";
 import { MobileProfileLink } from "./components/MobileProfileLink";
@@ -2898,6 +2902,9 @@ function CloudchatList({
   const [queueCloud, setQueueCloud] = useState<Cloud | null>(null);
   const [optionsCloudId, setOptionsCloudId] = useState<string | null>(null);
   const [shareTarget, setShareTarget] = useState<Cloud | null>(null);
+  const [mediaTarget, setMediaTarget] = useState<Cloud | null>(null);
+  const dismissOptions = useCallback(() => setOptionsCloudId(null), []);
+  const optionsRef = useDismissMenu(optionsCloudId !== null, dismissOptions);
   const siteOrigin = useSiteOrigin();
   const [participantsCloudId, setParticipantsCloudId] = useState<string | null>(
     null,
@@ -2909,13 +2916,6 @@ function CloudchatList({
   // when it was opened. Membership changes are therefore visible immediately.
   const participantsCloud =
     clouds.find((cloud) => cloud.id === participantsCloudId) ?? null;
-
-  useEffect(() => {
-    if (!optionsCloudId) return;
-    const closeOptions = () => setOptionsCloudId(null);
-    document.addEventListener("click", closeOptions);
-    return () => document.removeEventListener("click", closeOptions);
-  }, [optionsCloudId]);
 
   useEffect(() => {
     if (!focusCloudId) return;
@@ -2932,6 +2932,13 @@ function CloudchatList({
   }, [focusCloudId]);
 
   if (clouds.length === 0) {
+    if (desktop) return (
+      <div className="desktop-cloudchat-empty">
+        <h2>Sem Cloudchats ativos neste tópico</h2>
+        <p>Crie uma conversa ou veja o que já aconteceu em Encerradas.</p>
+        <button type="button" className="desktop-cloudchat-enter" onClick={onCreate}>Criar uma Cloud</button>
+      </div>
+    );
     return (
       <div className="flex flex-1 flex-col items-center justify-center px-8 text-center">
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -2966,6 +2973,7 @@ function CloudchatList({
         ? "desktop-cloudchat-scroller cloud-feed-scroller relative min-w-0 bg-black pb-6 pt-3"
         : "mobile-cloud-feed cloud-feed-scroller bg-black px-3.5 pb-[calc(88px+env(safe-area-inset-bottom))] pt-3"}
     >
+      <div className={desktop ? "desktop-cloudchat-grid" : "contents"}>
       {clouds.map((cloud) => {
         const remaining = getTopicCountdown(cloud);
         const profile = getTopicProfile(cloud, 0);
@@ -3000,6 +3008,113 @@ function CloudchatList({
             );
           }
         };
+        const options = (
+            <div className="relative shrink-0" ref={optionsCloudId === cloud.id ? optionsRef : undefined}
+              onKeyDown={(event) => {
+                if (event.key === "Escape" && optionsCloudId === cloud.id) {
+                  event.stopPropagation();
+                  dismissOptions();
+                  event.currentTarget.querySelector("button")?.focus();
+                }
+              }}>
+              <button
+                type="button"
+                aria-label="Mais opções da Cloud"
+                aria-expanded={optionsCloudId === cloud.id}
+                title="Mais opções"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  setOptionsCloudId((id) =>
+                    id === cloud.id ? null : cloud.id,
+                  );
+                }}
+                className={desktop ? "desktop-cloudchat-options" : "px-1 text-xl text-white/75"}
+              >
+                ⋮
+              </button>
+              {optionsCloudId === cloud.id && (
+                <div
+                  onClick={(event) => event.stopPropagation()}
+                  className={desktop ? "desktop-cloudchat-menu" : "absolute right-0 top-8 z-30 w-48 overflow-hidden rounded-xl border border-white/10 bg-[#15161C] py-1 shadow-2xl"}
+                >
+                      {desktop && cloud.media && (
+                        <button type="button" className="w-full px-4 py-2.5 text-left text-[13px] text-white/80 hover:bg-white/5"
+                          onClick={() => { dismissOptions(); setMediaTarget(cloud); }}>Ver mídia</button>
+                      )}
+                      {desktop && cloud.participantProfiles?.some(({ id }) => connectionIds.has(id)) && (
+                        <div className="px-4 py-2">
+                          <ConnectedParticipants participants={cloud.participantProfiles} ids={connectionIds} />
+                        </div>
+                      )}
+                      {(cloud.visibility !== "private" ||
+                    cloud.authorId === currentUser?.id) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOptionsCloudId(null);
+                        setShareTarget(cloud);
+                      }}
+                      className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-[13px] text-white/80 hover:bg-white/5"
+                    >
+                      <PaperPlaneIcon s={16} />
+                      Enviar
+                    </button>
+                  )}
+                  {cloud.description?.trim() && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOptionsCloudId(null);
+                        onDescription(cloud);
+                      }}
+                      className="w-full px-4 py-2.5 text-left text-[13px] text-white/80 hover:bg-white/5"
+                    >
+                      Ver descrição
+                    </button>
+                  )}
+                  {currentUser?.id && <RecloudMenuItem cloudId={cloud.id} />}
+                  {currentUser?.id && cloud.authorId !== currentUser.id && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOptionsCloudId(null);
+                        onReport(cloud);
+                      }}
+                      className="w-full px-4 py-2.5 text-left text-[13px] text-red-300 hover:bg-white/5"
+                    >
+                      Denunciar Cloud
+                    </button>
+                  )}
+                  {currentUser?.id && cloud.authorId === currentUser.id && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOptionsCloudId(null);
+                        onEdit(cloud);
+                      }}
+                      className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-[13px] text-white/80 hover:bg-white/5"
+                    >
+                      <PencilIcon s={16} />
+                      Editar Cloud
+                    </button>
+                  )}
+                  {cloud.authorId === currentUser?.id && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOptionsCloudId(null);
+                        onDelete(cloud.id);
+                      }}
+                      className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-[13px] text-red-300 hover:bg-white/5"
+                    >
+                      <TrashIcon s={16} />
+                      Excluir Cloud
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+        );
         return (
           <article
             key={cloud.id}
@@ -3007,7 +3122,7 @@ function CloudchatList({
             ref={(element) => {
               cloudRefs.current[cloud.id] = element;
             }}
-            className="relative mb-2 flex min-w-0 items-start gap-1"
+            className={desktop ? "desktop-cloudchat-card" : "relative mb-2 flex min-w-0 items-start gap-1"}
           >
             {shareTarget?.id === cloud.id && (
               <ShareModal
@@ -3017,6 +3132,25 @@ function CloudchatList({
                 onClose={() => setShareTarget(null)}
               />
             )}
+            {desktop ? <DesktopCloudchatCard
+              cloud={cloud}
+              host={cloud.authorName || cloud.authorHandle ? {
+                id: cloud.authorId ?? cloud.authorHandle ?? cloud.id,
+                name: cloud.authorName || `@${cloud.authorHandle}`,
+                username: cloud.authorHandle ?? "",
+                avatarUrl: cloud.authorPhoto ?? null,
+              } : null}
+              participants={cloud.participantProfiles ?? []}
+              count={cloud.liveParticipants}
+              scheduled={isScheduled}
+              options={options}
+              scheduledActions={isScheduled && <DesktopScheduledCloudActions
+                cloudId={cloud.id} title={cloud.title} scheduledAt={cloud.scheduledAt}
+                initiallyReminded={Boolean(currentUser && cloud.participantProfiles?.some(({ id }) => id === currentUser.id))}
+              />}
+              onParticipants={() => setParticipantsCloudId(cloud.id)}
+              onEnter={() => onEnter(cloud)}
+            /> : <>
             <button type="button" aria-label={`${cloud.title} @${profile.handle}, ${isScheduled ? "agendada" : formatCountdown(remaining) + " restantes"}`} onClick={() => isScheduled ? void activateReminder() : onEnter(cloud)} className="flex min-h-12 w-full items-center gap-3 py-1 text-left">
               <CloudchatRowContent
                 title={cloud.title}
@@ -3093,93 +3227,7 @@ function CloudchatList({
                   )}
                 </div>
               </button>
-              <div className="relative">
-                <button
-                  type="button"
-                  aria-label="Mais opções da Cloud"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    setOptionsCloudId((id) =>
-                      id === cloud.id ? null : cloud.id,
-                    );
-                  }}
-                  className="px-1 text-xl text-white/75"
-                >
-                  ⋮
-                </button>
-                {optionsCloudId === cloud.id && (
-                  <div
-                    onClick={(event) => event.stopPropagation()}
-                    className="absolute right-0 top-8 z-30 w-48 overflow-hidden rounded-xl border border-white/10 bg-[#15161C] py-1 shadow-2xl"
-                  >
-                    {(cloud.visibility !== "private" ||
-                      cloud.authorId === currentUser?.id) && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setOptionsCloudId(null);
-                          setShareTarget(cloud);
-                        }}
-                        className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-[13px] text-white/80 hover:bg-white/5"
-                      >
-                        <PaperPlaneIcon s={16} />
-                        Enviar
-                      </button>
-                    )}
-                    {cloud.description?.trim() && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setOptionsCloudId(null);
-                          onDescription(cloud);
-                        }}
-                        className="w-full px-4 py-2.5 text-left text-[13px] text-white/80 hover:bg-white/5"
-                      >
-                        Ver descrição
-                      </button>
-                    )}
-                    {currentUser?.id && <RecloudMenuItem cloudId={cloud.id} />}
-                    {currentUser?.id && cloud.authorId !== currentUser.id && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setOptionsCloudId(null);
-                          onReport(cloud);
-                        }}
-                        className="w-full px-4 py-2.5 text-left text-[13px] text-red-300 hover:bg-white/5"
-                      >
-                        Denunciar Cloud
-                      </button>
-                    )}
-                    {currentUser?.id && cloud.authorId === currentUser.id && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setOptionsCloudId(null);
-                          onEdit(cloud);
-                        }}
-                        className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-[13px] text-white/80 hover:bg-white/5"
-                      >
-                        <PencilIcon s={16} />
-                        Editar Cloud
-                      </button>
-                    )}
-                    {cloud.authorId === currentUser?.id && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setOptionsCloudId(null);
-                          onDelete(cloud.id);
-                        }}
-                        className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-[13px] text-red-300 hover:bg-white/5"
-                      >
-                        <TrashIcon s={16} />
-                        Excluir Cloud
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
+              {options}
             </div>
             <button
               type="button"
@@ -3225,15 +3273,6 @@ function CloudchatList({
                   <ConnectedParticipants
                     participants={cloud.participantProfiles ?? []}
                     ids={connectionIds}
-                  />
-                ) : desktop ? (
-                  <DesktopScheduledCloudActions
-                    cloudId={cloud.id}
-                    title={cloud.title}
-                    scheduledAt={cloud.scheduledAt}
-                    initiallyReminded={remindedIds.has(cloud.id) || Boolean(
-                      currentUser && cloud.participantProfiles?.some(({ id }) => id === currentUser.id),
-                    )}
                   />
                 ) : (
                   <div className="flex items-center gap-2">
@@ -3289,9 +3328,16 @@ function CloudchatList({
             </div>
               </div>
             </details>
+            </>}
           </article>
         );
       })}
+      </div>
+      {mediaTarget && (
+        <CloudDetailsDialog onClose={() => setMediaTarget(null)}>
+          <CloudMediaPreview media={mediaTarget.media} alt={mediaTarget.title} variant="mobile-feed" />
+        </CloudDetailsDialog>
+      )}
       {participantsCloud && (
         <CloudParticipantsSheet
           title={participantsCloud.title}
@@ -3409,11 +3455,21 @@ function PageContent() {
   const [clouds, setClouds] = useState<Cloud[]>(
     () => getCachedFeed<Cloud[]>(initialCacheKey) ?? [],
   );
+  const desktopBoundaries = useMemo(() => desktop
+    ? clouds.flatMap((cloud) => [cloudEndsAt(cloud), Date.parse(cloud.scheduledAt ?? "")]).filter(Number.isFinite)
+    : [], [clouds, desktop]);
+  const feedClockSnapshot = useCallback(() => {
+    const now = cloudFeedTime();
+    // On desktop the shell only needs to render again at a start or end boundary.
+    return desktop ? desktopBoundaries.reduce((passed, time) => passed + Number(time <= now), 0) : now;
+  }, [desktop, desktopBoundaries]);
+  useSyncExternalStore(subscribeToCloudFeedClock, feedClockSnapshot, serverCloudFeedTime);
   const [polls, setPolls] = useState<Poll[]>([]);
   const [hydrated, setHydrated] = useState(
     () => getCachedFeed<Cloud[]>(initialCacheKey) !== null,
   );
-  const [tick, setTick] = useState(0);
+  const [feedUnavailable, setFeedUnavailable] = useState(false);
+  const [feedRetry, setFeedRetry] = useState(0);
   const [modal, setModal] = useState<
     "search" | "create" | "notifications" | "profile" | "record" | "poll" | null
   >(null);
@@ -3605,10 +3661,12 @@ function PageContent() {
         if (!cancelled) {
           cacheFeed(currentCacheKey, serverClouds);
           setClouds(serverClouds);
+          setFeedUnavailable(false);
         }
       } catch {
-        if (!cancelled && !cachedClouds) {
-          setClouds([]);
+        if (!cancelled) {
+          setFeedUnavailable(true);
+          if (!cachedClouds) setClouds([]);
         }
       } finally {
         if (!cancelled) {
@@ -3622,9 +3680,10 @@ function PageContent() {
     return () => {
       cancelled = true;
     };
-  }, [cloudScope, user?.id]);
+  }, [cloudScope, feedRetry, user?.id]);
 
   useEffect(() => {
+    let cancelled = false;
     const refreshParticipants = async () => {
       try {
         const payload = await requestCloudFeed<CloudApiPayload>(
@@ -3640,19 +3699,28 @@ function PageContent() {
                 (participant) => participant.id === user?.id,
               ),
           );
-        cacheFeed(cloudFeedCacheKey(user?.id, cloudScope), refreshedClouds);
-        setClouds(refreshedClouds);
+        if (!cancelled) {
+          cacheFeed(cloudFeedCacheKey(user?.id, cloudScope), refreshedClouds);
+          setClouds(refreshedClouds);
+          setFeedUnavailable(false);
+        }
       } catch {
-        // Keep the last successfully rendered feed while the refresh fails.
+        if (!cancelled) setFeedUnavailable(true);
       }
     };
 
     const timer = window.setInterval(() => void refreshParticipants(), 10_000);
-    return () => window.clearInterval(timer);
+    window.addEventListener("online", refreshParticipants);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      window.removeEventListener("online", refreshParticipants);
+    };
   }, [cloudScope, user?.id]);
 
   useEffect(() => {
     let refreshTimer: number | null = null;
+    let cancelled = false;
     const refreshFeed = () => {
       if (refreshTimer !== null) return;
       refreshTimer = window.setTimeout(async () => {
@@ -3673,8 +3741,11 @@ function PageContent() {
                   (participant) => participant.id === user?.id,
                 ),
             );
-          cacheFeed(cloudFeedCacheKey(user?.id, cloudScope), refreshedClouds);
-          setClouds(refreshedClouds);
+          if (!cancelled) {
+            cacheFeed(cloudFeedCacheKey(user?.id, cloudScope), refreshedClouds);
+            setClouds(refreshedClouds);
+            setFeedUnavailable(false);
+          }
         } catch {
           // The periodic refresh remains available if the live refresh fails.
         }
@@ -3683,6 +3754,7 @@ function PageContent() {
     const unsubscribe = subscribeToCloudFeedUpdates(refreshFeed);
     window.addEventListener("clouds:membership-changed", refreshFeed);
     return () => {
+      cancelled = true;
       unsubscribe();
       window.removeEventListener("clouds:membership-changed", refreshFeed);
       if (refreshTimer !== null) window.clearTimeout(refreshTimer);
@@ -3693,11 +3765,6 @@ function PageContent() {
     if (!hydrated) return;
     localStorage.setItem("cloudscommunity:polls", JSON.stringify(polls));
   }, [polls, hydrated]);
-
-  useEffect(() => {
-    const interval = setInterval(() => setTick((value) => value + 1), 1000);
-    return () => clearInterval(interval);
-  }, []);
 
   const closeModal = () => {
     setModal(null);
@@ -3908,7 +3975,7 @@ function PageContent() {
       {...mobileFeedTabSwipe}
     >
       {/* ── Modals ── */}
-      {modal === "search" && <SearchModal onClose={closeModal} />}
+      {modal === "search" && <SearchModal onClose={closeModal} desktopFeed={desktop} />}
       {modal === "create" && createInitialMode === "cloud" && (
         <CreateCloudModal onClose={closeModal} onPublish={publishCloud}
           initialDescription={originSparkId ? new URL("/sparks?" + new URLSearchParams({ spark: originSparkId }), window.location.origin).href : undefined} />
@@ -4017,7 +4084,7 @@ function PageContent() {
         </div>
       </header>
 
-      <div className={`shrink-0 bg-black px-4 pb-3 pt-[max(.75rem,env(safe-area-inset-top))] ${mobilePreview ? "" : "md:px-0 md:pt-[18px]"}`}>
+      <div className={`shrink-0 bg-black px-4 pb-3 pt-[max(.75rem,env(safe-area-inset-top))] ${mobilePreview ? "" : "md:px-0 md:pt-[18px]"} ${desktop ? "desktop-cloudchat-header" : ""}`}>
         <div className="flex items-center gap-3">
           <img src="/logo_clouds.png" alt="Clouds Community" className={`size-9 object-contain ${mobilePreview ? "" : "md:hidden"}`} />
           <button type="button" onClick={() => setModal("search")} className="flex flex-1 items-center justify-between rounded-full bg-white/10 px-4 py-2 text-left text-white/80">Pesquisar por… <SearchIcon s={20} /></button>
@@ -4082,10 +4149,17 @@ function PageContent() {
       </div>
       <main className="cloud-feed-main flex">
         <div className="relative flex h-full min-h-0 flex-1 flex-col">
+          {desktop && topic !== "ended" && feedUnavailable && (
+            <div role="status" className="desktop-cloudchat-retry">
+              <span>{topicClouds.length ? "Não foi possível atualizar as conversas agora." : "Não foi possível carregar as conversas."}</span>
+              <button type="button" onClick={() => setFeedRetry((attempt) => attempt + 1)}>Tentar novamente</button>
+            </div>
+          )}
           {topic === "ended" ? (
             <ArchivedCloudchatFeed key={`${user?.id ?? "guest"}:${cloudScope}`} mobilePreview={mobilePreview}
               desktop={desktop} scope={cloudScope} initialCloudId={requestedCloudId} currentUserId={user?.id} />
-          ) : !hydrated ? <p role="status" className="p-8 text-center text-white/55">Carregando Clouds...</p> : <CloudchatList
+          ) : !hydrated ? (desktop ? <DesktopCloudchatSkeleton /> : <p role="status" className="p-8 text-center text-white/55">Carregando Clouds...</p>)
+            : desktop && feedUnavailable && topicClouds.length === 0 ? null : <CloudchatList
             key={`${cloudScope}:${feedOrder}:${topic}`}
             desktop={desktop}
             clouds={topicClouds}

@@ -1,11 +1,11 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import Page from "../app/page";
 import ReadPage from "../app/read/page";
 
-const navigation = vi.hoisted(() => ({ search: "mobilePreview=1", replace: vi.fn() }));
+const navigation = vi.hoisted(() => ({ search: "mobilePreview=1", replace: vi.fn(), push: vi.fn() }));
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn(), replace: navigation.replace, prefetch: vi.fn() }),
+  useRouter: () => ({ push: navigation.push, replace: navigation.replace, prefetch: vi.fn() }),
   usePathname: () => "/",
   useSearchParams: () => new URLSearchParams(navigation.search),
 }));
@@ -21,7 +21,7 @@ vi.mock("../app/components/MobileAppChrome", async (importOriginal) => ({
 vi.mock("../app/components/NotificationsPanel", () => ({ NotificationsBell: () => null }));
 vi.mock("../app/components/InviteCloudsButton", () => ({ InviteCloudsButton: () => null }));
 
-afterEach(() => { navigation.search = "mobilePreview=1"; navigation.replace.mockClear(); vi.unstubAllGlobals(); localStorage.clear(); sessionStorage.clear(); });
+afterEach(() => { navigation.search = "mobilePreview=1"; navigation.replace.mockClear(); navigation.push.mockClear(); vi.unstubAllGlobals(); localStorage.clear(); sessionStorage.clear(); });
 
 it("exibe Cloudchats com miniatura ou avatar e filtra por localização e popularidade", async () => {
   const base = {
@@ -156,15 +156,24 @@ it("oferece lista, tópicos e arquivo no painel central do desktop", async () =>
   const composer = await screen.findByRole("dialog", { name: "Criar uma Cloud" });
   expect(within(composer).queryByRole("button", { name: /anexar/i })).not.toBeInTheDocument();
   fireEvent.click(within(composer).getByRole("button", { name: "Fechar" }));
-  expect(getList().getByRole("button", { name: /Café de Chapecó @ana/ })).toBeInTheDocument();
+  const first = getList().getByRole("heading", { name: "Café de Chapecó" }).closest("article")!;
+  expect(first).toHaveClass("desktop-cloudchat-card");
+  expect(within(first).getByText("Ao vivo")).toBeInTheDocument();
+  expect(within(first).getByText("1 participante")).toBeInTheDocument();
+  fireEvent.click(within(first).getByRole("button", { name: "Entrar em Café de Chapecó" }));
+  expect(navigation.push).toHaveBeenCalledWith(expect.stringMatching(/^\/cloud\/near\?.*join=1$/));
+  fireEvent.click(within(first).getByRole("button", { name: "Mais opções da Cloud" }));
+  expect(within(first).getByRole("button", { name: "Denunciar Cloud" })).toBeInTheDocument();
+  fireEvent.keyDown(within(first).getByRole("button", { name: "Denunciar Cloud" }), { key: "Escape" });
+  expect(within(first).getByRole("button", { name: "Mais opções da Cloud" })).toHaveFocus();
   fireEvent.click(screen.getByRole("button", { name: "Tópicos" }));
   const filters = within(screen.getByRole("group", { name: "Filtrar Cloudchats" }));
   expect(filters.getByRole("button", { name: "Recolher tópicos" })).toHaveAttribute("aria-expanded", "true");
   fireEvent.click(filters.getByRole("button", { name: "Locais" }));
-  expect(getList().queryByRole("button", { name: /Filmes em alta @bia/ })).not.toBeInTheDocument();
+  expect(getList().queryByRole("heading", { name: "Filmes em alta" })).not.toBeInTheDocument();
   fireEvent.click(filters.getByRole("button", { name: "Em alta" }));
-  expect(getList().getByRole("button", { name: /Filmes em alta @bia/ })).toBeInTheDocument();
-  expect(getList().queryByRole("button", { name: /Café de Chapecó @ana/ })).not.toBeInTheDocument();
+  expect(getList().getByRole("heading", { name: "Filmes em alta" })).toBeInTheDocument();
+  expect(getList().queryByRole("heading", { name: "Café de Chapecó" })).not.toBeInTheDocument();
   expect(fetchMock).not.toHaveBeenCalledWith("/api/clouds/read", expect.anything());
 
   fireEvent.click(filters.getByRole("button", { name: "Encerradas" }));
@@ -179,6 +188,36 @@ it("oferece lista, tópicos e arquivo no painel central do desktop", async () =>
   fireEvent.click(filters.getByRole("button", { name: "Recolher tópicos" }));
   expect(screen.getByRole("button", { name: "Tópicos" })).toHaveAttribute("aria-expanded", "false");
   expect(fetchMock.mock.calls.filter(([url]) => url === "/api/clouds/read")).toHaveLength(1);
+});
+
+it("atualiza o progresso pelo início retornado pelo servidor e retira a Cloud vencida", async () => {
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(new Date("2026-12-22T18:00:00.000Z"));
+    navigation.search = "";
+    vi.stubGlobal("matchMedia", vi.fn((query: string) => ({
+      matches: query === "(min-width: 768px)", addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    })));
+    const now = Date.now();
+    const cloud = {
+      id: "expiring", title: "Sessão final", duration: "10min", status: "active", visibility: "public",
+      createdAt: new Date(now - 900_000).toISOString(), startedAt: new Date(now - 598_000).toISOString(),
+      authorId: "ana", author: { id: "ana", name: "Ana", username: "ana" },
+      membersCount: 2, participantProfiles: [],
+    };
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => Response.json({ ok: true, clouds: url === "/api/clouds" ? [cloud] : [] })));
+    await act(async () => { render(<Page />); });
+    const progress = screen.getByRole("progressbar", { name: "Tempo restante da Cloud" });
+    expect(progress).toHaveAttribute("value", "2");
+    expect(progress).toHaveAttribute("max", "600");
+    expect(progress).toHaveAttribute("data-urgent", "true");
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    expect(progress).toHaveAttribute("value", "1");
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    expect(screen.queryByRole("heading", { name: "Sessão final" })).not.toBeInTheDocument();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("leva o endereço antigo de Ler à lista Encerradas no desktop", async () => {
