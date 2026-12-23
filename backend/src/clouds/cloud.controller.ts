@@ -51,8 +51,11 @@ export class CloudController {
   ) {}
 
   @Get()
-  async feed(@Req() req: Request) {
-    return this.cloudService.listFeed(extractSessionToken(req));
+  async feed(@Req() req: Request, @Query('previews') previews?: string) {
+    const token = extractSessionToken(req);
+    return previews === '1'
+      ? this.cloudService.listFeed(token, true)
+      : this.cloudService.listFeed(token);
   }
 
   @Get('mine')
@@ -126,8 +129,11 @@ export class CloudController {
   }
 
   @Get('following')
-  async following(@Req() req: Request) {
-    return this.cloudService.listFollowing(extractSessionToken(req));
+  async following(@Req() req: Request, @Query('previews') previews?: string) {
+    const token = extractSessionToken(req);
+    return previews === '1'
+      ? this.cloudService.listFollowing(token, true)
+      : this.cloudService.listFollowing(token);
   }
 
   @Get('trending-topics')

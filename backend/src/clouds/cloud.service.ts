@@ -377,6 +377,7 @@ export class CloudService {
 
   async listFeed(
     token: string | null,
+    includePreviews = false,
   ): Promise<{ ok: true; clouds: CloudPayload[] }> {
     const current = await this.authService.resolveSession(token);
     await this.expireDueClouds();
@@ -559,13 +560,108 @@ export class CloudService {
       }
     }
 
+    const feed = diversified.map(({ cloud }) => ({
+      ...this.mapCloud(cloud),
+      hyped: userHypeIds.has(cloud.id),
+    }));
     return {
       ok: true,
-      clouds: diversified.map(({ cloud }) => ({
-        ...this.mapCloud(cloud),
-        hyped: userHypeIds.has(cloud.id),
-      })),
+      clouds:
+        includePreviews && !current.user.isGuest
+          ? await this.withFeedPreviews(feed, current.user.id)
+          : feed,
     };
+  }
+
+  private async withFeedPreviews(clouds: CloudPayload[], viewerId: string) {
+    const now = new Date();
+    const ids = clouds
+      .filter(
+        (cloud) => cloud.visibility === 'public' && cloud.acceptingMembers,
+      )
+      .slice(0, 100)
+      .map(({ id }) => id);
+    if (!ids.length) return clouds;
+
+    // Feed previews are limited to public conversations with open admission.
+    // Keep the checks in the same query as the text, including both authors'
+    // visibility, so a stale feed entry cannot grant access to a message.
+    const rows = await this.prisma.cloud.findMany({
+      where: {
+        id: { in: ids },
+        deletedAt: null,
+        status: CloudStatus.active,
+        visibility: CloudVisibility.public,
+        acceptingMembers: true,
+        OR: [{ scheduledAt: null }, { scheduledAt: { lte: now } }],
+        author: {
+          AND: [
+            visibleSparkProfile(viewerId),
+            { profile: { is: { isPrivate: false } } },
+          ],
+        },
+        bans: { none: { userId: viewerId } },
+      },
+      select: {
+        id: true,
+        messages: {
+          where: {
+            deletedAt: null,
+            type: 'text',
+            content: { not: null },
+            user: {
+              AND: [
+                visibleSparkProfile(viewerId),
+                { profile: { is: { isPrivate: false } } },
+              ],
+            },
+          },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          take: 2,
+          select: {
+            id: true,
+            content: true,
+            user: {
+              select: {
+                id: true,
+                profile: {
+                  select: {
+                    displayName: true,
+                    username: true,
+                    avatarUrl: true,
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+    const byId = new Map(
+      rows.map(({ id, messages }) => [
+        id,
+        messages.reverse().flatMap(({ id, content, user }) => {
+          const text = content?.replace(/\s+/g, ' ').trim();
+          if (!text || !user.profile) return [];
+          return [
+            {
+              id,
+              text: text.length > 140 ? text.slice(0, 139) + '…' : text,
+              author: {
+                id: user.id,
+                name: user.profile.displayName,
+                username: user.profile.username,
+                avatarUrl: user.profile.avatarUrl,
+              },
+            },
+          ];
+        }),
+      ]),
+    );
+    return clouds.map((cloud) => {
+      const feedPreview = byId.get(cloud.id);
+      return feedPreview?.length ? { ...cloud, feedPreview } : cloud;
+    });
   }
 
   private async readableArchiveWhere(
@@ -898,6 +994,7 @@ export class CloudService {
 
   async listFollowing(
     token: string | null,
+    includePreviews = false,
   ): Promise<{ ok: true; clouds: CloudPayload[] }> {
     const current = await this.requireSession(token);
     await this.expireDueClouds();
@@ -942,9 +1039,13 @@ export class CloudService {
       orderBy: { createdAt: 'desc' },
     });
 
+    const feed = clouds.map((cloud) => this.mapCloud(cloud));
     return {
       ok: true,
-      clouds: clouds.map((cloud) => this.mapCloud(cloud)),
+      clouds:
+        includePreviews && !current.user.isGuest
+          ? await this.withFeedPreviews(feed, current.user.id)
+          : feed,
     };
   }
 

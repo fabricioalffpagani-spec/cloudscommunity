@@ -1243,3 +1243,75 @@ describe('Talk / Read regression', () => {
     expect(prisma.cloudMessageView.findMany).not.toHaveBeenCalled();
   });
 });
+
+it('expõe apenas prévias selecionadas de Clouds públicas com admissão aberta', async () => {
+  const { service, prisma, cloud } = setup();
+  const active = { ...cloud, status: 'active' };
+  const messageUser = {
+    id: 'reader',
+    profile: { displayName: 'Reader', username: 'reader', avatarUrl: null },
+  };
+  prisma.cloud.findMany
+    .mockResolvedValueOnce([])
+    .mockResolvedValueOnce([
+      active,
+      { ...active, id: 'private', visibility: 'private' },
+      { ...active, id: 'closed', acceptingMembers: false },
+    ])
+    .mockResolvedValueOnce([
+      {
+        id: cloudId,
+        messages: [
+          {
+            id: 'newer',
+            content: '  Uma segunda mensagem.  ',
+            user: messageUser,
+          },
+          { id: 'older', content: 'Uma primeira mensagem.', user: messageUser },
+        ],
+      },
+    ]);
+
+  const response = await service.listFeed('token', true);
+  expect(
+    response.clouds
+      .find(({ id }) => id === cloudId)
+      ?.feedPreview?.map(({ id, text }) => [id, text]),
+  ).toEqual([
+    ['older', 'Uma primeira mensagem.'],
+    ['newer', 'Uma segunda mensagem.'],
+  ]);
+  expect(response.clouds.find(({ id }) => id === 'private')).not.toHaveProperty(
+    'feedPreview',
+  );
+  expect(response.clouds.find(({ id }) => id === 'closed')).not.toHaveProperty(
+    'feedPreview',
+  );
+  expect(prisma.cloud.findMany.mock.calls[2][0]).toMatchObject({
+    where: {
+      id: { in: [cloudId] },
+      visibility: 'public',
+      status: 'active',
+      acceptingMembers: true,
+      bans: { none: { userId: 'viewer' } },
+    },
+    select: {
+      messages: {
+        take: 2,
+        where: {
+          type: 'text',
+          deletedAt: null,
+          user: {
+            AND: [
+              {
+                blockedUsers: { none: { blockedId: 'viewer' } },
+                blockedByUsers: { none: { blockerId: 'viewer' } },
+              },
+              { profile: { is: { isPrivate: false } } },
+            ],
+          },
+        },
+      },
+    },
+  });
+});

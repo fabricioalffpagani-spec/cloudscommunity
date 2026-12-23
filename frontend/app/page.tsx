@@ -26,6 +26,7 @@ import { CloudDetailsDialog } from "./components/CloudDetailsDialog";
 import { CreateCloudModal } from "./components/CreateCloudModal";
 import { ArchivedCloudchatFeed } from "./components/ArchivedCloudchatFeed";
 import { MobileProfileLink } from "./components/MobileProfileLink";
+import { MobileCloudchatCard, type CloudFeedPreview } from "./components/MobileCloudchatCard";
 import { CloudchatRowContent } from "./components/CloudchatRowContent";
 import { recordedAudioBlob } from "./lib/recorded-audio";
 
@@ -98,6 +99,7 @@ type Category = { name: string; bg: string; color?: string };
 type Cloud = {
   id: string;
   title: string;
+  feedPreview?: CloudFeedPreview[];
   category: string;
   duration: string;
   createdAt: Date;
@@ -153,6 +155,7 @@ type CloudApiAuthor = {
 
 type CloudApiPayload = {
   id: string;
+  feedPreview?: CloudFeedPreview[];
   title: string;
   description: string | null;
   duration: string;
@@ -220,6 +223,7 @@ function mapApiCloudToCloud(cloud: CloudApiPayload): Cloud {
     liveParticipants: cloud.membersCount,
     authorId: cloud.authorId,
     participantProfiles: cloud.participantProfiles,
+    feedPreview: cloud.feedPreview,
     originCloud: cloud.originCloud,
     scheduledAt: cloud.scheduledAt,
     media: cloud.media ?? null,
@@ -2971,7 +2975,7 @@ function CloudchatList({
       tabIndex={desktop ? 0 : undefined}
       className={desktop
         ? "desktop-cloudchat-scroller cloud-feed-scroller relative min-w-0 bg-black pb-6 pt-3"
-        : "mobile-cloud-feed cloud-feed-scroller bg-black px-3.5 pb-[calc(88px+env(safe-area-inset-bottom))] pt-3"}
+        : "mobile-cloud-feed cloud-feed-scroller bg-black border-t border-white/20 px-4 pb-[calc(8rem+env(safe-area-inset-bottom))]"}
     >
       <div className={desktop ? "desktop-cloudchat-grid" : "contents"}>
       {clouds.map((cloud) => {
@@ -3037,7 +3041,7 @@ function CloudchatList({
                   onClick={(event) => event.stopPropagation()}
                   className={desktop ? "desktop-cloudchat-menu" : "absolute right-0 top-8 z-30 w-48 overflow-hidden rounded-xl border border-white/10 bg-[#15161C] py-1 shadow-2xl"}
                 >
-                      {desktop && cloud.media && (
+                      {(desktop || !isScheduled) && cloud.media && (
                         <button type="button" className="w-full px-4 py-2.5 text-left text-[13px] text-white/80 hover:bg-white/5"
                           onClick={() => { dismissOptions(); setMediaTarget(cloud); }}>Ver mídia</button>
                       )}
@@ -3122,7 +3126,7 @@ function CloudchatList({
             ref={(element) => {
               cloudRefs.current[cloud.id] = element;
             }}
-            className={desktop ? "desktop-cloudchat-card" : "relative mb-2 flex min-w-0 items-start gap-1"}
+            className={desktop ? "desktop-cloudchat-card" : isScheduled ? "relative flex min-w-0 items-start gap-1 border-b border-white/15 py-3" : "relative min-w-0 border-b border-white/20 py-4"}
           >
             {shareTarget?.id === cloud.id && (
               <ShareModal
@@ -3148,6 +3152,21 @@ function CloudchatList({
                 cloudId={cloud.id} title={cloud.title} scheduledAt={cloud.scheduledAt}
                 initiallyReminded={Boolean(currentUser && cloud.participantProfiles?.some(({ id }) => id === currentUser.id))}
               />}
+              onParticipants={() => setParticipantsCloudId(cloud.id)}
+              onEnter={() => onEnter(cloud)}
+            /> : !isScheduled ? <MobileCloudchatCard
+              title={cloud.title}
+              host={{
+                id: cloud.authorId ?? profile.handle,
+                name: profile.name,
+                username: profile.handle,
+                avatarUrl: profile.avatar,
+              }}
+              members={cloud.participantProfiles ?? []}
+              count={cloud.liveParticipants}
+              countdown={formatCountdown(remaining)}
+              previews={cloud.visibility === "public" ? cloud.feedPreview : undefined}
+              options={options}
               onParticipants={() => setParticipantsCloudId(cloud.id)}
               onEnter={() => onEnter(cloud)}
             /> : <>
@@ -3447,7 +3466,8 @@ function PageContent() {
   const searchRequested = searchParams.get("search") === "1";
   useEffect(() => { if (searchRequested) setModal("search"); }, [searchRequested]);
   const mobilePreview = searchParams.get("mobilePreview") === "1";
-  const desktop = useDesktopViewport() === true && !mobilePreview;
+  const desktopViewport = useDesktopViewport();
+  const desktop = desktopViewport === true && !mobilePreview;
   const initialScope =
     searchParams.get("scope") === "following" ? "following" : "for-you";
   const initialCacheKey = cloudFeedCacheKey(user?.id, initialScope);
@@ -3492,6 +3512,8 @@ function PageContent() {
   const [recentNoticeMounted, setRecentNoticeMounted] = useState(false);
   const [recentNoticeVisible, setRecentNoticeVisible] = useState(false);
   const cloudScope: CloudScope = initialScope;
+  const feedEndpoint = (cloudScope === "following" ? "/api/clouds/following" : "/api/clouds")
+    + ((mobilePreview || desktopViewport === false) && user && !user.isGuest ? "?previews=1" : "");
   const [cloudOptionsOpen, setCloudOptionsOpen] = useState(false);
   const [cloudDescriptionOpen, setCloudDescriptionOpen] = useState(false);
   const [cloudReportOpen, setCloudReportOpen] = useState(false);
@@ -3643,7 +3665,7 @@ function PageContent() {
 
       try {
         const payload = await requestCloudFeed<CloudApiPayload>(
-          cloudScope === "following" ? "/api/clouds/following" : "/api/clouds",
+          feedEndpoint,
         );
         const serverClouds = payload.map(mapApiCloudToCloud).filter((cloud) => {
           // Clouds privadas só aparecem para o criador e convidados.
@@ -3680,14 +3702,14 @@ function PageContent() {
     return () => {
       cancelled = true;
     };
-  }, [cloudScope, feedRetry, user?.id]);
+  }, [cloudScope, feedEndpoint, feedRetry, user?.id]);
 
   useEffect(() => {
     let cancelled = false;
     const refreshParticipants = async () => {
       try {
         const payload = await requestCloudFeed<CloudApiPayload>(
-          cloudScope === "following" ? "/api/clouds/following" : "/api/clouds",
+          feedEndpoint,
         );
         const refreshedClouds = payload
           .map(mapApiCloudToCloud)
@@ -3716,7 +3738,7 @@ function PageContent() {
       window.clearInterval(timer);
       window.removeEventListener("online", refreshParticipants);
     };
-  }, [cloudScope, user?.id]);
+  }, [cloudScope, feedEndpoint, user?.id]);
 
   useEffect(() => {
     let refreshTimer: number | null = null;
@@ -3727,9 +3749,7 @@ function PageContent() {
         refreshTimer = null;
         try {
           const payload = await requestCloudFeed<CloudApiPayload>(
-            cloudScope === "following"
-              ? "/api/clouds/following"
-              : "/api/clouds",
+            feedEndpoint,
           );
           const refreshedClouds = payload
             .map(mapApiCloudToCloud)
@@ -3759,7 +3779,7 @@ function PageContent() {
       window.removeEventListener("clouds:membership-changed", refreshFeed);
       if (refreshTimer !== null) window.clearTimeout(refreshTimer);
     };
-  }, [cloudScope, user?.id]);
+  }, [cloudScope, feedEndpoint, user?.id]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -4087,12 +4107,12 @@ function PageContent() {
       <div className={`shrink-0 bg-black px-4 pb-3 pt-[max(.75rem,env(safe-area-inset-top))] ${mobilePreview ? "" : "md:px-0 md:pt-[18px]"} ${desktop ? "desktop-cloudchat-header" : ""}`}>
         <div className="flex items-center gap-3">
           <img src="/logo_clouds.png" alt="Clouds Community" className={`size-9 object-contain ${mobilePreview ? "" : "md:hidden"}`} />
-          <button type="button" onClick={() => setModal("search")} className="flex flex-1 items-center justify-between rounded-full bg-white/10 px-4 py-2 text-left text-white/80">Pesquisar por… <SearchIcon s={20} /></button>
+          <button type="button" onClick={() => setModal("search")} className={`flex min-h-10 min-w-0 flex-1 items-center rounded-full bg-white/10 px-4 py-2 text-left text-white/80 ${desktop ? "justify-between" : "flex-row-reverse justify-end gap-2"}`}><span className="truncate">Pesquisar por…</span><SearchIcon s={20} /></button>
           <MobileProfileLink force={mobilePreview} />
         </div>
         <div className="my-3 flex items-center justify-between">
-          <h1 className="text-[27px] font-bold tracking-tight">Cloudchats</h1>
-          <button type="button" onClick={requestCreate} aria-label="Criar Cloudchat" className="grid size-11 shrink-0 place-items-center rounded-lg transition hover:bg-white/10">
+          <h1 className={`font-bold tracking-tight ${desktop ? "text-[27px]" : "text-[clamp(1.75rem,7.5vw,2.125rem)]"}`}>Cloudchats</h1>
+          <button type="button" onClick={requestCreate} aria-label="Criar Cloudchat" className={desktop ? "grid size-11 shrink-0 place-items-center rounded-lg transition hover:bg-white/10" : "fixed bottom-[calc(4.25rem+env(safe-area-inset-bottom))] right-[max(1rem,env(safe-area-inset-right))] z-40 grid size-12 place-items-center rounded-full bg-violet-700 text-white shadow-lg hover:bg-violet-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-300"}>
             <Image src="/cloud-plus-compact.png" alt="" width={32} height={32} className="object-contain" />
           </button>
         </div>
@@ -4107,7 +4127,7 @@ function PageContent() {
             aria-expanded={topicsOpen}
             aria-controls="cloudchat-primary-filters cloudchat-secondary-filters"
             onClick={() => setTopicsOpen(open => !open)}
-            className="inline-flex min-h-10 min-w-10 items-center justify-center gap-2 rounded-full border border-white/20 bg-black px-3 text-sm hover:border-white/40"
+            className={`inline-flex min-h-10 min-w-10 items-center justify-center gap-2 rounded-full bg-black px-3 text-sm hover:bg-white/10 ${desktop ? "border border-white/20 hover:border-white/40" : ""}`}
           >
             {!topicsOpen && <span>Tópicos</span>}
             <span aria-hidden="true" className={`text-lg leading-none motion-safe:transition-transform motion-safe:duration-200 ${topicsOpen ? "rotate-180" : ""}`}>→</span>
@@ -4149,8 +4169,8 @@ function PageContent() {
       </div>
       <main className="cloud-feed-main flex">
         <div className="relative flex h-full min-h-0 flex-1 flex-col">
-          {desktop && topic !== "ended" && feedUnavailable && (
-            <div role="status" className="desktop-cloudchat-retry">
+          {topic !== "ended" && feedUnavailable && (
+            <div role="status" className={desktop ? "desktop-cloudchat-retry" : "flex items-center justify-between gap-3 px-4 py-3 text-sm text-white/75 [&>button]:shrink-0 [&>button]:text-violet-300"}>
               <span>{topicClouds.length ? "Não foi possível atualizar as conversas agora." : "Não foi possível carregar as conversas."}</span>
               <button type="button" onClick={() => setFeedRetry((attempt) => attempt + 1)}>Tentar novamente</button>
             </div>
@@ -4159,7 +4179,7 @@ function PageContent() {
             <ArchivedCloudchatFeed key={`${user?.id ?? "guest"}:${cloudScope}`} mobilePreview={mobilePreview}
               desktop={desktop} scope={cloudScope} initialCloudId={requestedCloudId} currentUserId={user?.id} />
           ) : !hydrated ? (desktop ? <DesktopCloudchatSkeleton /> : <p role="status" className="p-8 text-center text-white/55">Carregando Clouds...</p>)
-            : desktop && feedUnavailable && topicClouds.length === 0 ? null : <CloudchatList
+            : feedUnavailable && topicClouds.length === 0 ? null : <CloudchatList
             key={`${cloudScope}:${feedOrder}:${topic}`}
             desktop={desktop}
             clouds={topicClouds}
@@ -4740,7 +4760,7 @@ function PageContent() {
         </div>
       )}
 
-      <MobileAppNav active="home" force={mobilePreview} minimal iconOnly />
+      <MobileAppNav active="home" force={mobilePreview} minimal />
 
       {authPromptOpen && (
         <GuestCloudSignupModal

@@ -92,6 +92,17 @@ async function responseToNextResponse(response: Response) {
     return nextResponse;
   }
 
+  if (/^image\/(?:png|jpeg|gif|webp)(?:;|$)/i.test(contentType)) {
+    return new NextResponse(response.body, {
+      status,
+      headers: {
+        "Content-Type": contentType,
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+      },
+    });
+  }
+
   const text = await response.text();
   const nextResponse = new NextResponse(text, {
     status,

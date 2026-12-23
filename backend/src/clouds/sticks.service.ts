@@ -12,11 +12,6 @@ import { visibleSparkProfile } from '../sparks/spark-profile-visibility';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_PACK_STICKERS = 12;
 const MAX_STICKER_LENGTH = 700_000;
-const cover = {
-  orderBy: { position: 'asc' },
-  take: 1,
-  select: { sticker: { select: { mediaUrl: true } } },
-} as const;
 const packDetails = {
   owner: { select: { profile: { select: { username: true } } } },
   entries: {
@@ -69,6 +64,7 @@ export class SticksService {
     query?: string,
     offset = 0,
     ownerId?: string,
+    options: { previews?: boolean; gifs?: boolean } = {},
   ) {
     if (
       ownerId !== undefined &&
@@ -80,12 +76,29 @@ export class SticksService {
     const viewerId = ownPacks
       ? await this.member(token)
       : await this.viewer(token);
-    const title = query?.trim().slice(0, 60);
+    const search = query?.trim().slice(0, 60);
+    const searchMatch = search
+      ? { contains: search, mode: 'insensitive' as const }
+      : null;
+    const gifEntry = {
+      sticker: { mediaUrl: { startsWith: 'data:image/gif;' } },
+    };
     const packs = await this.prisma.stickerPack.findMany({
       where: {
         ...(ownPacks ? { ownerId: viewerId! } : this.publicPacks(viewerId)),
         ...(ownerId !== undefined ? { ownerId } : {}),
-        ...(title ? { title: { contains: title, mode: 'insensitive' } } : {}),
+        ...(options.gifs ? { entries: { some: gifEntry } } : {}),
+        ...(searchMatch
+          ? options.previews
+            ? {
+                OR: [
+                  { title: searchMatch },
+                  { description: searchMatch },
+                  { owner: { profile: { is: { username: searchMatch } } } },
+                ],
+              }
+            : { title: searchMatch }
+          : {}),
       },
       orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
       skip: offset,
@@ -97,7 +110,15 @@ export class SticksService {
         ownerId: true,
         isPublic: true,
         owner: packDetails.owner,
-        entries: cover,
+        entries: {
+          ...(options.gifs ? { where: gifEntry } : {}),
+          orderBy: { position: 'asc' },
+          take: options.previews ? 4 : 1,
+          select: {
+            stickerId: true,
+            sticker: options.previews ? false : { select: { mediaUrl: true } },
+          },
+        },
         _count: { select: { entries: true } },
       },
     });
@@ -109,7 +130,9 @@ export class SticksService {
           isOwner: ownerId === viewerId,
           creator: owner.profile?.username,
           count: _count.entries,
-          coverUrl: entries[0]?.sticker.mediaUrl,
+          ...(options.previews
+            ? { previewIds: entries.map(({ stickerId }) => stickerId) }
+            : { coverUrl: entries[0]?.sticker?.mediaUrl }),
         })),
       nextOffset: packs.length > 12 ? offset + 12 : null,
     };
@@ -141,6 +164,39 @@ export class SticksService {
     });
     if (!pack) throw new NotFoundException('Pacote não encontrado.');
     return pack;
+  }
+
+  async preview(token: string | null, packId: string, stickerId: string) {
+    if (!UUID.test(packId) || !UUID.test(stickerId))
+      throw new NotFoundException('Figurinha não encontrada.');
+    const viewerId = await this.viewer(token);
+    const pack = await this.prisma.stickerPack.findFirst({
+      where: {
+        id: packId,
+        OR: [
+          ...(viewerId ? [{ ownerId: viewerId }] : []),
+          this.publicPacks(viewerId),
+        ],
+      },
+      select: {
+        entries: {
+          where: { stickerId },
+          take: 1,
+          select: { sticker: { select: { mediaUrl: true } } },
+        },
+      },
+    });
+    const source = pack?.entries[0]?.sticker.mediaUrl;
+    const format =
+      source &&
+      canShareSticker(source) &&
+      /^data:(image\/(?:png|jpeg|gif|webp));base64,/.exec(source);
+    if (!source || !format)
+      throw new NotFoundException('Figurinha não encontrada.');
+    return {
+      type: format[1],
+      bytes: Buffer.from(source.slice(format[0].length), 'base64'),
+    };
   }
 
   async detail(token: string | null, id: string, profileOwnerId?: string) {

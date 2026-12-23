@@ -138,3 +138,42 @@ it('filtra os pacotes do perfil por autor, publicação e privacidade', async ()
   );
   expect(prisma.stickerPack.findMany).toHaveBeenCalledTimes(1);
 });
+
+it('verifica a visibilidade do pacote e devolve só a imagem solicitada', async () => {
+  const { service, prisma } = setup();
+  await expect(service.preview('token', packId, stickerId)).rejects.toThrow(
+    NotFoundException,
+  );
+  const [search] = prisma.stickerPack.findFirst.mock.calls[0] as [
+    Prisma.StickerPackFindFirstArgs,
+  ];
+  expect(search).toMatchObject({
+    where: {
+      id: packId,
+      OR: [
+        { ownerId: 'viewer' },
+        {
+          isPublic: true,
+          owner: {
+            blockedUsers: { none: { blockedId: 'viewer' } },
+            blockedByUsers: { none: { blockerId: 'viewer' } },
+          },
+        },
+      ],
+    },
+    select: {
+      entries: {
+        where: { stickerId },
+        take: 1,
+        select: { sticker: { select: { mediaUrl: true } } },
+      },
+    },
+  });
+  prisma.stickerPack.findFirst.mockResolvedValueOnce({
+    entries: [{ sticker: { mediaUrl } }],
+  });
+  await expect(service.preview('token', packId, stickerId)).resolves.toEqual({
+    type: 'image/gif',
+    bytes: Buffer.from('GIF89a'),
+  });
+});

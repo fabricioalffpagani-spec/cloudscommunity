@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { HeaderBrand } from "../components/HeaderBrand";
+import { useDesktopViewport } from "../lib/use-desktop-viewport";
 import { MobileAppNav } from "../components/MobileAppChrome";
 import { MobileProfileLink } from "../components/MobileProfileLink";
 import { ArrowLeftIcon, PlusIcon, SearchIcon, StickerIcon } from "../components/ui-icons";
@@ -13,7 +15,7 @@ import { PackEditor, primaryAction, secondaryAction, StickerEditor, StickerImage
 import { downloadFile, downloadPack, importedStickers, importSticker, stickerFile } from "./sticker-files";
 
 type Tab = "explore" | "collection" | "packs";
-type PackCard = Omit<Pack, "stickers"> & { count: number; coverUrl?: string };
+type PackCard = Omit<Pack, "stickers"> & { count: number; coverUrl?: string; previewIds?: string[] };
 type Directory = { packs: PackCard[]; nextOffset: number | null };
 
 async function api<T>(path: string, options?: RequestInit) {
@@ -31,12 +33,14 @@ function SticksContent() {
   const router = useRouter();
   const packId = params.get("pack");
   const mobilePreview = params.get("mobilePreview") === "1";
+  const mobile = useDesktopViewport() === false || mobilePreview;
   const basePath = mobilePreview ? "/sticks?mobilePreview=1" : "/sticks";
   const packPath = (id: string) => basePath + (mobilePreview ? "&" : "?") + new URLSearchParams({ pack: id });
   const [tab, setTab] = useState<Tab>("explore");
   const activeTab = memberId ? tab : "explore";
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
+  const [gifs, setGifs] = useState(false);
   const [directory, setDirectory] = useState<Directory | null>(null);
   const [pack, setPack] = useState<Pack | null>(null);
   const [library, setLibrary] = useState<{ owner: string; stickers: Sticker[] }>();
@@ -69,7 +73,12 @@ function SticksContent() {
     return () => controller.abort();
   }, [loadLibrary]);
 
-  const directoryUrl = "/api/sticks?" + new URLSearchParams(activeTab === "packs" ? { mine: "1" } : { q: query });
+  const directoryParams = new URLSearchParams(activeTab === "packs" ? { mine: "1" } : { q: query });
+  if (mobile) {
+    directoryParams.set("previews", "1");
+    if (activeTab === "explore" && gifs) directoryParams.set("gifs", "1");
+  }
+  const directoryUrl = "/api/sticks?" + directoryParams;
   useEffect(() => {
     const controller = new AbortController();
     setLoadError("");
@@ -105,6 +114,14 @@ function SticksContent() {
 
   async function saveSticker(mediaUrl: string) {
     return api<{ alreadySaved?: boolean }>("/api/stickers", json("POST", { mediaUrl }));
+  }
+
+  function savePack(id: string) {
+    return run(async () => {
+      const { count } = await api<{ count: number }>(`/api/sticks/${encodeURIComponent(id)}/save`, { method: "POST" });
+      setNotice(count ? "Pacote salvo na coleção." : "Este pacote já está na sua coleção.");
+      await loadLibrary();
+    });
   }
 
   function importFiles(files: File[]) {
@@ -171,7 +188,8 @@ function SticksContent() {
   return (
     <div className="min-h-dvh bg-black text-white">
       <main className={`mx-auto px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] ${mobilePreview ? "max-w-[430px]" : "max-w-6xl md:px-8 md:pb-12 md:pt-8"}`}>
-        <header className="mb-5 flex items-center justify-between gap-3">
+        {!packId && mobile && <Link href={mobilePreview ? "/?mobilePreview=1" : "/"} aria-label="Cloudchats" className="mb-2 inline-flex rounded focus-visible:outline-2 focus-visible:outline-violet-300"><HeaderBrand compact /></Link>}
+        <header className="mb-4 flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
             {packId && <Link href={basePath} aria-label="Voltar para Sticks" className="grid size-10 shrink-0 place-items-center rounded-xl hover:bg-white/10"><ArrowLeftIcon /></Link>}
             <h1 className="truncate text-3xl font-extrabold tracking-tight">{activePack?.title ?? "Sticks"}</h1>
@@ -179,13 +197,16 @@ function SticksContent() {
           <MobileProfileLink force={mobilePreview} />
         </header>
 
-        {!selected && !confirmPackRemoval && <div className="mb-3 space-y-1">{notices}</div>}
+        {!selected && !confirmPackRemoval && (notice || actionError) && <div className={mobile ? "fixed inset-x-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-40 mx-auto max-w-sm space-y-1 rounded-xl border border-white/15 bg-[#191919] px-4 py-3 shadow-lg" : "mb-3 space-y-1"}>{notices}</div>}
 
         {!packId && <>
           <div className={`mb-4 grid grid-cols-2 gap-2 ${mobilePreview ? "" : "md:flex md:justify-end"}`}>
             {memberId ? <>
               <button type="button" className={primaryAction + " flex items-center justify-center gap-1.5"} onClick={() => setEditor("sticker")}><PlusIcon />Criar figurinha</button>
-              <button type="button" disabled={busy} onClick={() => fileInput.current?.click()} className={secondaryAction}>Importar</button>
+              <button type="button" disabled={busy} onClick={() => fileInput.current?.click()} className={secondaryAction + " flex items-center justify-center gap-2"}>
+                {mobile && <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4" /></svg>}
+                Importar
+              </button>
               <input ref={fileInput} aria-label="Importar figurinhas" type="file" accept=".png,.jpg,.jpeg,.webp,.gif,.zip" multiple hidden onChange={(event) => {
                 const files = Array.from(event.target.files ?? []);
                 event.target.value = "";
@@ -208,11 +229,7 @@ function SticksContent() {
           </div>
           <div className="mb-5 flex flex-wrap gap-2">
             {activePack.stickers.length > 0 && <>
-              {!activePack.isOwner && (memberId ? <button type="button" className={primaryAction} disabled={busy} onClick={() => void run(async () => {
-                const { count } = await api<{ count: number }>("/api/sticks/" + activePack.id + "/save", { method: "POST" });
-                setNotice(count ? "Pacote salvo na coleção." : "Este pacote já está na sua coleção.");
-                await loadLibrary();
-              })}>Salvar pacote</button> : <Link className={primaryAction} href={loginHref}>Entrar para salvar</Link>)}
+              {!activePack.isOwner && (memberId ? <button type="button" className={primaryAction} disabled={busy} onClick={() => void savePack(activePack.id)}>Salvar pacote</button> : <Link className={primaryAction} href={loginHref}>Entrar para salvar</Link>)}
               <button type="button" className={secondaryAction} disabled={busy} onClick={() => void run(() => downloadPack(activePack.title, activePack.stickers))}>Baixar ZIP</button>
             </>}
             {activePack.isPublic && <button type="button" className={secondaryAction} disabled={busy} onClick={() => void run(async () => {
@@ -239,14 +256,43 @@ function SticksContent() {
           {libraryError ? <p role="alert" className="text-red-300">{libraryError}</p> : !library ? <p role="status">Carregando figurinhas…</p> : visibleLibrary.length ?
             <StickerGrid stickers={visibleLibrary} select={viewSticker} /> : <p className="py-6 text-white/65">Nenhuma figurinha nesta coleção.</p>}
         </> : <>
-          {activeTab === "explore" ? <form onSubmit={(event) => { event.preventDefault(); setQuery(search.trim()); }} className="mb-4 flex items-center gap-2">
+          {activeTab === "explore" ? <form onSubmit={(event) => { event.preventDefault(); setQuery(search.trim()); }} className={mobile ? "mb-3 flex items-center rounded-full bg-white/10 px-2 focus-within:outline-2 focus-within:outline-violet-400" : "mb-4 flex items-center gap-2"}>
             <input type="search" value={search} onChange={(event) => { setSearch(event.target.value); if (!event.target.value) setQuery(""); }}
-              maxLength={60} aria-label="Buscar pacotes" placeholder="Buscar pacotes" className="min-w-0 flex-1 rounded-xl border border-white/15 bg-white/5 px-3 py-2.5 text-base" />
-            <button type="submit" aria-label="Buscar" className="grid size-11 shrink-0 place-items-center rounded-xl bg-violet-600"><SearchIcon s={21} /></button>
+              maxLength={60} aria-label={mobile ? "Buscar figurinhas e pacotes" : "Buscar pacotes"} placeholder={mobile ? "Buscar figurinhas e pacotes" : "Buscar pacotes"} className={mobile ? "min-w-0 flex-1 bg-transparent px-1 py-2.5 text-base outline-none" : "min-w-0 flex-1 rounded-xl border border-white/15 bg-white/5 px-3 py-2.5 text-base"} />
+            <button type="submit" aria-label="Buscar" className={mobile ? "order-first grid size-9 shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-violet-300" : "grid size-11 shrink-0 place-items-center rounded-xl bg-violet-600"}><SearchIcon s={21} /></button>
           </form> : <button type="button" className={primaryAction + " mb-4"} onClick={() => setEditor("pack")}>Criar pacote</button>}
+          {mobile && activeTab === "explore" && (
+            <div className="mb-4 flex gap-2" role="group" aria-label="Filtrar pacotes">
+              <button type="button" aria-pressed={!gifs} onClick={() => setGifs(false)} className={secondaryAction + " rounded-full aria-pressed:border-violet-500 aria-pressed:bg-violet-700"}>Todos</button>
+              <button type="button" aria-pressed={gifs} onClick={() => setGifs(true)} className={secondaryAction + " rounded-full aria-pressed:border-violet-500 aria-pressed:bg-violet-700"}>GIFs</button>
+            </div>
+          )}
           {directory ? <>
-            <div className={`grid grid-cols-2 gap-3 ${mobilePreview ? "" : "sm:grid-cols-3 xl:grid-cols-4"}`}>
-              {directory.packs.map((item) => <Link key={item.id} href={packPath(item.id)} className="min-w-0 rounded-2xl border border-white/10 bg-[#16131b] p-3 hover:border-violet-500">
+            {mobile && activeTab === "explore" && directory.packs.length > 0 && <h2 className="mb-2 text-lg font-bold">{query ? "Resultados da busca" : gifs ? "Pacotes com GIFs" : "Pacotes recentes"}</h2>}
+            <div className={`grid grid-cols-2 gap-3 ${mobile ? "" : "md:grid-cols-3 xl:grid-cols-4"}`}>
+              {directory.packs.map((item) => mobile ? (
+                <article key={item.id} className="relative min-w-0 rounded-xl border border-white/[.07] bg-[#121212] p-2.5">
+                  <Link href={packPath(item.id)} className="block rounded focus-visible:outline-2 focus-visible:outline-violet-300">
+                    <div className={`mb-2 grid aspect-[4/3] min-w-0 place-items-center overflow-hidden rounded-md ${(item.previewIds?.length ?? 0) > 1 ? "grid-cols-2 grid-rows-2 gap-1" : ""}`}>
+                      {item.previewIds?.length ? item.previewIds.map((id) => (
+                        <div key={id} className="size-full min-h-0 min-w-0">
+                          <StickerImage sticker={{ id, mediaUrl: `/api/sticks/${encodeURIComponent(item.id)}/preview/${encodeURIComponent(id)}` }} />
+                        </div>
+                      )) : item.coverUrl ? <StickerImage sticker={{ id: item.id, mediaUrl: item.coverUrl }} /> : <StickerIcon s={36} />}
+                    </div>
+                    <div className={item.count && !item.isOwner ? "pr-9" : ""}>
+                      <h3 className="truncate text-sm font-bold">{item.title}</h3>
+                      {item.creator && <p className="truncate text-xs text-white/75">@{item.creator}</p>}
+                      {activeTab === "packs" && <p className="text-xs text-white/65">{item.count} {item.count === 1 ? "figurinha" : "figurinhas"} · {item.isPublic ? "Público" : "Privado"}</p>}
+                    </div>
+                  </Link>
+                  {item.count > 0 && !item.isOwner && (memberId ? (
+                    <button type="button" aria-label={`Salvar pacote ${item.title}`} title="Salvar pacote" disabled={busy} onClick={() => void savePack(item.id)} className="absolute bottom-2 right-2 grid size-8 place-items-center rounded-lg bg-violet-700 hover:bg-violet-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-300 disabled:opacity-60"><PlusIcon /></button>
+                  ) : (
+                    <Link href={loginHref} aria-label={`Entre para salvar ${item.title}`} className="absolute bottom-2 right-2 grid size-8 place-items-center rounded-lg bg-violet-700 focus-visible:outline-2 focus-visible:outline-violet-300"><PlusIcon /></Link>
+                  ))}
+                </article>
+              ) : <Link key={item.id} href={packPath(item.id)} className="min-w-0 rounded-2xl border border-white/10 bg-[#16131b] p-3 hover:border-violet-500">
                 <div className="mb-2 grid aspect-[4/3] place-items-center overflow-hidden rounded-xl bg-violet-500/10 text-violet-300">
                   {item.coverUrl ? <StickerImage sticker={{ id: item.id, mediaUrl: item.coverUrl }} /> : <StickerIcon s={38} />}
                 </div>

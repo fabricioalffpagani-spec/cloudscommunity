@@ -32,17 +32,18 @@ const pack = { id: "p1", title: "Gatinhos", description: "Um pacote para o chat"
 afterEach(() => { state.query = ""; state.user.isGuest = false; vi.clearAllMocks(); });
 
 it("busca pacotes publicados e mantém o perfil no cabeçalho", async () => {
+  state.query = "mobilePreview=1";
   const fetchMock = vi.fn(async (input: string) => {
     if (input === "/api/stickers") return Response.json({ stickers: [] });
     return Response.json({ packs: [{ ...pack, count: 1, coverUrl: sticker.mediaUrl }], nextOffset: null });
   });
   vi.stubGlobal("fetch", fetchMock);
   render(<SticksPage />);
-  expect(await screen.findByRole("link", { name: /Gatinhos/ })).toHaveAttribute("href", "/sticks?pack=p1");
+  expect(await screen.findByRole("link", { name: /Gatinhos/ })).toHaveAttribute("href", "/sticks?mobilePreview=1&pack=p1");
   expect(screen.getByRole("link", { name: "Meu perfil" })).toHaveAttribute("href", "/profile");
-  fireEvent.change(screen.getByRole("searchbox", { name: "Buscar pacotes" }), { target: { value: "Gatinhos" } });
+  fireEvent.change(screen.getByRole("searchbox", { name: "Buscar figurinhas e pacotes" }), { target: { value: "Gatinhos" } });
   fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
-  await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/sticks?q=Gatinhos", expect.anything()));
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/sticks?q=Gatinhos&previews=1", expect.anything()));
 });
 
 it("importa imagens para a biblioteca que os chats já usam e permite baixar a figurinha", async () => {
@@ -104,4 +105,22 @@ it("cria pacote a partir das figurinhas selecionadas e exige escolha explícita 
   await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/sticks", expect.objectContaining({
     method: "POST", body: JSON.stringify({ title: "Meu pacote", description: "", isPublic: false, stickerIds: ["s1"] }),
   })));
+});
+
+it("filtra por GIF e salva um pacote diretamente da grade mobile", async () => {
+  state.query = "mobilePreview=1";
+  const fetchMock = vi.fn(async (input: string) => {
+    if (input === "/api/stickers") return Response.json({ stickers: [] });
+    if (input === "/api/sticks/p1/save") return Response.json({ count: 1 });
+    return Response.json({ packs: [{ ...pack, count: 2, previewIds: ["s1", "s2"] }], nextOffset: null });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  render(<SticksPage />);
+  const link = await screen.findByRole("link", { name: /Gatinhos/ });
+  expect([...link.querySelectorAll("img")].map((image) => image.getAttribute("src")))
+    .toEqual(["/api/sticks/p1/preview/s1", "/api/sticks/p1/preview/s2"]);
+  fireEvent.click(screen.getByRole("button", { name: "GIFs" }));
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/sticks?q=&previews=1&gifs=1", expect.anything()));
+  fireEvent.click(await screen.findByRole("button", { name: "Salvar pacote Gatinhos" }));
+  expect(await screen.findByText("Pacote salvo na coleção.")).toBeInTheDocument();
 });

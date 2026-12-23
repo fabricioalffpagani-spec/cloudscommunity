@@ -138,7 +138,14 @@ export type CloudMessagePayload = {
   reactions: CloudMessageReactionPayload[];
 };
 
+export type CloudFeedPreview = {
+  id: string;
+  text: string;
+  author: Pick<CloudAuthorPayload, 'id' | 'name' | 'username' | 'avatarUrl'>;
+};
+
 export type CloudPayload = {
+  feedPreview?: CloudFeedPreview[];
   id: string;
   acceptingMembers: boolean;
   title: string;

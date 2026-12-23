@@ -23,16 +23,19 @@ vi.mock("../app/components/InviteCloudsButton", () => ({ InviteCloudsButton: () 
 
 afterEach(() => { navigation.search = "mobilePreview=1"; navigation.replace.mockClear(); navigation.push.mockClear(); vi.unstubAllGlobals(); localStorage.clear(); sessionStorage.clear(); });
 
-it("exibe Cloudchats com miniatura ou avatar e filtra por localização e popularidade", async () => {
+it("exibe prévias e ações dos Cloudchats e filtra por localização e popularidade", async () => {
   const base = {
     createdAt: new Date().toISOString(), startedAt: new Date().toISOString(),
     duration: "12h", editCount: 0, membersCount: 1, visibility: "public",
     participantProfiles: [], status: "active",
   };
-  vi.stubGlobal("fetch", vi.fn(async (url: string) => Response.json(url === "/api/clouds" ? {
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => Response.json(url === "/api/clouds?previews=1" ? {
     ok: true, clouds: [
       { ...base, id: "local", title: "Café em Chapecó", authorId: "ana", hypesCount: 1,
-        author: { id: "ana", name: "Ana", username: "ana", location: "Chapecó" } },
+        author: { id: "ana", name: "Ana", username: "ana", location: "Chapecó" },
+        participantProfiles: [{ id: "bia", name: "Bia", username: "bia", avatarUrl: null }],
+        feedPreview: [{ id: "msg", text: "Cheguei para o café!", author: { id: "bia", name: "Bia", username: "bia", avatarUrl: null } }],
+      },
       { ...base, id: "popular", title: "Cinema", authorId: "beto", hypesCount: 32,
         author: { id: "beto", name: "Beto", username: "beto", location: "Recife" },
         media: { id: "m", kind: "IMAGE", url: "/cinema.jpg", mimeType: "image/jpeg", sizeBytes: 100 } },
@@ -44,14 +47,22 @@ it("exibe Cloudchats com miniatura ou avatar e filtra por localização e popula
   expect(links.map((link) => link.getAttribute("aria-label"))).toEqual(["Início", "Sparks", "Sticks", "Mensagens"]);
   for (const link of links) {
     expect(link.querySelector('[aria-hidden="true"]')).toBeInTheDocument();
-    expect(link.textContent).toBe("");
+    expect(link.textContent).toBe(link.getAttribute("aria-label"));
   }
   expect((await screen.findByRole("button", { name: "Criar Cloudchat" })).querySelector("img"))
     .toHaveAttribute("src", expect.stringContaining("cloud-plus-compact.png"));
-  const local = await screen.findByRole("button", { name: /Café em Chapecó @ana/ });
-  expect(within(local).getByTestId("creator-avatar")).toBeInTheDocument();
-  const popular = screen.getByRole("button", { name: /Cinema @beto/ });
-  expect(popular.querySelector("img")).toHaveAttribute("src", "/cinema.jpg");
+  await screen.findByRole("region", { name: "Lista de Cloudchats ao vivo" });
+  const live = () => within(screen.getByRole("region", { name: "Lista de Cloudchats ao vivo" }));
+  const local = (await live().findByRole("heading", { name: "Café em Chapecó" })).closest("article")!;
+  expect(within(local).getByRole("link", { name: "Ver perfil de Ana" })).toHaveAttribute("href", "/users/ana");
+  expect(within(local).getByRole("list", { name: "Mensagens recentes" })).toHaveTextContent("Cheguei para o café!");
+  expect(within(local).getByRole("button", { name: "Ver participantes de Café em Chapecó. 1 pessoa" })).toBeInTheDocument();
+  expect(within(local).getByRole("button", { name: "Entrar em Café em Chapecó" })).toBeInTheDocument();
+  const popular = live().getByRole("heading", { name: "Cinema" }).closest("article")!;
+  fireEvent.click(within(popular).getByRole("button", { name: "Mais opções da Cloud" }));
+  fireEvent.click(within(popular).getByRole("button", { name: "Ver mídia" }));
+  expect(screen.getByAltText("Cinema")).toHaveAttribute("src", "/cinema.jpg");
+  fireEvent.click(screen.getByRole("button", { name: /Fechar/ }));
   fireEvent.click(screen.getByRole("button", { name: "Tópicos" }));
   expect(screen.queryByText("Tópicos")).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Recolher tópicos" })).toHaveAttribute("aria-expanded", "true");
@@ -62,13 +73,13 @@ it("exibe Cloudchats com miniatura ou avatar e filtra por localização e popula
   expect(within(primary).getAllByRole("button").map((button) => button.textContent)).toEqual(["Para você", "Recentes", "Locais"]);
   expect(within(secondary).getAllByRole("button").map((button) => button.textContent)).toEqual(["Em alta", "Encerradas"]);
   expect(screen.getByRole("button", { name: "Para você" })).toHaveAttribute("aria-pressed", "true");
-  expect(screen.getAllByRole("button", { name: /Café em Chapecó @ana|Cinema @beto/ })[0]).toHaveTextContent("Café em Chapecó");
+  expect(live().getAllByRole("heading", { name: /Café em Chapecó|Cinema/ })[0]).toHaveTextContent("Café em Chapecó");
   fireEvent.click(screen.getByRole("button", { name: "Recentes" }));
   expect(screen.getByRole("button", { name: "Recentes" })).toHaveAttribute("aria-pressed", "true");
   fireEvent.click(screen.getByRole("button", { name: "Locais" }));
-  expect(screen.queryByRole("button", { name: /Cinema @beto/ })).not.toBeInTheDocument();
+  expect(live().queryByRole("heading", { name: "Cinema" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Em alta" }));
-  const rows = screen.getAllByRole("button", { name: /Café em Chapecó @ana|Cinema @beto/ });
+  const rows = live().getAllByRole("heading", { name: /Café em Chapecó|Cinema/ });
   expect(rows[0]).toHaveTextContent("Cinema");
   fireEvent.click(screen.getByRole("button", { name: "Recolher tópicos" }));
   expect(screen.getByRole("button", { name: "Tópicos" })).toHaveAttribute("aria-expanded", "false");
@@ -135,7 +146,10 @@ it("oferece lista, tópicos e arquivo no painel central do desktop", async () =>
     if (url === "/api/clouds/read") return Response.json({ clouds: [archive], nextOffset: null });
     return Response.json({ ok: true, clouds: url === "/api/clouds" ? [
       { ...active, id: "near", title: "Café de Chapecó", authorId: "ana", hypesCount: 0,
-        author: { id: "ana", name: "Ana", username: "ana", location: "Chapecó" } },
+        author: { id: "ana", name: "Ana", username: "ana", location: "Chapecó" },
+        participantProfiles: [{ id: "bia", name: "Bia", username: "bia", avatarUrl: null }],
+        feedPreview: [{ id: "msg", text: "Cheguei para o café!", author: { id: "bia", name: "Bia", username: "bia", avatarUrl: null } }],
+      },
       { ...active, id: "popular", title: "Filmes em alta", authorId: "bia", hypesCount: 10,
         author: { id: "bia", name: "Bia", username: "bia", location: "Recife" } },
     ] : [] });
@@ -263,15 +277,15 @@ it("rola títulos a partir de 40 caracteres nos Cloudchats ativos e encerrados",
   };
   vi.stubGlobal("fetch", vi.fn(async (url: string) => {
     if (url === "/api/clouds/read") return Response.json({ clouds: [{ ...archive, title: archiveTitle }], nextOffset: null });
-    return Response.json({ ok: true, clouds: url === "/api/clouds" ? [
+    return Response.json({ ok: true, clouds: url === "/api/clouds?previews=1" ? [
       { ...active, id: "long", title: fullTitle },
       { ...active, id: "short", title: shortTitle },
     ] : [] });
   }));
   render(<Page />);
 
-  const longRow = await screen.findByRole("button", { name: new RegExp("^" + fullTitle + " @ana") });
-  const shortRow = screen.getByRole("button", { name: new RegExp("^" + shortTitle + " @ana") });
+  const longRow = await screen.findByRole("button", { name: fullTitle });
+  const shortRow = screen.getByRole("button", { name: shortTitle });
   expect(longRow.querySelector(".cloudchat-title-marquee > [aria-hidden=true]")).toHaveTextContent(fullTitle);
   expect(shortRow.querySelector(".cloudchat-title-marquee")).toBeNull();
 

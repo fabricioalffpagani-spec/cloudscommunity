@@ -293,7 +293,7 @@ function SparkFeedCard({
   const menuAction = "flex w-full items-center gap-2 rounded-md px-3 py-2.5 text-left text-sm hover:bg-white/10 disabled:opacity-50";
   const engagement = useSparkEngagement(spark.id, isActive, trackWatch, onRequireAccount);
   const actionRail = (
-    <div className="flex flex-col items-center gap-2.5 md:gap-4">
+    <div className="flex flex-col items-center gap-1.5 md:gap-4">
       <button
         type="button"
         disabled={hypePending}
@@ -305,22 +305,22 @@ function SparkFeedCard({
         <HeartIcon filled={spark.isHypedByMe} />
         <span className="text-xs font-semibold tabular-nums text-white">{spark.hypesCount}</span>
       </button>
+      <button type="button" aria-label="Comentários do Spark" aria-expanded={commentsOpen} onClick={onComments} className={`${railAction} text-xs tabular-nums`}>
+        <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l1.5-4A8.5 8.5 0 1 1 21 11.5Z" /></svg>
+        {spark.commentsCount ?? 0}
+      </button>
       <button type="button" aria-label={engagement.reposted ? "Remover republicação" : "Republicar Spark"}
         aria-pressed={engagement.reposted} disabled={engagement.pending} onClick={() => void engagement.update("repost")}
         className={railAction + (engagement.reposted ? " text-violet-300" : "")}>
         <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="m17 2 4 4-4 4M21 6H7a4 4 0 0 0-4 4v1m4 11-4-4 4-4m-4 4h14a4 4 0 0 0 4-4v-1"/></svg>
       </button>
       {editableSequence && <SendSparkButton sparkId={spark.id} rooms={[editableSequence]} refresh={destinations.refresh} railClass={railAction} />}
-      <button type="button" aria-label="Comentários do Spark" aria-expanded={commentsOpen} onClick={onComments} className={`${railAction} text-xs tabular-nums`}>
-        <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l1.5-4A8.5 8.5 0 1 1 21 11.5Z" /></svg>
-        {spark.commentsCount ?? 0}
-      </button>
       <button type="button" onClick={() => onShare(spark)} aria-label="Compartilhar Spark" className={railAction}>
         <ShareArrowIcon s={24} />
       </button>
-      <button type="button" aria-pressed={saved} onClick={onSave} className={`${railAction} text-xs`}>
+      <button type="button" aria-label={saved ? "Remover dos salvos" : "Salvar Spark"} aria-pressed={saved} onClick={onSave} className={`${railAction} text-xs`}>
         <BookmarkIcon s={23} filled={saved} />
-        {saved ? "Salvo" : "Salvar"}
+        <span className="hidden md:inline">{saved ? "Salvo" : "Salvar"}</span>
       </button>
 
       <div ref={menuRef} className="relative">
@@ -358,6 +358,23 @@ function SparkFeedCard({
     </div>
   );
 
+  const discussionAction = (mobile: boolean) => (
+    <div className={mobile ? "w-full" : "mt-3 flex flex-wrap items-center gap-2"}>
+        <button type="button" aria-pressed={engagement.interested} disabled={engagement.pending || engagement.closed || engagement.interested}
+          onClick={() => void engagement.update("discuss")} className={mobile
+            ? "flex min-h-10 w-full items-center justify-center gap-2 rounded-full border-2 border-violet-400 bg-[#242424]/95 px-3 py-1.5 text-center text-sm font-semibold hover:bg-[#353535] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-300 disabled:opacity-80"
+            : "min-h-10 rounded-full border border-white/20 bg-[#353535] px-4 py-2 text-left text-sm font-semibold text-white hover:bg-[#484848] disabled:opacity-75"}>
+          {mobile && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src="/cloud-plus-compact.png" alt="" className="size-7 shrink-0 object-contain" />
+          )}
+          {engagement.closed ? "Conversa encerrada" : "Eu conversaria sobre isso"}
+        </button>
+        {engagement.cloudId && engagement.interested && <Link href={"/cloud/" + engagement.cloudId + "?join=1"} className="mt-1 inline-flex rounded-full bg-violet-600 px-3 py-2 text-xs font-semibold text-white">Abrir Cloudchat</Link>}
+      {engagement.notice && <p role="status" className="mt-1 text-xs text-white/90">{engagement.notice}</p>}
+    </div>
+  );
+
   const authorMetaBlock = (
     <>
       <div className="flex items-center gap-2.5">
@@ -391,14 +408,6 @@ function SparkFeedCard({
           {spark.caption}
         </p>
       )}
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        <button type="button" aria-pressed={engagement.interested} disabled={engagement.pending || engagement.closed || engagement.interested}
-          onClick={() => void engagement.update("discuss")} className="min-h-10 rounded-full border border-white/20 bg-[#353535] px-4 py-2 text-left text-sm font-semibold text-white hover:bg-[#484848] disabled:opacity-75">
-          {engagement.closed ? "Conversa encerrada" : "Eu conversaria sobre isso"}
-        </button>
-        {engagement.cloudId && engagement.interested && <Link href={"/cloud/" + engagement.cloudId + "?join=1"} className="rounded-full bg-violet-600 px-3 py-2 text-xs font-semibold text-white">Abrir Cloudchat</Link>}
-      </div>
-      {engagement.notice && <p role="status" className="mt-1 text-xs text-white/90">{engagement.notice}</p>}
       {isOwn && <SendSparkButton sparkId={spark.id} {...destinations} />}
     </>
   );
@@ -406,7 +415,7 @@ function SparkFeedCard({
   return (
     <article
       data-spark-id={spark.id}
-      className="relative flex h-full w-full shrink-0 snap-start snap-always items-center justify-center md:px-6 md:py-5"
+      className={`relative flex h-full w-full shrink-0 snap-start snap-always items-center justify-center md:px-6 md:py-5 ${engagement.cloudId && engagement.interested ? (engagement.notice ? "[--spark-mobile-discussion-extra:3.5rem]" : "[--spark-mobile-discussion-extra:2rem]") : engagement.notice ? "[--spark-mobile-discussion-extra:1.5rem]" : ""}`}
     >
       <div className="relative flex h-full w-full items-center justify-center md:w-auto md:max-w-full md:gap-5">
         {/* Desktop left panel: author & caption beside the 9:16 Spark */}
@@ -415,10 +424,11 @@ function SparkFeedCard({
           className={`hidden shrink-0 self-end pb-6 md:w-[clamp(10rem,22cqw,17.5rem)] md:flex-col md:justify-end ${commentsOpen ? "" : "@min-[45rem]:flex"}`}
         >
           {authorMetaBlock}
+          {discussionAction(false)}
         </aside>
 
         {/* 9:16 Video Container — fills mobile viewport above bottom nav; letterboxes non-9:16 videos in #1C1D22 */}
-        <div className="relative flex h-full w-full items-center justify-center overflow-hidden bg-[#1C1D22] md:aspect-[9/16] md:h-[min(calc(100dvh-5.5rem),820px)] md:w-auto md:min-w-0 md:max-w-full md:rounded-[24px] md:border md:border-white/[0.12] md:shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
+        <div className="relative flex h-full w-full items-center justify-center overflow-hidden bg-black md:aspect-[9/16] md:h-[min(calc(100dvh-5.5rem),820px)] md:w-auto md:min-w-0 md:max-w-full md:rounded-[24px] md:bg-[#1C1D22] md:border md:border-white/[0.12] md:shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
           <video
             ref={videoRef}
             src={spark.media.url}
@@ -481,9 +491,11 @@ function SparkFeedCard({
           )}
 
           {/* Mobile-only bottom gradient + author & caption overlay */}
-          <div className={`pointer-events-none absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/85 via-black/45 to-transparent px-4 pb-5 pt-20 pr-20 ${commentsOpen ? "" : "@min-[45rem]:hidden"}`}>
-            <div className="pointer-events-auto">{authorMetaBlock}</div>
+          <div className={`pointer-events-none absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/85 via-black/45 to-transparent px-4 pb-[calc(4.25rem+var(--spark-mobile-discussion-extra,0rem))] pt-20 pr-16 md:pb-5 md:pr-20 ${commentsOpen ? "" : "@min-[45rem]:hidden"}`}>
+            <div className="pointer-events-auto">{authorMetaBlock}<div className="hidden md:block">{discussionAction(false)}</div></div>
           </div>
+
+          <div className="absolute inset-x-4 bottom-2 z-30 md:hidden">{discussionAction(true)}</div>
 
           {shareNotice && (
             <p role="status" className="pointer-events-none absolute bottom-24 left-1/2 z-30 -translate-x-1/2 whitespace-nowrap rounded-full bg-black/80 px-4 py-2 text-xs text-white">
@@ -492,7 +504,7 @@ function SparkFeedCard({
           )}
         </div>
 
-        <div className="absolute bottom-5 right-3 z-30 md:static md:shrink-0 md:self-end md:pb-6">{actionRail}</div>
+        <div className="absolute bottom-[calc(4.25rem+var(--spark-mobile-discussion-extra,0rem))] right-2 z-30 md:static md:shrink-0 md:self-end md:pb-6">{actionRail}</div>
       </div>
     </article>
   );
@@ -879,7 +891,7 @@ function SparksFeedContent() {
         background: "#000",
       }}
     >
-      <header className="pointer-events-none absolute inset-x-0 top-0 z-40 bg-gradient-to-b from-black/65 px-2 py-3.5">
+      <header className="pointer-events-none relative z-40 shrink-0 bg-black pb-1 pt-[max(.375rem,env(safe-area-inset-top))] md:absolute md:inset-x-0 md:top-0 md:bg-transparent md:bg-gradient-to-b md:from-black/65 md:px-2 md:py-3.5">
         <SequenceTabs active="sparks" />
         {editableSequence && <div className="flex justify-end px-4 pt-1">
           <Link href={`/sparks/sequencias?${new URLSearchParams({ id: editableSequence.id })}`} className="pointer-events-auto rounded-full bg-black/80 px-3 py-1.5 text-sm font-semibold text-fuchsia-200">
@@ -938,7 +950,7 @@ function SparksFeedContent() {
       ) : (
         <main
           ref={scrollerRef}
-          className={`sparks-feed-scroller @container h-[calc(100dvh-64px-env(safe-area-inset-bottom))] w-full snap-y snap-mandatory md:h-[100dvh] ${commentSpark ? "overflow-y-hidden md:min-w-0 md:flex-1" : "overflow-y-auto"}`}
+          className={`sparks-feed-scroller @container min-h-0 flex-1 w-full snap-y snap-mandatory mb-[calc(3.75rem+env(safe-area-inset-bottom))] md:mb-0 md:h-[100dvh] ${commentSpark ? "overflow-y-hidden md:min-w-0 md:flex-1" : "overflow-y-auto"}`}
         >
           {sparks.map((spark) => (
             <SparkFeedCard
