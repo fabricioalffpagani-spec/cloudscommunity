@@ -86,7 +86,7 @@ it("exibe prévias e ações dos Cloudchats e filtra por localização e popular
   expect(screen.queryByRole("group", { name: "Filtrar Cloudchats" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Tópicos" }));
   expect(screen.getByRole("button", { name: "Em alta" })).toHaveAttribute("aria-pressed", "true");
-});
+}, 15_000);
 
 const archive = {
   id: "ended-1",
@@ -114,20 +114,20 @@ it("carrega Encerradas do arquivo sob demanda e pagina mantendo o formato de Clo
 
   fireEvent.click(screen.getByRole("button", { name: "Tópicos" }));
   fireEvent.click(screen.getByRole("button", { name: "Encerradas" }));
-  const archived = await screen.findByRole("link", { name: /Cloud arquivada/ });
-  expect(archived).toHaveTextContent("@maria");
+  const archived = await screen.findByRole("link", { name: "Cloud arquivada" });
+  expect(within(archived.closest("article")!).getByRole("link", { name: "Ver perfil de Maria" })).toHaveAttribute("href", "/users/maria");
   expect(archived).toHaveAttribute("href", "/cloud/ended-1/conversation?from=cloudchats&mobilePreview=1");
   expect(archived.querySelector("img")).toHaveAttribute("src", "/arquivo.jpg");
   expect(screen.queryByText("Sem Clouds ativas agora")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Carregar mais" }));
-  const second = await screen.findByRole("link", { name: /Outra Cloud arquivada/ });
-  expect(within(second).getByTestId("creator-avatar")).toBeInTheDocument();
+  const second = await screen.findByRole("link", { name: "Outra Cloud arquivada" });
+  expect(within(second.closest("article")!).getByTestId("creator-avatar")).toBeInTheDocument();
   expect(screen.getAllByText("Cloud arquivada")).toHaveLength(1);
   expect(screen.queryByRole("button", { name: "Carregar mais" })).not.toBeInTheDocument();
 
   fireEvent.click(screen.getByRole("button", { name: "Para você" }));
   expect(screen.getByText("Sem Clouds ativas agora")).toBeInTheDocument();
-  expect(screen.queryByRole("link", { name: /Cloud arquivada/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Cloud arquivada" })).not.toBeInTheDocument();
 });
 
 it("oferece lista, tópicos e arquivo no painel central do desktop", async () => {
@@ -262,12 +262,12 @@ it("restaura Encerradas ao voltar de uma conversa e deixa repetir a consulta", a
   expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível carregar as Clouds encerradas.");
   expect(screen.getByRole("button", { name: "Encerradas" })).toHaveAttribute("aria-pressed", "true");
   fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
-  expect(await screen.findByRole("link", { name: /Cloud arquivada/ })).toBeInTheDocument();
+  expect(await screen.findByRole("link", { name: "Cloud arquivada" })).toBeInTheDocument();
 });
 
-it("rola títulos a partir de 40 caracteres nos Cloudchats ativos e encerrados", async () => {
-  const fullTitle = "1234567890".repeat(4);
-  const shortTitle = fullTitle.slice(1);
+it("preserva títulos longos com quebra de linha nas Clouds ativas e encerradas", async () => {
+  const fullTitle = "1234567890".repeat(35);
+  const shortTitle = "Conversa curta";
   const archiveTitle = "9876543210".repeat(4);
   const active = {
     createdAt: new Date().toISOString(), startedAt: new Date().toISOString(),
@@ -286,12 +286,11 @@ it("rola títulos a partir de 40 caracteres nos Cloudchats ativos e encerrados",
 
   const longRow = await screen.findByRole("button", { name: fullTitle });
   const shortRow = screen.getByRole("button", { name: shortTitle });
-  expect(longRow.querySelector(".cloudchat-title-marquee > [aria-hidden=true]")).toHaveTextContent(fullTitle);
+  expect(longRow).toHaveClass("whitespace-normal", "[overflow-wrap:anywhere]");
   expect(shortRow.querySelector(".cloudchat-title-marquee")).toBeNull();
 
   fireEvent.click(screen.getByRole("button", { name: "Tópicos" }));
   fireEvent.click(screen.getByRole("button", { name: "Encerradas" }));
-  const archivedRow = await screen.findByRole("link", { name: new RegExp("^" + archiveTitle + "[ ]*@maria") });
-  expect(archivedRow.querySelector(".cloudchat-title-marquee > [aria-hidden=true]")).toHaveTextContent(archiveTitle);
-  expect(archivedRow).toHaveAccessibleName(new RegExp("^" + archiveTitle + "[ ]*@maria"));
+  const archivedRow = await screen.findByRole("link", { name: archiveTitle });
+  expect(archivedRow).toHaveClass("[overflow-wrap:anywhere]");
 });

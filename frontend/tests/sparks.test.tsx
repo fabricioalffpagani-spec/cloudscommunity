@@ -475,6 +475,24 @@ describe("Sparks helpers, creation & feed", () => {
     expect(fetchMock).toHaveBeenCalledWith("/api/sparks/spark-1/discuss", expect.objectContaining({ method: "POST" }));
   });
 
+  it("mostra que o interesse foi registrado ao aguardar outra pessoa", async () => {
+    let interested = false;
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url === "/api/sparks/spark-1/engagement") return Response.json({ reposted: false, interested, cloudId: null, closed: false });
+      if (url === "/api/sparks/spark-1/discuss") {
+        interested = true;
+        return Response.json({ interested, cloudId: null, closed: false });
+      }
+      return Response.json({ ok: true, sparks: [sparkItem] });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<SparksPage />);
+    const meta = within(await screen.findByTestId("spark-desktop-meta"));
+    fireEvent.click(meta.getByRole("button", { name: "Eu conversaria sobre isso" }));
+    expect(await meta.findByRole("button", { name: "Interesse registrado" })).toBeDisabled();
+    expect(meta.getByRole("status")).toHaveTextContent("A Cloud abre quando outra pessoa");
+  });
+
   it("shares with Messages contacts and externally without counting clicks, and keeps reporting", async () => {
     const viewerSpark = { ...sparkItem, author: { ...sparkItem.author, id: "another-author" } };
     const fetchMock = vi.fn(async (url: string, _options?: RequestInit) => {

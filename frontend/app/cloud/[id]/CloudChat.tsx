@@ -25,6 +25,8 @@ import { CloudMediaPreview } from "../../components/CloudMediaPreview";
 import type { CloudMedia } from "../../lib/cloud-media";
 import { useComposerPanLock } from "../../lib/composer-pan-lock";
 import { buildMentionCandidates } from "../../lib/mention-candidates";
+import { stickerFile } from "../../sticks/sticker-files";
+import { useStickerPicker } from "../../lib/use-sticker-picker";
 import { recordStickerUse } from "../../lib/sticker-usage";
 import { getRevealedMessageTimeSide, isMessageReplySwipe, nextRevealedMessageTimeSide } from "../../lib/message-time-swipe";
 import { cloudElapsedSeconds } from "../../lib/cloud-start-time";
@@ -2066,11 +2068,6 @@ export default function CloudChat({ cloudId, title, duration, createdAt, visibil
 
   const saveCloudEdit = useCallback(async () => {
     if (!cloud || !isCloudAuthor || isSavingCloudEdit) return;
-    const titleLimit = cloud.duration === "48h" ? 180 : 40;
-    if (cloudTitleDraft.trim().length > titleLimit) {
-      setError(`O título deve ter até ${titleLimit} caracteres.`);
-      return;
-    }
     setIsSavingCloudEdit(true);
     setError(null);
     try {
@@ -2625,17 +2622,7 @@ export default function CloudChat({ cloudId, title, duration, createdAt, visibil
     }
   }, [cloudId, user]);
 
-  useEffect(() => {
-    if (!user) return;
-    const loadStickers = () => {
-      void fetch("/api/stickers", { cache: "no-store" }).then((response) => readJson<{ stickers?: Array<{ id: string; mediaUrl: string }> }>(response)).then((payload) => {
-        setSavedStickers(payload.stickers ?? []);
-      }).catch(() => undefined);
-    };
-    loadStickers();
-    const timer = window.setInterval(loadStickers, 15_000);
-    return () => window.clearInterval(timer);
-  }, [user]);
+  const stickerStatus = useStickerPicker(Boolean(user) && emojiOpen && mediaPickerTab === "sticker", setSavedStickers);
 
   const saveSticker = useCallback(async (mediaUrl: string) => {
     try {
@@ -3454,7 +3441,7 @@ export default function CloudChat({ cloudId, title, duration, createdAt, visibil
                     <div className="max-h-[28vh] overflow-y-auto p-3 [scrollbar-color:#7C3AED_transparent] [scrollbar-width:thin] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[#7C3AED]">
                       <div className="mb-2 flex items-center justify-between px-1"><p className="text-[12px] font-semibold text-white/65">{mediaPickerTab === "sticker" ? "Figurinhas do Clouds" : EMOJI_CATEGORIES[emojiCategory]?.label}</p><span className="text-[11px] text-white/35">{mediaPickerTab === "sticker" ? savedStickers.length : EMOJI_CATEGORIES[emojiCategory]?.emojis.length}</span></div>
                       {mediaPickerTab === "sticker" ? (
-                        savedStickers.length > 0 ? <div className="grid w-full max-w-[560px] grid-cols-5 gap-3 px-1 py-2">{savedStickers.map((sticker) => <button key={sticker.id} type="button" title="Enviar figurinha" onClick={() => { void fetch(sticker.mediaUrl).then((response) => response.blob()).then((blob) => handleImageFile(new File([blob], "figurinha.webp", { type: blob.type || "image/webp" }), true, sticker.mediaUrl)); setEmojiOpen(false); }} className="aspect-square w-full overflow-hidden rounded-2xl p-0 transition hover:bg-white/[0.08]"><img src={sticker.mediaUrl} alt="Figurinha salva" className={`h-full w-full object-contain ${sticker.mediaUrl.includes("/api/stickers/system/") ? "scale-125" : "scale-100"}`} /></button>)}</div> : <p className="py-6 text-center text-sm text-white/45">Nenhuma figurinha salva ainda.</p>
+                        savedStickers.length > 0 ? <div className="grid w-full max-w-[560px] grid-cols-5 gap-3 px-1 py-2">{savedStickers.map((sticker) => <button key={sticker.id} type="button" title="Enviar figurinha" onClick={() => { void stickerFile(sticker.mediaUrl, "figurinha").then((file) => handleImageFile(file, true, sticker.mediaUrl)).catch(() => setError("Não foi possível carregar a figurinha.")); setEmojiOpen(false); }} className="aspect-square w-full overflow-hidden rounded-2xl p-0 transition hover:bg-white/[0.08]"><img loading="lazy" decoding="async" src={sticker.mediaUrl} alt="Figurinha salva" className={`h-full w-full object-contain ${sticker.mediaUrl.includes("/api/stickers/system/") ? "scale-125" : "scale-100"}`} /></button>)}</div> : <p className="py-6 text-center text-sm text-white/45">{stickerStatus === "loading" ? "Carregando figurinhas…" : stickerStatus === "error" ? "Não foi possível carregar. Feche e abra as figurinhas para tentar novamente." : "Nenhuma figurinha salva ainda."}</p>
                       ) : <div className="flex flex-wrap gap-1.5">{EMOJI_CATEGORIES[emojiCategory]?.emojis.map((emoji, index) => <button key={index} type="button" onClick={() => setDraft((current) => `${current}${emoji}`)} className="flex h-9 w-9 items-center justify-center rounded-xl text-[18px] transition hover:bg-white/[0.07]">{emoji}</button>)}</div>}
                     </div>
                   </div>
@@ -3641,8 +3628,8 @@ export default function CloudChat({ cloudId, title, duration, createdAt, visibil
               <div><h3 className="text-[18px] font-bold">Editar Cloud</h3><p className="mt-1 text-[12px] text-white/50">Título e duração: {Math.max(0, 3 - (cloud?.editCount ?? 0))} edição(ões) restante(s). A descrição pode ser alterada a qualquer momento.</p></div>
               <button type="button" aria-label="Fechar edição" onClick={() => setCloudEditOpen(false)} disabled={isSavingCloudEdit} className="text-xl text-white/50 transition hover:text-white disabled:opacity-50">×</button>
             </div>
-            <label className="block text-[13px] font-medium text-white/75">Título <span className="text-white/40">({cloudTitleDraft.length}/{cloud?.duration === "48h" ? 180 : 40})</span>
-              <input value={cloudTitleDraft} maxLength={cloud?.duration === "48h" ? 180 : 40} onChange={(event) => setCloudTitleDraft(event.target.value)} disabled={isSavingCloudEdit || (cloud?.editCount ?? 0) >= 3} className="mt-2 w-full rounded-xl border border-white/10 bg-white/[0.05] px-3 py-2.5 text-sm text-white outline-none transition focus:border-[#A855F7] disabled:opacity-50" />
+            <label className="block text-[13px] font-medium text-white/75">Título
+              <input value={cloudTitleDraft} onChange={(event) => setCloudTitleDraft(event.target.value)} disabled={isSavingCloudEdit || (cloud?.editCount ?? 0) >= 3} className="mt-2 w-full rounded-xl border border-white/10 bg-white/[0.05] px-3 py-2.5 text-sm text-white outline-none transition focus:border-[#A855F7] disabled:opacity-50" />
             </label>
             <label className="mt-4 block text-[13px] font-medium text-white/75">Duração
               <select value={cloudDurationDraft} onChange={(event) => setCloudDurationDraft(event.target.value)} disabled={isSavingCloudEdit || (cloud?.editCount ?? 0) >= 3 || cloud?.duration === "48h"} className="mt-2 w-full rounded-xl border border-white/10 bg-[#1f1830] px-3 py-2.5 text-sm text-white outline-none transition focus:border-[#A855F7] disabled:opacity-50">

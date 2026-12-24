@@ -6,8 +6,8 @@ describe("RecloudCard", () => {
   afterEach(() => vi.unstubAllGlobals());
   it("shows and links to the original creator", () => {
     render(<RecloudCard cloud={{ id: "cloud", title: "Uma Cloud", duration: "30min", href: "/cloud/cloud", status: "active", scheduledAt: null, author: { name: "Criadora", username: "criadora", avatarUrl: "/creator.png" } }} />);
-    expect(screen.getByRole("link", { name: "Criadora" })).toHaveAttribute("href", "/users/criadora");
-    expect(screen.getByRole("link", { name: "Criadora" }).querySelector("img")).toHaveAttribute("src", "/creator.png");
+    expect(screen.getByRole("link", { name: "Ver perfil de Criadora" })).toHaveAttribute("href", "/users/criadora");
+    expect(screen.getByRole("link", { name: "Ver perfil de Criadora" }).querySelector("img")).toHaveAttribute("src", "/creator.png");
     expect(screen.getByRole("link", { name: "Uma Cloud" })).toHaveAttribute("href", "/cloud/cloud");
   });
 

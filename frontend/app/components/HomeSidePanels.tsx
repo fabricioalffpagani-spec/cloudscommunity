@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { HeaderBrand } from "./HeaderBrand";
 import { FlameIcon } from "./FlameIcon";
 import { MessagesNavLink } from "./MessagesNavLink";
 import { NotificationsBell } from "./NotificationsPanel";
@@ -217,11 +216,6 @@ export function HomeSidebar({
         </button>
       )}
       <div className="home-sidebar-inner">
-        <div className="home-sidebar-header">
-          <Link href="/" className="home-sidebar-brand" title="Clouds Community">
-            <HeaderBrand />
-          </Link>
-        </div>
         <nav className="home-sidebar-nav" aria-label="Navegação principal">
           <Link
             href="/"

@@ -3,6 +3,8 @@
 import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import { use } from "react";
+import { MobileCloudchatCard } from "../../components/MobileCloudchatCard";
+import { useDesktopViewport } from "../../lib/use-desktop-viewport";
 import { FlameIcon } from "../../components/FlameIcon";
 import { useRouter } from "next/navigation";
 import { SearchModal } from "../../components/SearchModal";
@@ -46,6 +48,7 @@ type Cloud = {
   href: string;
   hypes: number;
   membersCount: number;
+  authorId: string;
   authorName: string;
   authorHandle: string;
   authorPhoto?: string;
@@ -138,6 +141,7 @@ function BackArrowIcon() {
 }
 
 function CloudCard({ cloud }: { cloud: Cloud }) {
+  const mobile = useDesktopViewport() === false;
   const [now, setNow] = useState(Date.now());
   const router = useRouter();
 
@@ -154,7 +158,7 @@ function CloudCard({ cloud }: { cloud: Cloud }) {
 
   const handleEnter = () => {
     const params = new URLSearchParams({
-      title: cloud.title,
+      title: cloud.title.slice(0, 160),
       duration: cloud.duration,
       createdAt: cloud.createdAt.toISOString(),
       participants: String(cloud.membersCount),
@@ -163,6 +167,15 @@ function CloudCard({ cloud }: { cloud: Cloud }) {
   };
 
   void now; // usado implicitamente via remaining
+  if (mobile) {
+    return <article className="border-b border-white/20 py-4">
+      <MobileCloudchatCard title={cloud.title}
+        host={{ id: cloud.authorId, name: cloud.authorName, username: cloud.authorHandle, avatarUrl: cloud.authorPhoto ?? null }}
+        status={isActive ? "Ao vivo" : "Encerrada"} count={cloud.membersCount}
+        detail={`${cloud.hypes} hypes`} onEnter={isActive ? handleEnter : undefined}
+        href={isActive ? undefined : `/cloud/${encodeURIComponent(cloud.id)}/conversation`} />
+    </article>;
+  }
 
   return (
     <div className="cloud-card flex flex-col gap-4 rounded-2xl border border-white/[0.08] bg-[#100828]/80 px-6 py-5 transition hover:border-[#A855F7]/30 hover:bg-[#180d38]/80">
@@ -279,6 +292,7 @@ export default function TrendingWordPage({
             href: c.href,
             hypes: c.hypesCount,
             membersCount: Math.max(1, c.membersCount),
+            authorId: c.author.id,
             authorName: c.author.name,
             authorHandle: c.author.username,
             authorPhoto: c.author.avatarUrl ?? undefined,

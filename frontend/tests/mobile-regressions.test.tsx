@@ -79,13 +79,15 @@ describe("mobile regressions", () => {
   });
 
   it("shows unread conversations on the mobile Messages icon", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ conversations: [{ id: "a", unreadCount: 2 }] }) }));
+    vi.useFakeTimers();
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ unreadContacts: 1 }) }));
     render(<MobileAppNav force />);
-    expect(await screen.findByRole("link", { name: /Mensagens, 1 contato/ })).toHaveTextContent("1");
+    await act(async () => { await vi.advanceTimersByTimeAsync(250); });
+    expect(screen.getByRole("link", { name: /Mensagens, 1 contato/ })).toHaveTextContent("1");
   });
 
   it("renders bottom navigation labels in order with purple highlight on Publicar", () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ conversations: [], unreadCount: 0 }) }));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ unreadContacts: 0 }) }));
     render(<MobileAppNav force active="home" />);
     const nav = screen.getByRole("navigation", { name: "Navegação móvel" });
     const links = Array.from(nav.querySelectorAll("a"));
@@ -100,20 +102,22 @@ describe("mobile regressions", () => {
     expect(links[3]).toHaveClass("bg-[#9333EA]");
     expect(links[1]).toHaveAttribute("href", "/sparks");
     expect(links[2]).toHaveAttribute("href", "/sticks");
-    expect(links[2].querySelector('[aria-hidden="true"]')).toHaveStyle({ maskImage: "url(/sticks-icon.png)" });
+    expect(links[2].querySelector("svg path")?.getAttribute("d")).toBe(links[1].querySelector("svg path")?.getAttribute("d"));
+    expect(links[2].querySelectorAll("svg circle")).toHaveLength(2);
     expect(links[1].querySelectorAll("svg path")).toHaveLength(2);
     expect(links[1].querySelector('svg path[fill="currentColor"]')).toBeInTheDocument();
   });
 
   it("refreshes the Messages badge when a message arrives", async () => {
     const fetchMock = vi.fn()
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ conversations: [] }) })
-      .mockResolvedValue({ ok: true, json: async () => ({ conversations: [{ id: "a", unreadCount: 1 }] }) });
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ unreadContacts: 1 }) })
+      .mockResolvedValue({ ok: true, json: async () => ({ unreadContacts: 2 }) });
     vi.stubGlobal("fetch", fetchMock);
     render(<MessagesNavLink />);
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+        expect(await screen.findByRole("link", { name: /1 contato/ })).toBeVisible();
+    expect(fetchMock).toHaveBeenCalledWith("/api/direct-messages/unread", expect.anything());
     act(() => window.dispatchEvent(new Event("direct-message-received")));
-    expect(await screen.findByRole("link", { name: /1 contato/ })).toBeVisible();
+    expect(await screen.findByRole("link", { name: /2 contatos/ })).toBeVisible();
   });
 
   it("shows the install reminder two minutes and thirty seconds after registration", () => {
@@ -259,7 +263,7 @@ describe("mobile regressions", () => {
     vi.stubGlobal("matchMedia", vi.fn().mockReturnValue({ matches: true }));
     const { getByTestId, rerender } = render(<SwipeProbe />);
     const feed = getByTestId("swipe");
-    expect(navigation.prefetch.mock.calls).toEqual([["/sparks"]]);
+    expect(navigation.prefetch).not.toHaveBeenCalled();
     swipe(feed, 200, 80);
     expect(navigation.push.mock.calls).toEqual([["/sparks"]]);
 

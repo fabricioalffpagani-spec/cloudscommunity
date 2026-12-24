@@ -21,6 +21,7 @@ import { PencilIcon, SendIcon, TrashIcon } from "./ui-icons";
 import { UserAvatar } from "./session-user";
 import { CloudFeedNavigation } from "./CloudFeedNavigation";
 import { CloudMediaPreview } from "./CloudMediaPreview";
+import { MobileCloudchatCard } from "./MobileCloudchatCard";
 import { CloudchatRowContent } from "./CloudchatRowContent";
 import type { CloudMedia } from "../lib/cloud-media";
 
@@ -59,6 +60,7 @@ export function ReadFeed({
   onReachEnd,
   isLoadingMore = false,
   rowHref,
+  mobileCards = false,
 }: {
   clouds: ReadCloud[];
   initialCloudId?: string | null;
@@ -70,6 +72,7 @@ export function ReadFeed({
   onReachEnd?: () => void;
   isLoadingMore?: boolean;
   rowHref?: (id: string) => string;
+  mobileCards?: boolean;
 }) {
   const router = useRouter();
   const connectionIds = useConnectionIds(currentUserId);
@@ -306,6 +309,16 @@ export function ReadFeed({
                 </div>
               )}
             </div>
+          );
+          if (mobileCards) return (
+            <article key={cloud.id} data-cloud-page className="relative min-w-0 border-b border-white/20 py-4">
+              <MobileCloudchatCard title={cloud.title} host={cloud.author} status="Encerrada"
+                href={`/cloud/${encodeURIComponent(cloud.id)}/conversation?from=read&scope=${encodeURIComponent(scope ?? "for-you")}`}
+                imageUrl={cloud.media?.kind === "IMAGE" ? cloud.media.url : undefined}
+                members={cloud.participantProfiles} count={cloud.participantsCount}
+                detail={cloud.endedAt ? new Date(cloud.endedAt).toLocaleDateString("pt-BR") : undefined}
+                options={options} onParticipants={() => setParticipantsCloudId(cloud.id)} />
+            </article>
           );
           if (rowHref) return (
             <article key={cloud.id} data-cloud-page className="relative mb-2 flex min-w-0 items-center gap-1">

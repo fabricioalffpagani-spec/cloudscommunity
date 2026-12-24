@@ -124,3 +124,27 @@ it("filtra por GIF e salva um pacote diretamente da grade mobile", async () => {
   fireEvent.click(await screen.findByRole("button", { name: "Salvar pacote Gatinhos" }));
   expect(await screen.findByText("Pacote salvo na coleção.")).toBeInTheDocument();
 });
+
+it("exibe 300 figurinhas oficiais e salva um desenho no mesmo catálogo dos chats", async () => {
+  const initialUrl = "/api/stickers/system/oficial-a-1?v=2";
+  let saved = false;
+  const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url === "/api/stickers/use") {
+      saved = true;
+      expect(init?.body).toBe(JSON.stringify({ mediaUrl: initialUrl }));
+      return Response.json({ ok: true });
+    }
+    if (url === "/api/stickers") return Response.json({ stickers: saved ? [{ id: "saved-1", mediaUrl: initialUrl }] : [] });
+    return Response.json({ packs: [], nextOffset: null });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  render(<SticksPage />);
+  fireEvent.click(screen.getByRole("button", { name: "Oficiais" }));
+  expect(screen.getByText("300 figurinhas oficiais")).toBeInTheDocument();
+  fireEvent.change(screen.getByRole("combobox", { name: "Tema das figurinhas" }), { target: { value: "a" } });
+  expect(screen.getByText("28 figurinhas oficiais")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Abrir Gato · Bom dia!" }));
+  const dialog = screen.getByRole("dialog", { name: "Gato · Bom dia!" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Salvar na coleção" }));
+  expect(await within(dialog).findByRole("button", { name: "Salva na coleção" })).toBeDisabled();
+});

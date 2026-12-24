@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { HeaderBrand } from "../components/HeaderBrand";
+import { recordStickerUse } from "../lib/sticker-usage";
+import { officialStickerCollection, officialStickerThemes } from "../lib/official-sticker-collection";
 import { useDesktopViewport } from "../lib/use-desktop-viewport";
 import { MobileAppNav } from "../components/MobileAppChrome";
 import { MobileProfileLink } from "../components/MobileProfileLink";
@@ -14,7 +15,7 @@ import { Dialog } from "../sparks/juntos/room-ui";
 import { PackEditor, primaryAction, secondaryAction, StickerEditor, StickerImage, type Pack, type Sticker } from "./stick-editors";
 import { downloadFile, downloadPack, importedStickers, importSticker, stickerFile } from "./sticker-files";
 
-type Tab = "explore" | "collection" | "packs";
+type Tab = "explore" | "official" | "collection" | "packs";
 type PackCard = Omit<Pack, "stickers"> & { count: number; coverUrl?: string; previewIds?: string[] };
 type Directory = { packs: PackCard[]; nextOffset: number | null };
 
@@ -37,10 +38,13 @@ function SticksContent() {
   const basePath = mobilePreview ? "/sticks?mobilePreview=1" : "/sticks";
   const packPath = (id: string) => basePath + (mobilePreview ? "&" : "?") + new URLSearchParams({ pack: id });
   const [tab, setTab] = useState<Tab>("explore");
-  const activeTab = memberId ? tab : "explore";
+  const activeTab = memberId || tab === "official" ? tab : "explore";
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
   const [gifs, setGifs] = useState(false);
+  const [officialTheme, setOfficialTheme] = useState("");
+  const [officialSearch, setOfficialSearch] = useState("");
+  const [officialLimit, setOfficialLimit] = useState(24);
   const [directory, setDirectory] = useState<Directory | null>(null);
   const [pack, setPack] = useState<Pack | null>(null);
   const [library, setLibrary] = useState<{ owner: string; stickers: Sticker[] }>();
@@ -65,13 +69,14 @@ function SticksContent() {
   }, [memberId]);
 
   useEffect(() => {
+    if (!editor && activeTab !== "collection" && activeTab !== "official") return;
     const controller = new AbortController();
     setLibraryError("");
     void loadLibrary(controller.signal).catch((error: Error) => {
       if (!controller.signal.aborted) setLibraryError(error.message);
     });
     return () => controller.abort();
-  }, [loadLibrary]);
+  }, [activeTab, editor, loadLibrary]);
 
   const directoryParams = new URLSearchParams(activeTab === "packs" ? { mine: "1" } : { q: query });
   if (mobile) {
@@ -87,7 +92,7 @@ function SticksContent() {
       void api<{ pack: Pack }>("/api/sticks/" + encodeURIComponent(packId), { signal: controller.signal })
         .then((result) => { if (!controller.signal.aborted) setPack(result.pack); })
         .catch((error: Error) => { if (!controller.signal.aborted) setLoadError(error.message); });
-    } else if (activeTab !== "collection") {
+    } else if (activeTab === "explore" || activeTab === "packs") {
       setDirectory(null);
       void api<Directory>(directoryUrl, { signal: controller.signal })
         .then((result) => { if (!controller.signal.aborted) setDirectory(result); })
@@ -178,9 +183,10 @@ function SticksContent() {
   const activePack = pack?.id === packId ? pack : null;
   const official = (sticker: Sticker) => sticker.mediaUrl.startsWith("/api/stickers/system/");
   const visibleLibrary = stickers.filter((sticker) => official(sticker) === (libraryFilter === "official"));
+  const officialMatches = activeTab === "official" ? officialStickerCollection.filter((sticker) => (!officialTheme || sticker.theme === officialTheme) && sticker.title.toLocaleLowerCase("pt-BR").includes(officialSearch.trim().toLocaleLowerCase("pt-BR"))) : [];
   const tabs: { id: Tab; label: string }[] = memberId
-    ? [{ id: "explore", label: "Explorar" }, { id: "collection", label: "Coleção" }, { id: "packs", label: "Meus pacotes" }]
-    : [{ id: "explore", label: "Explorar" }];
+    ? [{ id: "explore", label: "Explorar" }, { id: "official", label: "Oficiais" }, { id: "collection", label: "Coleção" }, { id: "packs", label: "Meus pacotes" }]
+    : [{ id: "explore", label: "Explorar" }, { id: "official", label: "Oficiais" }];
   const loginHref = "/login?returnTo=" + encodeURIComponent(packId ? packPath(packId) : basePath);
   const notices = <>{notice && <p role="status" className="text-sm text-violet-200">{notice}</p>}
     {actionError && <p role="alert" className="text-sm text-red-300">{actionError}</p>}</>;
@@ -188,7 +194,6 @@ function SticksContent() {
   return (
     <div className="min-h-dvh bg-black text-white">
       <main className={`mx-auto px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] ${mobilePreview ? "max-w-[430px]" : "max-w-6xl md:px-8 md:pb-12 md:pt-8"}`}>
-        {!packId && mobile && <Link href={mobilePreview ? "/?mobilePreview=1" : "/"} aria-label="Cloudchats" className="mb-2 inline-flex rounded focus-visible:outline-2 focus-visible:outline-violet-300"><HeaderBrand compact /></Link>}
         <header className="mb-4 flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
             {packId && <Link href={basePath} aria-label="Voltar para Sticks" className="grid size-10 shrink-0 place-items-center rounded-xl hover:bg-white/10"><ArrowLeftIcon /></Link>}
@@ -217,7 +222,7 @@ function SticksContent() {
           <nav aria-label="Abas de Sticks" className="mb-4 flex gap-2 border-b border-white/15">
             {tabs.map(({ id, label }) => <button key={id} type="button" aria-pressed={activeTab === id}
               onClick={() => { setTab(id); setActionError(""); setNotice(""); }}
-              className="min-h-11 flex-1 border-b-2 border-transparent px-2 text-sm text-white/65 aria-pressed:border-violet-400 aria-pressed:font-semibold aria-pressed:text-white">{label}</button>)}
+              className="min-h-11 flex-1 border-b-2 border-transparent px-1 text-xs sm:text-sm text-white/65 aria-pressed:border-violet-400 aria-pressed:font-semibold aria-pressed:text-white">{label}</button>)}
           </nav>
         </>}
 
@@ -248,7 +253,20 @@ function SticksContent() {
           </div>
           <StickerGrid stickers={activePack.stickers} select={viewSticker} />
           {!activePack.stickers.length && <p className="py-6 text-white/60">Este pacote está vazio.</p>}
-        </> : !loadError && <p role="status">Carregando pacote…</p> : activeTab === "collection" ? <>
+        </> : !loadError && <p role="status">Carregando pacote…</p> : activeTab === "official" ? (
+          <section aria-label="Catálogo oficial de figurinhas">
+            <div className="mb-3 flex flex-wrap gap-2">
+              <input type="search" aria-label="Buscar no catálogo oficial" placeholder="Buscar figurinhas oficiais" value={officialSearch} onChange={(event) => { setOfficialSearch(event.target.value); setOfficialLimit(24); }} className="min-w-0 flex-1 rounded-xl bg-white/10 px-3 py-2" />
+              <select aria-label="Tema das figurinhas" value={officialTheme} onChange={(event) => { setOfficialTheme(event.target.value); setOfficialLimit(24); }} className="rounded-xl bg-[#222] p-2 text-sm">
+                <option value="">Todos os temas</option>
+                {officialStickerThemes.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+              </select>
+            </div>
+            <p className="mb-3 text-sm text-white/75">{officialMatches.length} figurinhas oficiais</p>
+            <StickerGrid stickers={officialMatches.slice(0, officialLimit)} select={viewSticker} />
+            {officialMatches.length > officialLimit && <button type="button" className={secondaryAction + " mt-4"} onClick={() => setOfficialLimit((n) => n + 24)}>Ver mais figurinhas</button>}
+          </section>
+        ) : activeTab === "collection" ? <>
           <div className="mb-4 flex gap-2">
             <button type="button" aria-pressed={libraryFilter === "personal"} onClick={() => setLibraryFilter("personal")} className={secondaryAction + " aria-pressed:bg-white/10"}>Minhas figurinhas</button>
             <button type="button" aria-pressed={libraryFilter === "official"} onClick={() => setLibraryFilter("official")} className={secondaryAction + " aria-pressed:bg-white/10"}>Oficiais</button>
@@ -322,11 +340,19 @@ function SticksContent() {
           setRevision((value) => value + 1);
         }} />}
 
-        {selected && <Dialog title="Figurinha" close={() => { if (!busy) { setSelected(null); setActionError(""); } }}>
+        {selected && <Dialog title={selected.title ?? "Figurinha"} close={() => { if (!busy) { setSelected(null); setActionError(""); } }}>
           <div className="mx-auto mb-4 aspect-square w-44 rounded-xl bg-white/5"><StickerImage sticker={selected} alt="Prévia da figurinha" /></div>
           <div className="flex flex-wrap gap-2">
             <button type="button" className={primaryAction} disabled={busy} onClick={() => exportSticker(selected)}>Baixar</button>
             <button type="button" className={secondaryAction} disabled={busy} onClick={() => exportSticker(selected, true)}>Compartilhar</button>
+            {activeTab === "official" && memberId && (
+              <button type="button" className={secondaryAction} disabled={busy || stickers.some((sticker) => sticker.mediaUrl === selected.mediaUrl)} onClick={() => void run(async () => {
+                await recordStickerUse(selected.mediaUrl);
+                await loadLibrary();
+                setNotice("Figurinha salva na coleção e disponível nos chats.");
+              })}>{stickers.some((sticker) => sticker.mediaUrl === selected.mediaUrl) ? "Salva na coleção" : "Salvar na coleção"}</button>
+            )}
+            {activeTab === "official" && !memberId && <Link href={loginHref} className={secondaryAction}>Entrar para salvar</Link>}
             {activePack && !activePack.isOwner && memberId && <button type="button" className={secondaryAction} disabled={busy} onClick={() => void run(async () => {
               await saveSticker(selected.mediaUrl);
               setNotice("Figurinha salva na coleção.");
@@ -364,7 +390,7 @@ function SticksContent() {
 
 function StickerGrid({ stickers, select }: { stickers: Sticker[]; select: (sticker: Sticker) => void }) {
   return <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
-    {stickers.map((sticker, index) => <button key={sticker.id} type="button" aria-label={"Abrir figurinha " + (index + 1)} onClick={() => select(sticker)}
+    {stickers.map((sticker, index) => <button key={sticker.id} type="button" aria-label={sticker.title ? "Abrir " + sticker.title : "Abrir figurinha " + (index + 1)} onClick={() => select(sticker)}
       className="aspect-square min-w-0 rounded-xl border border-white/10 bg-white/5 p-2 hover:border-violet-400">
       <StickerImage sticker={sticker} />
     </button>)}

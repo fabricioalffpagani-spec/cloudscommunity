@@ -15,19 +15,21 @@ export function StickerIcon({ s = 17, className = "" }: IconProps) {
   );
 }
 
-export function SticksIcon() {
+export function CloudTabIcon({ sticker = false }: { sticker?: boolean }) {
   return (
-    <span
-      aria-hidden="true"
-      className="inline-block size-[22px] shrink-0 bg-current"
-      style={{
-        maskImage: "url(/sticks-icon.png)",
-        maskPosition: "center",
-        maskSize: "125% auto",
-        maskRepeat: "no-repeat",
-      }}
-    />
+    <svg viewBox="0 0 24 22" width="24" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M6 19h12a4.7 4.7 0 0 0 .3-9.4 6.4 6.4 0 0 0-12.6 0A4.7 4.7 0 0 0 6 19Z" />
+      {sticker ? <>
+        <circle cx="9.5" cy="12.2" r="1" fill="currentColor" stroke="none" />
+        <circle cx="14.5" cy="12.2" r="1" fill="currentColor" stroke="none" />
+        <path d="M10 14.7q2 2 4 0" strokeWidth="1.35" />
+      </> : <path d="m10.25 9.75 5.25 3.05-5.25 3.05Z" fill="currentColor" stroke="none" />}
+    </svg>
   );
+}
+
+export function SticksIcon() {
+  return <CloudTabIcon sticker />;
 }
 
 export function SearchIcon({ s = 20, className = "" }: IconProps) {

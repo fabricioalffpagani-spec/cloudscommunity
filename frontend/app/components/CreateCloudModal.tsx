@@ -413,20 +413,17 @@ export function CreateCloudModal({
                 <input
                   id="new-cloud-title"
                   name="new-cloud-topic-title"
-                  maxLength={40}
                   autoComplete="off"
                   autoCapitalize="sentences"
-                  aria-describedby="new-cloud-title-length"
                   className={styles.field}
                   value={title}
                   onChange={(event) => setTitle(event.target.value)}
                   placeholder="Sobre o que vamos conversar?"
                 />
-                <p id="new-cloud-title-length" className="mt-1 text-right text-xs text-white/65">{title.length}/40</p>
                 <div className="mt-2">
                   <TrendingTopicSuggestions
                     selectedTitle={title}
-                    onSelect={(topic) => setTitle(topic.name.replace(/[\r\n]/g, "").slice(0, 40))}
+                    onSelect={(topic) => setTitle(topic.name.replace(/[\r\n]/g, ""))}
                   />
                 </div>
               </div>

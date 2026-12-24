@@ -74,10 +74,14 @@ function mergeRecentSearches(...groups: HistoryEntry[][]): HistoryEntry[] {
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
-export function SearchModal({ onClose, desktopFeed = false }: { onClose: () => void; desktopFeed?: boolean }) {
+export function SearchModal({
+  onClose, desktopFeed = false, inlineQuery,
+}: { onClose: () => void; desktopFeed?: boolean; inlineQuery?: string }) {
   const router = useRouter();
   const { user } = useSessionUser();
-  const [query, setQuery] = useState("");
+  const [modalQuery, setQuery] = useState("");
+  const inline = inlineQuery !== undefined;
+  const query = inlineQuery ?? modalQuery;
   const [users, setUsers] = useState<UserResult[]>([]);
   const [clouds, setClouds] = useState<CloudResult[]>([]);
   const [loading, setLoading] = useState(false);
@@ -93,10 +97,11 @@ export function SearchModal({ onClose, desktopFeed = false }: { onClose: () => v
 
   // ESC to close
   useEffect(() => {
+    if (inline) return;
     const handler = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [onClose]);
+  }, [inline, onClose]);
 
   useEffect(() => {
     let localSearches: HistoryEntry[] = [];
@@ -129,12 +134,13 @@ export function SearchModal({ onClose, desktopFeed = false }: { onClose: () => v
       return;
     }
 
+    const controller = new AbortController();
     setLoading(true);
     debounceRef.current = setTimeout(async () => {
       try {
         const [usersRes, cloudsRes] = await Promise.all([
-          fetch(`/api/users/search?q=${encodeURIComponent(trimmed)}&limit=5`),
-          fetch(`/api/clouds`),
+          fetch(`/api/users/search?q=${encodeURIComponent(trimmed)}&limit=5`, { signal: controller.signal }),
+          fetch(`/api/clouds`, { signal: controller.signal }),
         ]);
 
         // Users
@@ -169,6 +175,7 @@ export function SearchModal({ onClose, desktopFeed = false }: { onClose: () => v
               }))
           : [];
 
+        if (controller.signal.aborted) return;
         setUsers(fetchedUsers);
         setClouds(fetchedClouds);
         setSearched(true);
@@ -183,15 +190,19 @@ export function SearchModal({ onClose, desktopFeed = false }: { onClose: () => v
           });
         }
       } catch {
+        if (controller.signal.aborted) return;
         setUsers([]);
         setClouds([]);
         setSearched(true);
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     }, 300);
 
-    return () => { if (debounceRef.current) clearTimeout(debounceRef.current); };
+    return () => {
+      controller.abort();
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+    };
   }, [query]);
 
   const hasResults = users.length > 0 || clouds.length > 0;
@@ -213,6 +224,90 @@ export function SearchModal({ onClose, desktopFeed = false }: { onClose: () => v
   const cloudHistory = recentSearches.filter((entry) => entry.kind === "cloud");
   const [showAllProfiles, setShowAllProfiles] = useState(false);
   const [showAllClouds, setShowAllClouds] = useState(false);
+
+  const results = (
+    <>
+        {/* Results */}
+        {hasResults && (
+          <div className="mt-3 flex flex-col gap-1 max-h-[420px] overflow-y-auto">
+            {users.length > 0 && (
+              <div>
+                <p className="px-2 pb-1 pt-0.5 text-[11px] font-semibold uppercase tracking-wider text-white/30">Pessoas</p>
+                {users.map(user => (
+                  <button key={user.id} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-white/[0.06] transition"
+                    onClick={() => { saveHistoryEntry({ query: user.displayName, kind: "profile", targetId: user.id, subtitle: `@${user.username}`, avatarUrl: user.avatarUrl }); router.push(`/users/${user.id}`); onClose(); }}>
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#A855F7] text-[13px] font-bold text-white overflow-hidden">
+                      {user.avatarUrl
+                        ? <img src={user.avatarUrl} alt={user.displayName} className="h-full w-full object-cover" />
+                        : user.displayName.charAt(0).toUpperCase()}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="truncate text-[14px] font-semibold text-white">{user.displayName}</p>
+                      <p className="truncate text-[12px] text-white/40">@{user.username}</p>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+            {clouds.length > 0 && (
+              <div className={users.length > 0 ? "mt-1" : ""}>
+                <p className="px-2 pb-1 pt-0.5 text-[11px] font-semibold uppercase tracking-wider text-white/30">Clouds</p>
+                {clouds.map(cloud => (
+                  <button key={cloud.id} className="flex w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-white/[0.06] transition"
+                    onClick={() => {
+                      saveHistoryEntry({ query: cloud.title, kind: "cloud", targetId: cloud.id, subtitle: cloud.authorUsername ? `@${cloud.authorUsername}` : null, avatarUrl: null });
+                      const params = new URLSearchParams({ title: cloud.title.slice(0, 160), duration: cloud.duration, createdAt: cloud.createdAt });
+                      router.push(`/cloud/${cloud.id}?${params.toString()}`);
+                      onClose();
+                    }}>
+                    <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#252840] text-white/60">
+                      <CloudIcon />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="whitespace-normal text-[14px] font-semibold text-white [overflow-wrap:anywhere]">{cloud.title}</p>
+                      {cloud.authorUsername && <p className="truncate text-[12px] text-white/40">@{cloud.authorUsername}</p>}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {showEmpty && (
+          <div className={`mt-6 pb-3 text-center text-[13px] ${desktopFeed ? "text-white/70" : "text-white/30"}`}>
+            Nenhum resultado para <span className="text-white/50">&ldquo;{query}&rdquo;</span>
+            {desktopFeed && <p className="mt-2">Tente outro título ou nome de perfil.</p>}
+          </div>
+        )}
+
+        {!query && (profileHistory.length > 0 || cloudHistory.length > 0) && (
+          <div className="mt-4">
+            <div className="mb-2 flex items-center justify-between px-1">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-white/35">Pesquisas recentes</p>
+              <button type="button" onClick={() => void clearRecentSearches()} className="text-[13px] font-medium text-[#C084FC] transition hover:text-white">Limpar</button>
+            </div>
+            <div className="flex max-h-72 flex-col gap-1 overflow-y-auto">
+              {profileHistory.slice(0, showAllProfiles ? undefined : 10).map((entry) => <div key={`${entry.kind}:${entry.targetId}`} className="flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-white/[0.06]"><div className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full bg-[#A855F7] text-xs font-bold">{entry.avatarUrl ? <img src={entry.avatarUrl} alt="" className="h-full w-full object-cover" /> : entry.query[0]}</div><button className="min-w-0 flex-1 text-left" onClick={() => { router.push(`/users/${entry.targetId}`); onClose(); }}><p className="truncate text-[13px] font-semibold">{entry.query}</p><p className="truncate text-[11px] text-white/40">{entry.subtitle}</p></button><button aria-label="Apagar pesquisa" onClick={() => removeHistoryEntry(entry)} className="p-2 text-white/35 hover:text-white"><XIcon /></button></div>)}
+              {profileHistory.length > 10 && <button onClick={() => setShowAllProfiles((value) => !value)} className="py-2 text-[13px] font-semibold text-[#C084FC]">{showAllProfiles ? "Ver menos" : "Ver mais"}</button>}
+              {cloudHistory.length > 0 && <p className="mt-3 px-1 text-[11px] font-semibold uppercase tracking-wider text-white/35">Clouds buscadas</p>}
+              {cloudHistory.slice(0, showAllClouds ? undefined : 10).map((entry) => <div key={`${entry.kind}:${entry.targetId}`} className="flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-white/[0.06]"><CloudIcon /><button className="min-w-0 flex-1 text-left" onClick={() => { router.push(`/cloud/${entry.targetId}`); onClose(); }}><p className="truncate text-[13px] font-semibold">{entry.query}</p><p className="truncate text-[11px] text-white/40">{entry.subtitle}</p></button><button aria-label="Apagar pesquisa" onClick={() => removeHistoryEntry(entry)} className="p-2 text-white/35 hover:text-white"><XIcon /></button></div>)}
+              {cloudHistory.length > 10 && <button onClick={() => setShowAllClouds((value) => !value)} className="py-2 text-[13px] font-semibold text-[#C084FC]">{showAllClouds ? "Ver menos" : "Ver mais"}</button>}
+            </div>
+          </div>
+        )}
+    </>
+  );
+
+  if (inline) {
+    if (!query.trim() && !profileHistory.length && !cloudHistory.length) return null;
+    return (
+      <section aria-label="Resultados da pesquisa" className="home-search-results">
+        {loading && <p role="status" className="px-2 py-3 text-sm text-white/65">Pesquisando…</p>}
+        {results}
+      </section>
+    );
+  }
 
   return (
     <div className="fixed inset-0 z-[100] flex items-start justify-center pt-24 px-4" onClick={onClose}>
@@ -251,75 +346,7 @@ export function SearchModal({ onClose, desktopFeed = false }: { onClose: () => v
           )}
         </div>
 
-        {/* Results */}
-        {hasResults && (
-          <div className="mt-3 flex flex-col gap-1 max-h-[420px] overflow-y-auto">
-            {users.length > 0 && (
-              <div>
-                <p className="px-2 pb-1 pt-0.5 text-[11px] font-semibold uppercase tracking-wider text-white/30">Pessoas</p>
-                {users.map(user => (
-                  <button key={user.id} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-white/[0.06] transition"
-                    onClick={() => { saveHistoryEntry({ query: user.displayName, kind: "profile", targetId: user.id, subtitle: `@${user.username}`, avatarUrl: user.avatarUrl }); router.push(`/users/${user.id}`); onClose(); }}>
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#A855F7] text-[13px] font-bold text-white overflow-hidden">
-                      {user.avatarUrl
-                        ? <img src={user.avatarUrl} alt={user.displayName} className="h-full w-full object-cover" />
-                        : user.displayName.charAt(0).toUpperCase()}
-                    </div>
-                    <div className="min-w-0">
-                      <p className="truncate text-[14px] font-semibold text-white">{user.displayName}</p>
-                      <p className="truncate text-[12px] text-white/40">@{user.username}</p>
-                    </div>
-                  </button>
-                ))}
-              </div>
-            )}
-            {clouds.length > 0 && (
-              <div className={users.length > 0 ? "mt-1" : ""}>
-                <p className="px-2 pb-1 pt-0.5 text-[11px] font-semibold uppercase tracking-wider text-white/30">Clouds</p>
-                {clouds.map(cloud => (
-                  <button key={cloud.id} className="flex w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-white/[0.06] transition"
-                    onClick={() => {
-                      saveHistoryEntry({ query: cloud.title, kind: "cloud", targetId: cloud.id, subtitle: cloud.authorUsername ? `@${cloud.authorUsername}` : null, avatarUrl: null });
-                      const params = new URLSearchParams({ title: cloud.title, duration: cloud.duration, createdAt: cloud.createdAt });
-                      router.push(`/cloud/${cloud.id}?${params.toString()}`);
-                      onClose();
-                    }}>
-                    <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#252840] text-white/60">
-                      <CloudIcon />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="truncate text-[14px] font-semibold text-white" style={{ fontFamily: 'Arial, sans-serif' }}>{cloud.title}</p>
-                      {cloud.authorUsername && <p className="truncate text-[12px] text-white/40">@{cloud.authorUsername}</p>}
-                    </div>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-
-        {showEmpty && (
-          <div className={`mt-6 pb-3 text-center text-[13px] ${desktopFeed ? "text-white/70" : "text-white/30"}`}>
-            Nenhum resultado para <span className="text-white/50">&ldquo;{query}&rdquo;</span>
-            {desktopFeed && <p className="mt-2">Tente outro título ou nome de perfil.</p>}
-          </div>
-        )}
-
-        {!query && (profileHistory.length > 0 || cloudHistory.length > 0) && (
-          <div className="mt-4">
-            <div className="mb-2 flex items-center justify-between px-1">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-white/35">Pesquisas recentes</p>
-              <button type="button" onClick={() => void clearRecentSearches()} className="text-[13px] font-medium text-[#C084FC] transition hover:text-white">Limpar</button>
-            </div>
-            <div className="flex max-h-72 flex-col gap-1 overflow-y-auto">
-              {profileHistory.slice(0, showAllProfiles ? undefined : 10).map((entry) => <div key={`${entry.kind}:${entry.targetId}`} className="flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-white/[0.06]"><div className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full bg-[#A855F7] text-xs font-bold">{entry.avatarUrl ? <img src={entry.avatarUrl} alt="" className="h-full w-full object-cover" /> : entry.query[0]}</div><button className="min-w-0 flex-1 text-left" onClick={() => { router.push(`/users/${entry.targetId}`); onClose(); }}><p className="truncate text-[13px] font-semibold">{entry.query}</p><p className="truncate text-[11px] text-white/40">{entry.subtitle}</p></button><button aria-label="Apagar pesquisa" onClick={() => removeHistoryEntry(entry)} className="p-2 text-white/35 hover:text-white"><XIcon /></button></div>)}
-              {profileHistory.length > 10 && <button onClick={() => setShowAllProfiles((value) => !value)} className="py-2 text-[13px] font-semibold text-[#C084FC]">{showAllProfiles ? "Ver menos" : "Ver mais"}</button>}
-              {cloudHistory.length > 0 && <p className="mt-3 px-1 text-[11px] font-semibold uppercase tracking-wider text-white/35">Clouds buscadas</p>}
-              {cloudHistory.slice(0, showAllClouds ? undefined : 10).map((entry) => <div key={`${entry.kind}:${entry.targetId}`} className="flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-white/[0.06]"><CloudIcon /><button className="min-w-0 flex-1 text-left" onClick={() => { router.push(`/cloud/${entry.targetId}`); onClose(); }}><p className="truncate text-[13px] font-semibold">{entry.query}</p><p className="truncate text-[11px] text-white/40">{entry.subtitle}</p></button><button aria-label="Apagar pesquisa" onClick={() => removeHistoryEntry(entry)} className="p-2 text-white/35 hover:text-white"><XIcon /></button></div>)}
-              {cloudHistory.length > 10 && <button onClick={() => setShowAllClouds((value) => !value)} className="py-2 text-[13px] font-semibold text-[#C084FC]">{showAllClouds ? "Ver menos" : "Ver mais"}</button>}
-            </div>
-          </div>
-        )}
+        {results}
 
         {!query && <p className="mt-4 px-1 text-[12px] text-white/30">Pressione ESC para fechar</p>}
       </div>

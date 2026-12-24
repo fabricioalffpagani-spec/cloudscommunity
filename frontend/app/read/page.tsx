@@ -202,7 +202,7 @@ function ReadPageContent() {
           </div>
         ) : (
           <div className="flex h-full min-h-0 flex-1 items-center justify-center md:block">
-            <ReadFeed
+            <ReadFeed mobileCards
               key={cloudScope}
               clouds={clouds}
               initialCloudId={searchParams.get("cloud")}

@@ -1,32 +1,7 @@
+import { legacyStickers } from "../../lib/official-sticker-collection";
 import { proxyJsonRequest } from "../_lib/nest-proxy";
 
 export const runtime = "nodejs";
-
-const OFFICIAL_CLOUDS_STICKERS = [
-  "alegria",
-  "risada",
-  "amor",
-  "piscadinha",
-  "festa",
-  "oi",
-  "surpresa",
-  "sono",
-  "triste",
-  "choro",
-  "bravo",
-  "confuso",
-  "pensativo",
-  "silencioso",
-  "beijo",
-  "legal",
-  "brilho",
-  "nervoso",
-  "coracao",
-  "vitoria",
-].map((name) => ({
-  id: `clouds-official-${name}`,
-  mediaUrl: `/api/stickers/system/${name}?v=2`,
-}));
 
 export async function GET(req: Request) {
   const backendResponse = await proxyJsonRequest(req, "/clouds/stickers");
@@ -41,9 +16,10 @@ export async function GET(req: Request) {
       lastUsedAt?: string | null;
     }>;
   } | null;
+  const legacyUrls = new Set(legacyStickers.map(({ mediaUrl }) => mediaUrl));
   const databaseStickers = (
     Array.isArray(payload?.stickers) ? payload.stickers : []
-  ).filter((sticker) => !sticker.mediaUrl.startsWith("/api/stickers/system/"));
+  ).filter((sticker) => !legacyUrls.has(sticker.mediaUrl));
   const officialUsage = new Map(
     (payload?.stickers ?? [])
       .filter((sticker) => sticker.mediaUrl.startsWith("/api/stickers/system/"))
@@ -56,7 +32,7 @@ export async function GET(req: Request) {
   return Response.json({
     ...(payload ?? { ok: true }),
     stickers: [
-      ...OFFICIAL_CLOUDS_STICKERS.map((sticker) => ({
+      ...legacyStickers.map((sticker) => ({
         ...sticker,
         createdAt: null as string | null,
         lastUsedAt: officialUsage.get(sticker.mediaUrl)?.lastUsedAt ?? null,

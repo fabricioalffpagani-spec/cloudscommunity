@@ -45,6 +45,20 @@ export class DirectMessagesController {
     private readonly chatPresenceService: ChatPresenceService,
   ) {}
 
+  @Get('unread')
+  async unread(@Req() req: Request) {
+    const session = await this.authService.requireRegisteredSession(
+      extractSessionToken(req),
+    );
+    if (!session) return { ok: false as const };
+    return {
+      ok: true as const,
+      unreadContacts: await this.directMessagesService.countUnreadContacts(
+        session.user.id,
+      ),
+    };
+  }
+
   @Get('conversations')
   async listConversations(@Req() req: Request) {
     const session = await this.authService.requireRegisteredSession(
@@ -74,6 +88,25 @@ export class DirectMessagesController {
         })),
       ),
     };
+  }
+
+  @Patch('conversations/:conversationId/inbox')
+  async changeInbox(
+    @Req() req: Request,
+    @Param('conversationId') conversationId: string,
+    @Body() body: Record<string, unknown> = {},
+  ) {
+    const session = await this.authService.requireRegisteredSession(
+      extractSessionToken(req),
+    );
+    if (!session)
+      return { ok: false as const, message: 'Sessão não encontrada.' };
+    await this.directMessagesService.changeInbox(
+      session.user.id,
+      conversationId,
+      body.action,
+    );
+    return { ok: true as const };
   }
 
   @Get('conversations/:conversationId/messages')

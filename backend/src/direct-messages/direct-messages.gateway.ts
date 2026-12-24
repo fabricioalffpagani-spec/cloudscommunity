@@ -207,6 +207,82 @@ export class DirectMessagesGateway
     }
   }
 
+  @SubscribeMessage('call:signal')
+  async relayCall(
+    @ConnectedSocket() socket: Socket,
+    @MessageBody() body?: Record<string, unknown>,
+  ) {
+    const userId = this.getUserId(socket);
+    const { conversationId, callId, kind, mode, sdp, candidate, mid, line } =
+      body ?? {};
+    const guid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+    if (
+      !userId ||
+      typeof conversationId !== 'string' ||
+      !guid.test(conversationId) ||
+      typeof callId !== 'string' ||
+      !guid.test(callId)
+    ) {
+      return { ok: false };
+    }
+
+    let signal: Record<string, unknown>;
+    if (
+      (kind === 'offer' || kind === 'answer') &&
+      typeof sdp === 'string' &&
+      sdp.length <= 24_000
+    ) {
+      if (kind === 'offer' && mode !== 'audio' && mode !== 'video')
+        return { ok: false };
+      signal = { kind, sdp, mode };
+    } else if (
+      kind === 'ice' &&
+      typeof candidate === 'string' &&
+      candidate.length < 1500 &&
+      (mid === null || (typeof mid === 'string' && mid.length <= 32)) &&
+      (line === null ||
+        (typeof line === 'number' &&
+          Number.isInteger(line) &&
+          line >= 0 &&
+          line < 64))
+    ) {
+      signal = { kind, candidate, mid, line };
+    } else if (kind === 'end' || kind === 'decline') {
+      signal = { kind };
+    } else {
+      return { ok: false };
+    }
+
+    try {
+      const conversation =
+        await this.directMessagesService.requireConversationContactAccess(
+          userId,
+          conversationId,
+        );
+      const peerId =
+        conversation.participantOneId === userId
+          ? conversation.participantTwoId
+          : conversation.participantOneId;
+      const destination = this.server.to(this.userRoom(peerId));
+      if (kind === 'offer' && !(await destination.fetchSockets()).length)
+        return { ok: false };
+      const sender =
+        conversation.participantOneId === userId
+          ? conversation.participantOne
+          : conversation.participantTwo;
+      destination.emit('call:signal', {
+        ...signal,
+        conversationId,
+        callId,
+        senderId: userId,
+        senderName: sender.profile?.displayName ?? sender.profile?.username,
+      });
+      return { ok: true };
+    } catch {
+      return { ok: false };
+    }
+  }
+
   @SubscribeMessage('conversation:join')
   async joinConversation(
     @MessageBody() body: { conversationId?: string },

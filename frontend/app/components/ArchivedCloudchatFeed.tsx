@@ -1,11 +1,11 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CloudScope } from "./CloudScopeTabs";
 import { requestReadFeed, type ReadFeedPage } from "../lib/cloud-read-feed";
-import { CloudchatRowContent } from "./CloudchatRowContent";
-import { ReadFeed } from "./ReadFeed";
+import { MobileCloudchatCard } from "./MobileCloudchatCard";
+import { ReadFeed, type ReadCloud } from "./ReadFeed";
+import { CloudParticipantsSheet } from "./CloudParticipantsSheet";
 
 export function ArchivedCloudchatFeed({ mobilePreview, desktop = false, scope = "for-you", initialCloudId, currentUserId }: {
   mobilePreview: boolean;
@@ -15,6 +15,7 @@ export function ArchivedCloudchatFeed({ mobilePreview, desktop = false, scope = 
   currentUserId?: string;
 }) {
   const [page, setPage] = useState<ReadFeedPage | null>(null);
+  const [people, setPeople] = useState<ReadCloud | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const pending = useRef<AbortController | null>(null);
@@ -85,20 +86,22 @@ export function ArchivedCloudchatFeed({ mobilePreview, desktop = false, scope = 
       /> : null) : page?.clouds.map((cloud) => {
         const { author } = cloud;
         return (
-          <Link
-            key={cloud.id}
-            href={rowHref(cloud.id)}
-            className="mb-2 flex min-h-12 w-full items-center gap-3 py-1 pr-8 text-left"
-          >
-            <CloudchatRowContent
+          <article key={cloud.id} className="border-b border-white/20 py-4">
+            <MobileCloudchatCard
               title={cloud.title}
-              author={{ ...author, displayName: author.name }}
+              host={author}
+              status="Encerrada"
               imageUrl={cloud.media?.kind === "IMAGE" ? cloud.media.url : undefined}
-              detail={cloud.endedAt ? new Date(cloud.endedAt).toLocaleDateString("pt-BR") : "Encerrada"}
+              members={cloud.participantProfiles}
+              count={cloud.participantsCount}
+              onParticipants={() => setPeople(cloud)}
+              href={rowHref(cloud.id)}
+              detail={cloud.endedAt ? new Date(cloud.endedAt).toLocaleDateString("pt-BR") : undefined}
             />
-          </Link>
+          </article>
         );
       })}
+      {people && <CloudParticipantsSheet title={people.title} participants={people.participantProfiles} onClose={() => setPeople(null)} />}
       {loading && <p role="status" className="py-4 text-center text-sm text-white/65">Carregando Clouds encerradas…</p>}
       {!loading && !error && page?.clouds.length === 0 && (
         <p className="py-8 text-center text-sm text-white/65">Nenhuma Cloud encerrada para ler agora.</p>

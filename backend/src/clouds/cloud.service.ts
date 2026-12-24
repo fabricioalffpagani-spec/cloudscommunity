@@ -1344,13 +1344,6 @@ export class CloudService {
       });
     }
 
-    if (title.length > 40) {
-      throw new BadRequestException({
-        message: 'Título muito longo.',
-        fieldErrors: { title: 'O título deve ter até 40 caracteres.' },
-      });
-    }
-
     if (description.length > 2000) {
       throw new BadRequestException({
         message: 'Descrição muito longa.',
@@ -2037,7 +2030,6 @@ export class CloudService {
 
     const title = (input.title ?? '').trim();
     const isSparkDiscussion = cloud.duration === '48h';
-    const titleLimit = isSparkDiscussion ? 180 : 40;
     const normalizedDuration = isSparkDiscussion
       ? '48h'
       : normalizeDuration(input.duration ?? '');
@@ -2045,14 +2037,6 @@ export class CloudService {
       throw new BadRequestException({
         message: 'Título obrigatório.',
         fieldErrors: { title: 'Informe o título da cloud.' },
-      });
-    }
-    if (title.length > titleLimit) {
-      throw new BadRequestException({
-        message: 'Título muito longo.',
-        fieldErrors: {
-          title: `O título deve ter até ${titleLimit} caracteres.`,
-        },
       });
     }
     if (!normalizedDuration) {
@@ -2769,12 +2753,26 @@ export class CloudService {
 
   async getSavedStickers(token: string | null) {
     const current = await this.requireRegisteredSession(token);
-    const stickers = await this.prisma.savedSticker.findMany({
-      where: { userId: current.user.id },
-      orderBy: [{ lastUsedAt: 'desc' }, { createdAt: 'desc' }, { id: 'asc' }],
-      take: 250,
-    });
-    return { ok: true, stickers };
+    const userId = current.user.id;
+    const officialPrefix = '/api/stickers/system/oficial-';
+    const orderBy = [
+      { lastUsedAt: 'desc' },
+      { createdAt: 'desc' },
+      { id: 'asc' },
+    ] satisfies Prisma.SavedStickerOrderByWithRelationInput[];
+    const [personal, official] = await Promise.all([
+      this.prisma.savedSticker.findMany({
+        where: { userId, NOT: { mediaUrl: { startsWith: officialPrefix } } },
+        orderBy,
+        take: 250,
+      }),
+      this.prisma.savedSticker.findMany({
+        where: { userId, mediaUrl: { startsWith: officialPrefix } },
+        orderBy,
+        take: 280,
+      }),
+    ]);
+    return { ok: true, stickers: [...personal, ...official] };
   }
 
   async saveSticker(token: string | null, mediaUrl?: string) {
@@ -2808,7 +2806,10 @@ export class CloudService {
     if (!mediaUrl || mediaUrl.length > 14 * 1024 * 1024) {
       throw new BadRequestException({ message: 'Figurinha inválida.' });
     }
-    const official = /^\/api\/stickers\/system\/[a-z]+\?v=2$/.test(mediaUrl);
+    const official =
+      /^\/api\/stickers\/system\/(?:[a-z]+|oficial-[a-j]-(?:[1-9]|1[0-9]|2[0-8]))\?v=2$/.test(
+        mediaUrl,
+      );
     const contentHash = crypto.createHash('md5').update(mediaUrl).digest('hex');
     const where = {
       userId_contentHash: { userId: current.user.id, contentHash },

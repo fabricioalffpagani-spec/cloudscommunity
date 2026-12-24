@@ -1,16 +1,13 @@
 import type { Metadata, Viewport } from "next";
-import { Suspense } from "react";
 import "./globals.css";
 import { SessionUserProvider } from "./components/session-user";
 import { ScrollbarStyles } from "./components/ScrollbarStyles";
 import { AccessibilityProvider } from "./components/AccessibilityProvider";
 import { InvitePopupLoader } from "./components/InvitePopupLoader";
-import { MobileNavigationTutorial } from "./components/MobileNavigationTutorial";
 import { OnboardingGate } from "./components/OnboardingGate";
 import { MiniCloudDock } from "./components/MiniCloudDock";
 import { PwaInstallPrompt } from "./components/PwaInstallPrompt";
 import { NativeNotificationPermission } from "./components/NativeNotificationPermission";
-import { MobileLaunchScreen } from "./components/MobileLaunchScreen";
 import { PresenceConnection } from "./components/PresenceConnection";
 import { DesktopCoreNavigation } from "./components/HomeSidePanels";
 
@@ -22,7 +19,7 @@ export const metadata: Metadata = {
   description: "Clouds Community.",
   icons: {
     apple: [
-      { url: "/apple-touch-icon-black.png", sizes: "180x180", type: "image/png" },
+      { url: "/apple-touch-icon-black-v2.png", sizes: "180x180", type: "image/png" },
     ],
   },
 };
@@ -58,20 +55,17 @@ export default function RootLayout({
       </head>
       <body className="min-h-full bg-[var(--bg-root)] text-[var(--text-primary)]">
         <SessionUserProvider>
-          <PresenceConnection />
-          <OnboardingGate />
-          <AccessibilityProvider>
-            <MobileLaunchScreen />
-            <ScrollbarStyles />
-            <DesktopCoreNavigation>{children}</DesktopCoreNavigation>
-            <MiniCloudDock />
-            <PwaInstallPrompt />
-            <NativeNotificationPermission />
-            <InvitePopupLoader />
-            <Suspense fallback={null}>
-              <MobileNavigationTutorial />
-            </Suspense>
-          </AccessibilityProvider>
+          <PresenceConnection>
+            <OnboardingGate />
+            <AccessibilityProvider>
+              <ScrollbarStyles />
+              <DesktopCoreNavigation>{children}</DesktopCoreNavigation>
+              <MiniCloudDock />
+              <PwaInstallPrompt />
+              <NativeNotificationPermission />
+              <InvitePopupLoader />
+            </AccessibilityProvider>
+          </PresenceConnection>
         </SessionUserProvider>
       </body>
     </html>

@@ -3,6 +3,9 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
+import { MobileCloudchatCard } from "../components/MobileCloudchatCard";
+import type { CloudParticipant } from "../components/CloudParticipantsSheet";
+import { useDesktopViewport } from "../lib/use-desktop-viewport";
 import { MobileAppNav } from "../components/MobileAppChrome";
 import { useSessionUser } from "../components/session-user";
 import { ArrowLeftIcon, BookmarkIcon, PlayIcon } from "../components/ui-icons";
@@ -11,8 +14,8 @@ import type { SparkItem } from "../lib/sparks";
 import { readSequenceSaves, savedSparkKey, sequenceSaveKey } from "../sparks/sequencias/sequence-saves";
 
 type SavedTab = "sparks" | "clouds";
-type SavedItem = { id: string; title: string; subtitle?: string; imageUrl?: string | null; href?: string };
-type SavedCloud = { title: string; status: string; author?: { username: string; avatarUrl: string | null }; media?: { kind: string; url: string } | null };
+type SavedItem = { id: string; title: string; subtitle?: string; imageUrl?: string | null; href?: string; cloud?: SavedCloud };
+type SavedCloud = { title: string; status: string; author?: CloudParticipant; participantsCount?: number; scheduledAt?: string | null; media?: { kind: string; url: string } | null };
 
 async function loadSavedItem(tab: SavedTab, id: string, signal: AbortSignal): Promise<SavedItem> {
   const path = (tab === "sparks" ? "/sparks/" : "/clouds/") + encodeURIComponent(id);
@@ -30,12 +33,13 @@ async function loadSavedItem(tab: SavedTab, id: string, signal: AbortSignal): Pr
   if (!cloud || cloud.status === "deleted") return unavailable;
   const ended = cloud.status === "ended" || cloud.status === "archived";
   const cloudHref = "/cloud/" + encodeURIComponent(id);
-  return { id, title: cloud.title, subtitle: ended ? "Encerrada" : "Ao vivo",
+  return { id, cloud, title: cloud.title, subtitle: ended ? "Encerrada" : "Ao vivo",
     imageUrl: cloud.media?.kind === "IMAGE" ? cloud.media.url : cloud.author?.avatarUrl,
     href: ended ? cloudHref + "/conversation?from=saved" : cloudHref };
 }
 
 function SavedItems({ viewerId, tab }: { viewerId: string; tab: SavedTab }) {
+  const mobile = useDesktopViewport() === false;
   const storageKey = tab === "sparks" ? savedSparkKey(viewerId) : savedCloudKey(viewerId);
   const [items, setItems] = useState<SavedItem[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -78,6 +82,16 @@ function SavedItems({ viewerId, tab }: { viewerId: string; tab: SavedTab }) {
       )}
       <ul className="divide-y divide-white/10">
         {items?.map((item) => {
+          const host = item.cloud?.author;
+          if (mobile && item.cloud && host) {
+            const scheduled = Boolean(item.cloud.scheduledAt && Date.parse(item.cloud.scheduledAt) > Date.now());
+            return <li key={item.id} className="py-4">
+              <MobileCloudchatCard title={item.title} host={host} href={scheduled ? undefined : item.href}
+                status={scheduled ? "Agendada" : item.subtitle === "Encerrada" ? "Encerrada" : "Ao vivo"}
+                count={item.cloud.participantsCount} imageUrl={item.cloud.media?.kind === "IMAGE" ? item.cloud.media.url : undefined}
+                options={<button type="button" aria-label={`Remover ${item.title} dos salvos`} onClick={() => remove(item.id)} className="grid size-10 place-items-center rounded-full text-fuchsia-200 hover:bg-white/10"><BookmarkIcon filled /></button>} />
+            </li>;
+          }
           const label = <><span className="grid size-11 shrink-0 place-items-center overflow-hidden rounded-lg bg-white/10">
             {item.imageUrl ? <img src={item.imageUrl} alt="" loading="lazy" decoding="async" className="size-full object-cover" /> : tab === "sparks" ? <PlayIcon /> : <BookmarkIcon />}
           </span><span className="min-w-0"><span className="block break-words font-semibold [overflow-wrap:anywhere]">{item.title}</span>

@@ -25,7 +25,7 @@ export default function Footer() {
                 href="/messages"
                 className="rounded-full border border-white/10 bg-white/5 px-4 py-1 text-[12px] font-semibold text-white/80 transition hover:bg-white/10"
               >
-                Messages
+                Mensagens
               </Link>
               <Link
                 href="/meet"

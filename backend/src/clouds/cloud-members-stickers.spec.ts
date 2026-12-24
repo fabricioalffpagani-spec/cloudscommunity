@@ -16,14 +16,34 @@ describe('personal stickers and active membership', () => {
   }> = [];
   const prisma = {
     savedSticker: {
-      findMany: jest.fn(({ where }: { where: { userId: string } }) =>
-        rows
-          .filter((row) => row.userId === where.userId)
-          .sort(
-            (a, b) =>
-              (b.lastUsedAt?.getTime() ?? 0) - (a.lastUsedAt?.getTime() ?? 0) ||
-              b.createdAt.getTime() - a.createdAt.getTime(),
-          ),
+      findMany: jest.fn(
+        ({
+          where,
+        }: {
+          where: {
+            userId: string;
+            mediaUrl?: { startsWith: string };
+            NOT?: { mediaUrl: { startsWith: string } };
+          };
+        }) =>
+          rows
+            .filter((row) => row.userId === where.userId)
+            .filter(
+              (row) =>
+                !where.mediaUrl ||
+                row.mediaUrl.startsWith(where.mediaUrl.startsWith),
+            )
+            .filter(
+              (row) =>
+                !where.NOT ||
+                !row.mediaUrl.startsWith(where.NOT.mediaUrl.startsWith),
+            )
+            .sort(
+              (a, b) =>
+                (b.lastUsedAt?.getTime() ?? 0) -
+                  (a.lastUsedAt?.getTime() ?? 0) ||
+                b.createdAt.getTime() - a.createdAt.getTime(),
+            ),
       ),
       findUnique: jest.fn(
         ({

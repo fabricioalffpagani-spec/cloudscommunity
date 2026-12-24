@@ -1,3 +1,5 @@
+import { officialStickerArt } from "../../../../lib/official-sticker-collection";
+
 const STICKERS = {
   alegria: { eyes: "smile", mouth: "M92 142 Q120 169 148 142", accent: "#D8B4FE" },
   risada: { eyes: "closed", mouth: "M89 139 Q120 181 151 139 Q120 156 89 139", accent: "#FDE68A" },
@@ -49,8 +51,9 @@ function stickerSvg(name: StickerName) {
 
 export async function GET(_request: Request, { params }: { params: Promise<{ sticker: string }> }) {
   const { sticker } = await params;
-  if (!(sticker in STICKERS)) return new Response("Not found", { status: 404 });
-  return new Response(stickerSvg(sticker as StickerName), {
+  const art = Object.hasOwn(STICKERS, sticker) ? stickerSvg(sticker as StickerName) : officialStickerArt(sticker);
+  if (!art) return new Response("Not found", { status: 404 });
+  return new Response(art, {
     headers: { "Content-Type": "image/svg+xml; charset=utf-8", "Cache-Control": "public, max-age=31536000, immutable" },
   });
 }

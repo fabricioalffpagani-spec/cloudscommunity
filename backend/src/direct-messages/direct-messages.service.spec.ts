@@ -819,3 +819,51 @@ describe('DirectMessagesService', () => {
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 });
+
+it('archives and clears only the requesting participant inbox, retaining new messages', async () => {
+  const prisma = createPrismaMock();
+  const service = new DirectMessagesService(
+    prisma as unknown as PrismaService,
+    {} as never,
+  );
+  const clearedAt = new Date('2026-12-23T14:00:00Z');
+  prisma.conversation.findFirst.mockResolvedValue({
+    participantOneId: 'other',
+    participantTwoId: 'viewer',
+    participantTwoClearedAt: clearedAt,
+  });
+  await service.changeInbox('viewer', 'conversation', 'archive');
+  expect(prisma.conversation.update).toHaveBeenLastCalledWith({
+    where: { id: 'conversation' },
+    data: {
+      participantTwoArchivedAt: expect.any(Date) as Date,
+      participantTwoClearedAt: undefined,
+    },
+  });
+  await service.changeInbox('viewer', 'conversation', 'delete');
+  expect(prisma.conversation.update).toHaveBeenLastCalledWith({
+    where: { id: 'conversation' },
+    data: {
+      participantTwoArchivedAt: null,
+      participantTwoClearedAt: expect.any(Date) as Date,
+      participantTwoUnreadCount: 0,
+    },
+  });
+  prisma.directMessage.findMany.mockResolvedValue([]);
+  await service.listMessages('viewer', 'conversation', {});
+  expect(prisma.directMessage.findMany).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      where: {
+        conversationId: 'conversation',
+        deletedAt: null,
+        createdAt: { gt: clearedAt },
+      },
+    }),
+  );
+  await service.listMessages('other', 'conversation', {});
+  expect(prisma.directMessage.findMany).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      where: { conversationId: 'conversation', deletedAt: null },
+    }),
+  );
+});

@@ -296,7 +296,7 @@ model ProfileVisit {
 model Cloud {
   id                    String          @id @default(uuid()) @db.Uuid
   authorId              String          @db.Uuid
-  title                 String          @db.VarChar(180)
+  title                 String          @db.Text
   content               String?         @db.Text
   category              String          @db.VarChar(50)
   mode                  CloudMode       @default(text)
@@ -776,6 +776,10 @@ model Conversation {
   lastMessageType           MessageType?
   lastMessageAt             DateTime?
   lastMessagePreview        String?      @db.VarChar(255)
+  participantOneArchivedAt  DateTime?
+  participantTwoArchivedAt  DateTime?
+  participantOneClearedAt   DateTime?
+  participantTwoClearedAt   DateTime?
   participantOneLastReadAt  DateTime?
   participantTwoLastReadAt  DateTime?
   participantOneUnreadCount Int          @default(0)

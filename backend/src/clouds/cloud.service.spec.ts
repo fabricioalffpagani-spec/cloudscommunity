@@ -1167,28 +1167,24 @@ describe('Talk / Read regression', () => {
     ).rejects.toThrow(UnauthorizedException);
   });
 
-  it('accepts 40 characters on edit and rejects 41 on create and edit', async () => {
+  it('keeps a Cloud title longer than the old database column when editing', async () => {
     const { service, prisma, auth } = setup();
     auth.resolveSession.mockResolvedValue({ user: { id: 'author' } });
-    const title40 = 'a'.repeat(40);
+    const title = 'Um título longo sobre filmes, ideias e encontros. '
+      .repeat(10)
+      .trim();
     prisma.cloud.update.mockResolvedValue({
       id: cloudId,
-      title: title40,
+      title,
       duration: '2h',
       editCount: 1,
     });
     await expect(
-      service.update('token', cloudId, { title: title40, duration: '2h' }),
-    ).resolves.toMatchObject({ cloud: { title: title40 } });
-    await expect(
-      service.update('token', cloudId, {
-        title: `${title40}a`,
-        duration: '2h',
-      }),
-    ).rejects.toThrow(BadRequestException);
-    await expect(
-      service.create('token', { title: `${title40}a`, duration: '2h' }),
-    ).rejects.toThrow(BadRequestException);
+      service.update('token', cloudId, { title, duration: '2h' }),
+    ).resolves.toMatchObject({ cloud: { title } });
+    expect(prisma.cloud.update.mock.calls[0][0]).toMatchObject({
+      data: { title },
+    });
   });
 
   it('rejects reporting a Cloud owned by the reporter', async () => {

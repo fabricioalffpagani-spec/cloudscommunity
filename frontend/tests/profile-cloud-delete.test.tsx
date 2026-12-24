@@ -121,7 +121,7 @@ it("mostra os pacotes publicados na aba Sticks do próprio perfil", async () => 
   const fetchMock = setup(true);
   const posts = await screen.findByRole("navigation", { name: "Publicações do perfil" });
   const sticks = within(posts).getByRole("button", { name: "Sticks" });
-  expect(sticks.querySelector('[aria-hidden="true"]')).toHaveStyle({ maskImage: "url(/sticks-icon.png)" });
+  expect(sticks.querySelector("svg[stroke-width='2'] circle")).toBeInTheDocument();
   expect(sticks.textContent).toBe("");
   fireEvent.click(sticks);
   expect(sticks).toHaveAttribute("aria-pressed", "true");
@@ -189,14 +189,14 @@ describe("profile Cloud deletion", () => {
     expect(within(posts).getByRole("button", { name: "Sequências" })).toHaveAttribute("aria-pressed", "false");
 
     const live = await screen.findByRole("region", { name: "Ao vivo" });
-    const liveLink = within(live).getByRole("link", { name: /Conversas de madrugada/ });
+    const liveLink = within(live).getByRole("link", { name: "Conversas de madrugada" });
     expect(liveLink).toHaveAttribute("href", "/cloud/live");
     expect(liveLink.querySelector("img")).toHaveAttribute("src", "/sessao.jpg");
-    expect(liveLink).toHaveTextContent("@owner");
-    const archive = within(screen.getByRole("region", { name: "Encerradas" })).getByRole("link", { name: /Sessão de cinema/ });
+    expect(within(live).getByRole("link", { name: "Ver perfil de @owner" })).toHaveAttribute("href", "/users/owner");
+    const archive = within(screen.getByRole("region", { name: "Encerradas" })).getByRole("link", { name: "Sessão de cinema" });
     expect(archive).toHaveAttribute("href", "/cloud/archive/conversation");
-    expect(archive.querySelector("img")).toHaveAttribute("src", "/owner.jpg");
-    expect(archive).toHaveTextContent("Encerrada ontem");
+    expect(archive.closest("article")?.querySelector("img")).toHaveAttribute("src", "/owner.jpg");
+    expect(archive.closest("article")).toHaveTextContent("ontem");
 
     fireEvent.click(screen.getByRole("button", { name: "Opções do perfil" }));
     expect(screen.getByRole("link", { name: "Configurações" })).toHaveAttribute("href", "/settings");
@@ -274,7 +274,8 @@ describe("profile Cloud deletion", () => {
     const title = await screen.findByText("Cloud A");
     const card = title.closest("article");
     expect(card).not.toBeNull();
-    expect(within(card as HTMLElement).getByText(/^Encerrada em /)).toBeInTheDocument();
+    expect(within(card as HTMLElement).getByText("Encerrada")).toBeInTheDocument();
+    expect(within(card as HTMLElement).getByText(/^em /)).toBeInTheDocument();
     expect(within(card as HTMLElement).queryByText(/Encerrada Encerrada/)).not.toBeInTheDocument();
   });
 

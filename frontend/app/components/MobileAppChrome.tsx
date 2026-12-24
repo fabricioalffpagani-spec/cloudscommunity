@@ -5,7 +5,7 @@ import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { LongPressHint } from "./LongPressHint";
 import { MessagesNavLink } from "./MessagesNavLink";
-import { SticksIcon } from "./ui-icons";
+import { CloudTabIcon, SticksIcon } from "./ui-icons";
 
 type FeedTab = "for-you" | "trending" | "following" | "meet";
 
@@ -30,11 +30,6 @@ export function useMobileFeedTabSwipe(enabled = true) {
   const nextPage = pageIndex >= 0 ? MOBILE_FEED_PAGES[pageIndex + 1] : undefined;
   // Links and buttons deliberately participate: a confirmed swipe cancels their click below.
 
-  useEffect(() => {
-    if (!enabled) return;
-    if (previousPage) router.prefetch(previousPage);
-    if (nextPage) router.prefetch(nextPage);
-  }, [enabled, previousPage, nextPage, router]);
 
   const completeSwipe = useCallback(
     (target: EventTarget | null, x: number, y: number) => {
@@ -181,25 +176,6 @@ function HomeIcon() {
     >
       <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
       <path d="M9 22V12h6v10" />
-    </svg>
-  );
-}
-
-function SparkIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 22"
-      width="24"
-      height="22"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M6 19h12a4.7 4.7 0 0 0 .3-9.4 6.4 6.4 0 0 0-12.6 0A4.7 4.7 0 0 0 6 19Z" />
-      <path d="m10.25 9.75 5.25 3.05-5.25 3.05Z" fill="currentColor" stroke="none" />
     </svg>
   );
 }
@@ -354,15 +330,17 @@ function MobileAppNavContent({
       </Link>
       <Link
         href={`/sparks${previewSuffix}`}
+        prefetch={false}
         aria-label="Sparks"
         aria-current={isActive("sparks") ? "page" : undefined}
         className={`flex flex-col items-center justify-center gap-1 py-1 transition hover:text-[#C084FC] ${color("sparks")}`}
       >
-        <SparkIcon />
+        <CloudTabIcon />
         {!iconOnly && <span className="text-[11px] font-semibold leading-none">Sparks</span>}
       </Link>
       <Link
         href={`/sticks${previewSuffix}`}
+        prefetch={false}
         aria-label="Sticks"
         aria-current={isActive("sticks") ? "page" : undefined}
         className={`flex flex-col items-center justify-center gap-1 py-1 transition hover:text-[#C084FC] ${color("sticks")}`}

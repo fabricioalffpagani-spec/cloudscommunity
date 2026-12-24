@@ -358,22 +358,40 @@ function SparkFeedCard({
     </div>
   );
 
-  const discussionAction = (mobile: boolean) => (
-    <div className={mobile ? "w-full" : "mt-3 flex flex-wrap items-center gap-2"}>
-        <button type="button" aria-pressed={engagement.interested} disabled={engagement.pending || engagement.closed || engagement.interested}
-          onClick={() => void engagement.update("discuss")} className={mobile
-            ? "flex min-h-10 w-full items-center justify-center gap-2 rounded-full border-2 border-violet-400 bg-[#242424]/95 px-3 py-1.5 text-center text-sm font-semibold hover:bg-[#353535] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-300 disabled:opacity-80"
-            : "min-h-10 rounded-full border border-white/20 bg-[#353535] px-4 py-2 text-left text-sm font-semibold text-white hover:bg-[#484848] disabled:opacity-75"}>
-          {mobile && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src="/cloud-plus-compact.png" alt="" className="size-7 shrink-0 object-contain" />
-          )}
-          {engagement.closed ? "Conversa encerrada" : "Eu conversaria sobre isso"}
-        </button>
-        {engagement.cloudId && engagement.interested && <Link href={"/cloud/" + engagement.cloudId + "?join=1"} className="mt-1 inline-flex rounded-full bg-violet-600 px-3 py-2 text-xs font-semibold text-white">Abrir Cloudchat</Link>}
-      {engagement.notice && <p role="status" className="mt-1 text-xs text-white/90">{engagement.notice}</p>}
-    </div>
-  );
+  const discussionHref = engagement.cloudId && engagement.interested && !engagement.closed
+    ? "/cloud/" + encodeURIComponent(engagement.cloudId) + "?join=1"
+    : null;
+  const discussionStatus = engagement.notice || (engagement.waiting ? "A Cloud abre quando outra pessoa também demonstrar interesse." : "");
+  const discussionLabel = engagement.pendingAction === "discuss" ? "Registrando interesse…"
+    : engagement.closed ? "Conversa encerrada"
+    : engagement.waiting ? "Interesse registrado"
+    : engagement.cloudId ? "Participar da conversa"
+    : "Eu conversaria sobre isso";
+
+  const discussionAction = (mobile: boolean) => {
+    const actionClass = mobile
+      ? "flex min-h-10 w-full items-center justify-center gap-2 rounded-full border-2 border-violet-400 bg-[#242424]/95 px-3 py-1.5 text-center text-sm font-semibold hover:bg-[#353535] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-300 disabled:opacity-80"
+      : "inline-flex min-h-10 items-center rounded-full border border-white/20 bg-[#353535] px-4 py-2 text-left text-sm font-semibold text-white hover:bg-[#484848] disabled:opacity-75";
+    const icon = mobile && (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img src="/cloud-plus-compact.png" alt="" className="size-7 shrink-0 object-contain" />
+    );
+    return (
+      <div className={mobile ? "w-full" : "mt-3"}>
+        {discussionHref ? (
+          <Link className={actionClass} href={discussionHref}>{icon}Abrir Cloudchat</Link>
+        ) : (
+          <button type="button" className={actionClass} aria-pressed={engagement.interested}
+            aria-busy={engagement.pendingAction === "discuss"}
+            disabled={engagement.pending || engagement.closed || engagement.waiting}
+            onClick={() => void engagement.update("discuss")}>
+            {icon}{discussionLabel}
+          </button>
+        )}
+        {discussionStatus && <p role="status" className="mt-1 text-xs text-white/90">{discussionStatus}</p>}
+      </div>
+    );
+  };
 
   const authorMetaBlock = (
     <>
@@ -415,7 +433,7 @@ function SparkFeedCard({
   return (
     <article
       data-spark-id={spark.id}
-      className={`relative flex h-full w-full shrink-0 snap-start snap-always items-center justify-center md:px-6 md:py-5 ${engagement.cloudId && engagement.interested ? (engagement.notice ? "[--spark-mobile-discussion-extra:3.5rem]" : "[--spark-mobile-discussion-extra:2rem]") : engagement.notice ? "[--spark-mobile-discussion-extra:1.5rem]" : ""}`}
+      className={`relative flex h-full w-full shrink-0 snap-start snap-always items-center justify-center md:px-6 md:py-5 ${discussionStatus ? "[--spark-mobile-discussion-extra:2rem]" : ""}`}
     >
       <div className="relative flex h-full w-full items-center justify-center md:w-auto md:max-w-full md:gap-5">
         {/* Desktop left panel: author & caption beside the 9:16 Spark */}

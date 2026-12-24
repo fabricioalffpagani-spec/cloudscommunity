@@ -40,7 +40,7 @@ describe("visitor authentication prompts", () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
     render(<MessagesNavLink />);
-    expect(screen.getByRole("link", { name: "Messages" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Mensagens" })).toHaveAttribute(
       "href",
       "/login?returnTo=%2Fmessages",
     );

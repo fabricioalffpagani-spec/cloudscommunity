@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { io, type Socket } from "socket.io-client";
+import { InboxRow } from "./InboxRow";
+import { useAppCall } from "../components/PresenceConnection";
 import { socketAuth } from "../lib/socket-auth";
 import { parseForwardedContent, readableMessageText } from "../lib/forwarded-content";
 import { sharedSparkLink, SharedSparkCard } from "../components/SharedSparkCard";
@@ -19,6 +21,8 @@ import { messagesConversationHref, requestedConversationId } from "../lib/naviga
 import { useComposerPanLock } from "../lib/composer-pan-lock";
 import { isConversationForViewer } from "../lib/direct-conversation";
 import { MobileProfileLink } from "../components/MobileProfileLink";
+import { stickerFile } from "../sticks/sticker-files";
+import { useStickerPicker } from "../lib/use-sticker-picker";
 import { recordStickerUse } from "../lib/sticker-usage";
 import { markDirectMessageFailed, mergeDirectMessage as mergeMessage, retryDirectMessage } from "../lib/merge-direct-message";
 import { formatLinkPreview as parseLinkPreview, getInboxConversationPreview } from "../lib/conversation-preview";
@@ -34,6 +38,7 @@ type BackendConversation = {
   lastMessageAt: string | null;
   lastMessagePreview: string | null;
   unreadCount: number;
+  archived?: boolean;
   blockedByPeer?: boolean;
   blockedByMe?: boolean;
   participant: {
@@ -88,6 +93,7 @@ type Conversation = {
   unread: number;
   lastMessageAt: string | null;
   isPending?: boolean;
+  archived?: boolean;
   blockedByPeer?: boolean;
   blockedByMe?: boolean;
 };
@@ -389,6 +395,7 @@ function buildConversation(payload: BackendConversation, viewerId: string): Conv
     ),
     time: timeLabel(payload.lastMessageAt),
     unread: payload.unreadCount,
+    archived: payload.archived,
     blockedByPeer: payload.blockedByPeer ?? false,
     blockedByMe: payload.blockedByMe ?? false,
     lastMessageAt: payload.lastMessageAt,
@@ -1444,6 +1451,7 @@ function MessagesPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const socketRef = useRef<Socket | null>(null);
+  const call = useAppCall();
   const activeConversationIdRef = useRef<string | null>(null);
   const typingConversationIdRef = useRef<string | null>(null);
   const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -1646,14 +1654,7 @@ function MessagesPageContent() {
     };
   }, [emojiOpen]);
 
-  useEffect(() => {
-    const loadStickers = () => {
-      void fetch("/api/stickers", { cache: "no-store" }).then((response) => response.json()).then((payload: { stickers?: Array<{ id: string; mediaUrl: string }> }) => setSavedStickers(payload.stickers ?? [])).catch(() => undefined);
-    };
-    loadStickers();
-    const timer = window.setInterval(loadStickers, 15_000);
-    return () => window.clearInterval(timer);
-  }, []);
+  const stickerStatus = useStickerPicker(Boolean(user) && emojiOpen && mediaPickerTab === "sticker", setSavedStickers);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -1808,7 +1809,21 @@ function MessagesPageContent() {
     setDraft((current) => `${current}${emoji}`);
   }, []);
 
-  const inboxConversations = useMemo(() => conversations.filter((conversation) => Boolean(conversation.lastMessageAt)), [conversations]);
+  const [showArchived, setShowArchived] = useState(false);
+  const [inboxMenu, setInboxMenu] = useState<Conversation | null>(null);
+  const [confirmInboxDelete, setConfirmInboxDelete] = useState(false);
+  const [inboxBusy, setInboxBusy] = useState(false);
+  const [inboxError, setInboxError] = useState("");
+  const inboxDialog = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const dialog = inboxDialog.current;
+    if (inboxMenu && dialog && !dialog.open) dialog.showModal();
+  }, [inboxMenu]);
+
+  const inboxConversations = useMemo(() => conversations.filter((conversation) =>
+    Boolean(conversation.lastMessageAt) && Boolean(conversation.archived) === showArchived,
+  ), [conversations, showArchived]);
 
   useEffect(() => {
     const query = normalizeText(conversationSearch);
@@ -2014,6 +2029,41 @@ function MessagesPageContent() {
     setActiveConversationId(null);
     router.replace("/messages", { scroll: false });
   }, [router]);
+
+  function openInboxMenu(conversation: Conversation) {
+    setConfirmInboxDelete(false);
+    setInboxError("");
+    setInboxMenu(conversation);
+  }
+
+  async function changeInbox(action: "archive" | "restore" | "delete") {
+    if (!inboxMenu || inboxBusy) return;
+    const id = inboxMenu.id;
+    setInboxBusy(true);
+    setInboxError("");
+    try {
+      const response = await fetch(`/api/direct-messages/conversations/${encodeURIComponent(id)}/inbox`, {
+        method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }),
+      });
+      await readJson<{ ok: true }>(response);
+      setConversations((current) => action === "delete" ? current.filter((entry) => entry.id !== id)
+        : current.map((entry) => entry.id === id ? { ...entry, archived: action === "archive" } : entry));
+      if (action === "delete") {
+        setMessagesByConversation((current) => {
+          const next = { ...current };
+          delete next[id];
+          return next;
+        });
+        if (activeConversationIdRef.current === id) returnToConversationList();
+      }
+      setInboxMenu(null);
+      window.dispatchEvent(new Event("direct-message-read"));
+    } catch (error) {
+      setInboxError(error instanceof Error ? error.message : "Não foi possível atualizar a conversa.");
+    } finally {
+      setInboxBusy(false);
+    }
+  }
 
   useEffect(() => {
     if (!activeConversationId || !autoSendRef.current || !sharedLink) return;
@@ -2654,6 +2704,22 @@ function MessagesPageContent() {
       className="flex h-[100dvh] flex-col overflow-hidden overscroll-none text-white"
       style={{ background: "#000" }}
     >
+      {inboxMenu && (
+        <dialog ref={inboxDialog} aria-label={`Opções de ${inboxMenu.name}`} onCancel={(event) => { event.preventDefault(); if (!inboxBusy) setInboxMenu(null); }}
+          className="fixed inset-0 m-auto w-[min(90vw,24rem)] rounded-2xl border border-white/15 bg-[#161616] p-5 text-white backdrop:bg-black/65">
+          <h2 className="mb-3 text-lg font-bold">{inboxMenu.name}</h2>
+          {confirmInboxDelete ? (
+            <p className="text-sm text-white/75">Apagar esta conversa e remover o contato da sua lista? O histórico da outra pessoa será preservado.</p>
+          ) : (
+            <button type="button" disabled={inboxBusy} className="block py-2" onClick={() => void changeInbox(inboxMenu.archived ? "restore" : "archive")}>{inboxMenu.archived ? "Desarquivar conversa" : "Arquivar conversa"}</button>
+          )}
+          {inboxError && <p role="alert" className="text-sm text-red-300">{inboxError}</p>}
+          <div className="mt-3 flex justify-end gap-4">
+            <button type="button" disabled={inboxBusy} onClick={() => setInboxMenu(null)}>Cancelar</button>
+            <button type="button" disabled={inboxBusy} className="text-red-300" onClick={() => confirmInboxDelete ? void changeInbox("delete") : setConfirmInboxDelete(true)}>{confirmInboxDelete ? "Apagar para mim" : "Apagar conversa"}</button>
+          </div>
+        </dialog>
+      )}
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <aside className={`${activeConversationId ? "hidden md:flex" : "flex"} w-full shrink-0 flex-col border-r border-white/[0.07] bg-transparent md:w-[300px] lg:w-[340px] xl:w-[380px]`}>
           <div className="flex flex-col gap-3 bg-transparent px-4 py-5 sm:px-6">
@@ -2661,7 +2727,7 @@ function MessagesPageContent() {
               <Link href="/" aria-label="Voltar para home" className="flex h-9 w-9 items-center justify-center rounded-full text-white hover:text-white/80 transition md:hidden">
                 <ArrowLeftIcon s={20} />
               </Link>
-              <span className="text-[23px] font-bold text-white">Messages</span>
+              <span className="text-[23px] font-bold text-white">Mensagens</span>
               <div className="ml-auto md:hidden"><MobileProfileLink /></div>
             </div>
             <div className="flex items-center gap-3 rounded-full border border-white/[0.08] bg-[#1a0e3d] px-5 py-2.5">
@@ -2691,15 +2757,20 @@ function MessagesPageContent() {
             </div>
           </div>
 
+          <div className="flex gap-2 px-5 pb-2" role="group" aria-label="Pastas de mensagens">
+            <button type="button" aria-pressed={!showArchived} onClick={() => setShowArchived(false)} className="rounded-full px-3 py-1.5 text-sm aria-pressed:bg-violet-800">Conversas</button>
+            <button type="button" aria-pressed={showArchived} onClick={() => setShowArchived(true)} className="rounded-full px-3 py-1.5 text-sm aria-pressed:bg-violet-800">Arquivadas</button>
+          </div>
           <div className="flex-1 overflow-y-auto scrollbar-purple px-3 py-2 sm:px-2 sm:py-1">
             {loadingConversations && conversations.length === 0 ? (
               <div role="status" className="px-3 py-6 text-center text-[14px] text-white/40">Carregando conversas…</div>
             ) : (
               filteredConversations.map((conversation) => (
-                <button
+                <InboxRow
                   key={conversation.id}
-                  type="button"
-                  onClick={() => selectConversation(conversation.id)}
+                  name={conversation.name}
+                  open={() => selectConversation(conversation.id)}
+                  options={() => openInboxMenu(conversation)}
                   className={`group flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left transition ${activeConversationId === conversation.id ? "bg-[#1a0e3d]" : "hover:bg-white/[0.04]"}`}
                 >
                   <div className="relative shrink-0">
@@ -2716,14 +2787,14 @@ function MessagesPageContent() {
                       {(conversation.unread ?? 0) > 0 && <span className="ml-auto shrink-0 rounded-full bg-[#9333EA] px-1.5 py-0.5 text-[11px] font-bold text-white">{conversation.unread}</span>}
                     </div>
                   </div>
-                </button>
+                </InboxRow>
               ))
             )}
             {!loadingConversations && filteredConversations.length === 0 && (
               <p className="px-3 py-6 text-center text-[14px] text-white/40">
                 {conversationSearch.trim()
                   ? (searchingMessages ? "Buscando mensagens..." : "Nenhuma mensagem encontrada.")
-                  : "Você ainda não tem conversas com mensagens."}
+                  : showArchived ? "Nenhuma conversa arquivada." : "Você ainda não tem conversas com mensagens."}
               </p>
             )}
           </div>
@@ -2761,6 +2832,16 @@ function MessagesPageContent() {
             )}
 
             <div className="flex items-center gap-2">
+              {call && activeConversation && !isConversationBlocked && !messageSearchOpen && (
+                <>
+                  <button type="button" aria-label="Ligar" title="Ligar" className="grid size-9 place-items-center rounded-full hover:bg-white/10" disabled={Boolean(call.state)} onClick={() => void call.start(activeConversation.id, activeConversation.peerId, activeConversation.name, "audio")}>
+                    <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round" aria-hidden="true"><path d="M5 3h4l1 5-2 2a12 12 0 0 0 6 6l2-2 5 1v4c0 1-1 2-2 2A16 16 0 0 1 3 5c0-1 1-2 2-2Z"/></svg>
+                  </button>
+                  <button type="button" aria-label="Chamada de vídeo" title="Chamada de vídeo" className="grid size-9 place-items-center rounded-full hover:bg-white/10" disabled={Boolean(call.state)} onClick={() => void call.start(activeConversation.id, activeConversation.peerId, activeConversation.name, "video")}>
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="6" width="12" height="12" rx="2"/><path d="m15 10 6-3v10l-6-3"/></svg>
+                  </button>
+                </>
+              )}
               {messageSearchOpen ? (
                 <div className="flex items-center gap-2 rounded-full border border-white/[0.10] bg-white/[0.05] px-3 py-2">
                   <input
@@ -2818,7 +2899,7 @@ function MessagesPageContent() {
               <div className="flex h-full items-center justify-center text-center text-white/40">
                 <div>
                   <p className="text-[16px] font-semibold text-white/70">Select a conversation</p>
-                  <p className="mt-1 text-[14px]">Messages will appear here.</p>
+                  <p className="mt-1 text-[14px]">As mensagens aparecerão aqui.</p>
                 </div>
               </div>
             ) : loadingMessages && activeMessages.length === 0 ? (
@@ -2941,7 +3022,7 @@ function MessagesPageContent() {
               {emojiOpen && (
                 <div data-emoji-picker="true" className="absolute bottom-[calc(100%+8px)] left-1/2 z-10 w-[calc(100vw-2rem)] max-w-[600px] -translate-x-1/2 overflow-hidden rounded-[22px] border border-white/10 bg-[#11141F] shadow-[0_18px_50px_rgba(0,0,0,0.35)]">
                   <div className="grid grid-cols-2 gap-1 border-b border-white/[0.07] p-2"><button type="button" onClick={() => setMediaPickerTab("emoji")} className={`rounded-xl py-2 text-[13px] font-semibold ${mediaPickerTab === "emoji" ? "bg-white/10 text-white" : "text-white/45"}`}>😊 Emojis</button><button type="button" onClick={() => setMediaPickerTab("sticker")} className={`flex items-center justify-center gap-1.5 rounded-xl py-2 text-[13px] font-semibold ${mediaPickerTab === "sticker" ? "bg-white/10 text-white" : "text-white/45"}`}><StickerIcon />Figurinhas</button></div>
-                  {mediaPickerTab === "sticker" ? <div className="max-h-[28vh] overflow-y-auto p-3"><div className="mb-2 flex items-center justify-between"><p className="text-[12px] font-semibold text-white/60">Figurinhas do Clouds</p><span className="text-[11px] text-white/40">{savedStickers.length} {savedStickers.length === 1 ? "figurinha" : "figurinhas"}</span></div>{savedStickers.length ? <div className="grid w-full max-w-[560px] grid-cols-5 gap-3">{savedStickers.map((sticker) => <button key={sticker.id} type="button" onClick={() => { void fetch(sticker.mediaUrl).then((response) => response.blob()).then((blob) => handleImageFile(new File([blob], "figurinha.webp", { type: blob.type || "image/webp" }), true, sticker.mediaUrl)); setEmojiOpen(false); }} className="aspect-square w-full overflow-hidden rounded-xl p-0 transition hover:bg-white/10"><img src={sticker.mediaUrl} alt="Figurinha" className={`h-full w-full object-contain ${sticker.mediaUrl.includes("/api/stickers/system/") ? "scale-125" : "scale-100"}`} /></button>)}</div> : <p className="py-4 text-center text-sm text-white/40">Ainda não há figurinhas disponíveis.</p>}</div> : <>
+                  {mediaPickerTab === "sticker" ? <div className="max-h-[28vh] overflow-y-auto p-3"><div className="mb-2 flex items-center justify-between"><p className="text-[12px] font-semibold text-white/60">Figurinhas do Clouds</p><span className="text-[11px] text-white/40">{savedStickers.length} {savedStickers.length === 1 ? "figurinha" : "figurinhas"}</span></div>{savedStickers.length ? <div className="grid w-full max-w-[560px] grid-cols-5 gap-3">{savedStickers.map((sticker) => <button key={sticker.id} type="button" onClick={() => { void stickerFile(sticker.mediaUrl, "figurinha").then((file) => handleImageFile(file, true, sticker.mediaUrl)).catch(() => setError("Não foi possível carregar a figurinha.")); setEmojiOpen(false); }} className="aspect-square w-full overflow-hidden rounded-xl p-0 transition hover:bg-white/10"><img loading="lazy" decoding="async" src={sticker.mediaUrl} alt="Figurinha" className={`h-full w-full object-contain ${sticker.mediaUrl.includes("/api/stickers/system/") ? "scale-125" : "scale-100"}`} /></button>)}</div> : <p className="py-4 text-center text-sm text-white/40">{stickerStatus === "loading" ? "Carregando figurinhas…" : stickerStatus === "error" ? "Não foi possível carregar. Feche e abra as figurinhas para tentar novamente." : "Ainda não há figurinhas disponíveis."}</p>}</div> : <>
                   {/* Abas de categorias */}
                   <div className="flex gap-1 overflow-x-auto border-b border-white/[0.07] px-2 pt-2 pb-0 scrollbar-none">
                     {EMOJI_CATEGORIES.map((cat, i) => (

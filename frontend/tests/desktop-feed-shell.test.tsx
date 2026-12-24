@@ -224,7 +224,7 @@ describe("shared desktop feed shell", () => {
     expect(screen.queryByRole("link", { name: "Sequências" })).not.toBeInTheDocument();
     const sticksLink = screen.getByRole("link", { name: "Sticks" });
     expect(sticksLink).toHaveAttribute("href", "/sticks");
-    expect(sticksLink.querySelector('[aria-hidden="true"]')).toHaveStyle({ maskImage: "url(/sticks-icon.png)" });
+    expect(sticksLink.querySelector("svg[stroke-width='2'] circle")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Em Alta" })).toBeNull();
     expect(
       view.container.querySelector(".home-trending-more"),

@@ -1,3 +1,6 @@
+import { MobileCloudchatCard } from "../components/MobileCloudchatCard";
+import type { CloudParticipant } from "../components/CloudParticipantsSheet";
+import { useDesktopViewport } from "../lib/use-desktop-viewport";
 import type { ReactNode } from "react";
 import { MobileCloudEntryLink } from "../components/MobileAppChrome";
 import { ProfileAvatarViewer } from "../components/ProfileAvatarViewer";
@@ -57,7 +60,7 @@ function formatProfileCountdown(seconds: number) {
   return `${Math.floor(seconds / 3600)}h ${String(minutes).padStart(2, "0")}m`;
 }
 
-export function ProfileCloudEntry({ href, title, media, authorHandle, authorAvatarUrl, now, endedAt, remainingSeconds }: {
+export function ProfileCloudEntry({ href, title, media, authorHandle, authorAvatarUrl, now, endedAt, remainingSeconds, authorId, members, onParticipants, scheduled }: {
   href: string;
   title: string;
   media?: CloudMedia | null;
@@ -66,8 +69,27 @@ export function ProfileCloudEntry({ href, title, media, authorHandle, authorAvat
   now: number;
   endedAt?: string | null;
   remainingSeconds?: number;
+  authorId: string;
+  members?: CloudParticipant[];
+  onParticipants?: () => void;
+  scheduled?: boolean;
 }) {
   const isEnded = endedAt !== undefined;
+  const desktop = useDesktopViewport();
+  if (desktop !== true) {
+    return (
+      <div className="min-w-0 pb-3">
+        <MobileCloudchatCard
+          host={{ id: authorId, name: authorHandle, username: authorHandle.replace(/^@/, ""), avatarUrl: authorAvatarUrl ?? null }}
+          title={title} status={scheduled ? "Agendada" : isEnded ? "Encerrada" : "Ao vivo"}
+          href={scheduled ? undefined : href} imageUrl={media?.kind === "IMAGE" ? media.url : undefined}
+          members={members} count={members?.length} onParticipants={onParticipants}
+          detail={isEnded ? endedLabel(endedAt ?? null, now).replace(/^Encerrada\s*/, "") : undefined}
+          countdown={remainingSeconds === undefined ? undefined : formatProfileCountdown(remainingSeconds)}
+        />
+      </div>
+    );
+  }
   return (
     <MobileCloudEntryLink
       href={href}

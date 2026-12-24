@@ -92,7 +92,7 @@ export function CloudCarousel({ clouds, onCreateCloud }: { clouds: CarouselCloud
 
   const enterConversation = (cloud: CarouselCloud) => {
     const params = new URLSearchParams({
-      title: cloud.title,
+      title: cloud.title.slice(0, 160),
       duration: cloud.duration,
       createdAt: cloud.createdAt.toISOString(),
       participants: String(cloud.liveParticipants ?? 1),

@@ -29,6 +29,7 @@ import { useActiveProfileSequence } from "../lib/use-active-profile-sequence";
 import { MobileAppNav } from "../components/MobileAppChrome";
 import { NotificationsBell } from "../components/NotificationsPanel";
 import { ProfilePhotoCropper } from "../components/ProfilePhotoCropper";
+import { useDesktopViewport } from "../lib/use-desktop-viewport";
 import { CLOUD_SECTIONS, formatCountdown, ProfileAvatar, ProfileCloudEntry, ShareIcon } from "./ProfilePresentation";
 import { BookmarkIcon } from "../components/ui-icons";
 import { ProfilePublicationNav, type ProfilePublication } from "./ProfilePublicationNav";
@@ -275,6 +276,7 @@ function ProfileCloudCard({ cloud, now, viewerId, authorHandle, authorAvatarUrl,
   const scheduledDate = cloud.scheduledAt ? new Date(cloud.scheduledAt) : null;
   const isScheduled = status === "scheduled";
   const isLive = status === "live";
+  const desktopCloud = useDesktopViewport() === true;
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useDismissMenu(menuOpen, () => setMenuOpen(false));
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -317,12 +319,13 @@ function ProfileCloudCard({ cloud, now, viewerId, authorHandle, authorAvatarUrl,
   const participants = (cloud.participantProfiles ?? []).filter((participant) => participant.id !== cloud.authorId);
   const visibleParticipants = participants.slice(0, 3);
   return (
-    <article className={`relative grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center md:flex md:min-h-[180px] md:flex-col md:rounded-2xl md:border md:p-4 md:shadow-[0_12px_32px_rgba(2,0,12,.22)] ${isLive ? "md:border-[#C084FC] md:bg-[#321066] md:ring-1 md:ring-[#A855F7]/50" : "md:border-[#8B5CF6]/35 md:bg-[#1a0e3d]/75"} ${menuOpen ? "z-30" : "z-0"}`}>
+    <article className={`relative grid min-w-0 grid-cols-1 items-center md:flex md:min-h-[180px] md:flex-col md:rounded-2xl md:border md:p-4 md:shadow-[0_12px_32px_rgba(2,0,12,.22)] ${isLive ? "md:border-[#C084FC] md:bg-[#321066] md:ring-1 md:ring-[#A855F7]/50" : "md:border-[#8B5CF6]/35 md:bg-[#1a0e3d]/75"} ${menuOpen ? "z-30" : "z-0"}`}>
       <ProfileCloudEntry href={isEnded ? `/cloud/${cloud.id}/conversation` : cloud.href} title={cloud.title}
         media={cloud.media} authorHandle={authorHandle} authorAvatarUrl={authorAvatarUrl} now={now}
-        endedAt={isEnded ? cloud.endedAt : undefined} remainingSeconds={isLive ? remainingSeconds : undefined} />
+        endedAt={isEnded ? cloud.endedAt : undefined} remainingSeconds={isLive ? remainingSeconds : undefined}
+        authorId={cloud.authorId} members={cloud.participantProfiles} onParticipants={() => setParticipantsOpen(true)} scheduled={isScheduled} />
 
-      <div className="flex items-center justify-end md:order-first md:w-full md:justify-between">
+      <div className="absolute right-0 top-0 flex items-center justify-end md:static md:order-first md:w-full md:justify-between">
         <span className="hidden size-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#7C3AED] text-xs font-bold md:flex">
           {authorAvatarUrl ? <img src={authorAvatarUrl} alt="" loading="lazy" decoding="async" className="size-full object-cover" /> : cloud.title.slice(0, 1).toUpperCase()}
         </span>
@@ -355,7 +358,7 @@ function ProfileCloudCard({ cloud, now, viewerId, authorHandle, authorAvatarUrl,
         </div>
       </div>
       <div className="hidden md:block"><CloudMediaPreview media={cloud.media} alt={cloud.title} variant="compact" /></div>
-      {!isEnded && <p className={`hidden text-center text-xs font-semibold md:block ${isLive ? "text-[#e9d5ff]" : "text-white/60"}`}>{statusLabel} {statusDetail}</p>}
+      {desktopCloud && !isEnded && <p className={`hidden text-center text-xs font-semibold md:block ${isLive ? "text-[#e9d5ff]" : "text-white/60"}`}>{statusLabel} {statusDetail}</p>}
       {isScheduled && cloud.scheduledAt && (
         <div className="col-span-2 w-full">
           <ProfileScheduleActions cloudId={cloud.id} scheduledAt={cloud.scheduledAt} initiallyReminded={Boolean(viewerId && cloud.participantProfiles?.some((participant) => participant.id === viewerId))} onReminderActivated={() => onReminderActivated?.(cloud)} />

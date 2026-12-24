@@ -137,6 +137,26 @@ export class DirectMessagesService {
     return this.mapConversation(created, userId, peer);
   }
 
+  countUnreadContacts(userId: string) {
+    return this.prisma.conversation.count({
+      where: {
+        deletedAt: null,
+        OR: [
+          {
+            participantOneId: userId,
+            participantOneUnreadCount: { gt: 0 },
+            participantOneArchivedAt: null,
+          },
+          {
+            participantTwoId: userId,
+            participantTwoUnreadCount: { gt: 0 },
+            participantTwoArchivedAt: null,
+          },
+        ],
+      },
+    });
+  }
+
   async listConversations(
     userId: string,
   ): Promise<DirectConversationPayload[]> {
@@ -164,6 +184,39 @@ export class DirectMessagesService {
         blockedByMe: block?.blockerId === userId,
       });
     });
+  }
+
+  async changeInbox(userId: string, conversationId: string, action: unknown) {
+    if (action !== 'archive' && action !== 'restore' && action !== 'delete') {
+      throw new BadRequestException({ message: 'Ação inválida.' });
+    }
+    const conversation = await this.requireConversationAccess(
+      conversationId,
+      userId,
+    );
+    const first = conversation.participantOneId === userId;
+    const archivedAt = action === 'archive' ? new Date() : null;
+    const clearedAt = action === 'delete' ? new Date() : undefined;
+    await this.prisma.conversation.update({
+      where: { id: conversationId },
+      data: first
+        ? {
+            participantOneArchivedAt: archivedAt,
+            participantOneClearedAt: clearedAt,
+            ...(clearedAt && { participantOneUnreadCount: 0 }),
+          }
+        : {
+            participantTwoArchivedAt: archivedAt,
+            participantTwoClearedAt: clearedAt,
+            ...(clearedAt && { participantTwoUnreadCount: 0 }),
+          },
+    });
+  }
+
+  private clearedAt(conversation: ConversationWithRelations, viewerId: string) {
+    return conversation.participantOneId === viewerId
+      ? conversation.participantOneClearedAt
+      : conversation.participantTwoClearedAt;
   }
 
   async listConversationPeerIds(userId: string): Promise<string[]> {
@@ -209,7 +262,11 @@ export class DirectMessagesService {
     conversationId: string,
     query: ListDirectMessagesQuery,
   ): Promise<DirectMessagePayload[]> {
-    await this.requireConversationAccess(conversationId, userId);
+    const conversation = await this.requireConversationAccess(
+      conversationId,
+      userId,
+    );
+    const clearedAt = this.clearedAt(conversation, userId);
 
     const take = this.normalizeTake(query.take);
     const cursor = query.before?.trim() || null;
@@ -218,6 +275,7 @@ export class DirectMessagesService {
       where: {
         conversationId,
         deletedAt: null,
+        ...(clearedAt && { createdAt: { gt: clearedAt } }),
       },
       // Fetch the newest page first. Ascending order returned the oldest 50
       // messages, so newly persisted messages vanished after a reload.
@@ -239,9 +297,18 @@ export class DirectMessagesService {
     userId: string,
     conversationId: string,
   ): Promise<DirectMessagePayload[]> {
-    await this.requireConversationAccess(conversationId, userId);
+    const conversation = await this.requireConversationAccess(
+      conversationId,
+      userId,
+    );
+    const clearedAt = this.clearedAt(conversation, userId);
     const messages = await this.prisma.directMessage.findMany({
-      where: { conversationId, deletedAt: null, isPinned: true },
+      where: {
+        conversationId,
+        deletedAt: null,
+        isPinned: true,
+        ...(clearedAt && { createdAt: { gt: clearedAt } }),
+      },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       include: this.messageInclude(),
     });
@@ -1233,21 +1300,34 @@ export class DirectMessagesService {
       throw new Error('Conversation participant profile is required.');
     }
 
-    const unreadCount =
-      conversation.participantOneId === viewerId
-        ? conversation.participantOneUnreadCount
-        : conversation.participantTwoUnreadCount;
+    const first = conversation.participantOneId === viewerId;
+    const archived = Boolean(
+      first
+        ? conversation.participantOneArchivedAt
+        : conversation.participantTwoArchivedAt,
+    );
+    const clearedAt = this.clearedAt(conversation, viewerId);
+    const cleared = Boolean(
+      clearedAt &&
+      (!conversation.lastMessageAt || conversation.lastMessageAt <= clearedAt),
+    );
+    const unreadCount = first
+      ? conversation.participantOneUnreadCount
+      : conversation.participantTwoUnreadCount;
 
     return {
       id: conversation.id,
       conversationKey: conversation.conversationKey,
       participantOneId: conversation.participantOneId,
       participantTwoId: conversation.participantTwoId,
-      lastMessageId: conversation.lastMessageId,
-      lastMessageType: conversation.lastMessageType,
-      lastMessageAt: conversation.lastMessageAt?.toISOString() ?? null,
-      lastMessagePreview: conversation.lastMessagePreview,
-      unreadCount,
+      lastMessageId: cleared ? null : conversation.lastMessageId,
+      lastMessageType: cleared ? null : conversation.lastMessageType,
+      lastMessageAt: cleared
+        ? null
+        : (conversation.lastMessageAt?.toISOString() ?? null),
+      lastMessagePreview: cleared ? null : conversation.lastMessagePreview,
+      unreadCount: cleared ? 0 : unreadCount,
+      ...(archived && { archived }),
       createdAt: conversation.createdAt.toISOString(),
       updatedAt: conversation.updatedAt.toISOString(),
       blockedByPeer: blockState.blockedByPeer,

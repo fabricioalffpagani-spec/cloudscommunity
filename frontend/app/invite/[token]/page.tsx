@@ -110,7 +110,7 @@ export default function InvitePage() {
 
     // Navigate using hard redirect so Next.js fully loads the page
     const query = new URLSearchParams({
-      title: cloud.title,
+      title: cloud.title.slice(0, 160),
       duration: cloud.duration,
       createdAt: cloud.createdAt,
       visibility: cloud.visibility,

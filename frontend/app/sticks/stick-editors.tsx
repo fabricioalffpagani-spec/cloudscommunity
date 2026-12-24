@@ -8,7 +8,7 @@ export const primaryAction = "rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-
 export const secondaryAction = "rounded-xl border border-white/15 px-4 py-2.5 text-sm font-semibold text-white hover:bg-white/10 disabled:opacity-50";
 const input = "w-full rounded-xl border border-white/15 bg-white/[0.05] p-3 text-base focus-visible:outline-purple-400";
 
-export type Sticker = { id: string; mediaUrl: string };
+export type Sticker = { id: string; mediaUrl: string; title?: string };
 export type Pack = {
   id: string; title: string; description: string; creator?: string;
   isOwner: boolean; isPublic: boolean; stickers: Sticker[];

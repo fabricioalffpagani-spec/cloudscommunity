@@ -11,6 +11,7 @@ import { Sequences } from "../../sparks/sequencias/Sequences";
 import { createPortal } from "react-dom";
 import { CloudParticipantsSheet } from "../../components/CloudParticipantsSheet";
 import { useEffect, useMemo, useState } from "react";
+import { useDesktopViewport } from "../../lib/use-desktop-viewport";
 import { CLOUD_SECTIONS, formatCountdown, ProfileAvatar, ProfileCloudEntry, ShareIcon } from "../../profile/ProfilePresentation";
 import { BookmarkIcon } from "../../components/ui-icons";
 import { useActiveProfileSequence } from "../../lib/use-active-profile-sequence";
@@ -185,6 +186,7 @@ function VisitedCloudCard({ cloud, now, authorAvatarUrl, authorHandle, viewerId 
   const scheduledAt = "scheduledAt" in cloud ? cloud.scheduledAt : null;
   const scheduled = Boolean(!ended && scheduledAt && new Date(scheduledAt).getTime() > now);
   const live = !ended && !scheduled;
+  const desktopCloud = useDesktopViewport() === true;
   const isHost = cloud.authorId === viewerId;
 
   const participants = (cloud.participantProfiles ?? []).filter((participant) => participant.id !== cloud.authorId);
@@ -206,11 +208,12 @@ function VisitedCloudCard({ cloud, now, authorAvatarUrl, authorHandle, viewerId 
     finally { setReporting(false); }
   };
   return (
-    <article className={`relative grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center md:flex md:min-h-[180px] md:flex-col md:rounded-2xl md:border md:p-4 md:shadow-[0_12px_32px_rgba(2,0,12,.22)] ${live ? "md:border-[#C084FC] md:bg-[#321066] md:ring-1 md:ring-[#A855F7]/50" : "md:border-[#8B5CF6]/35 md:bg-[#1a0e3d]/75"} ${menuOpen ? "z-30" : "z-0"}`}>
+    <article className={`relative grid min-w-0 grid-cols-1 items-center md:flex md:min-h-[180px] md:flex-col md:rounded-2xl md:border md:p-4 md:shadow-[0_12px_32px_rgba(2,0,12,.22)] ${live ? "md:border-[#C084FC] md:bg-[#321066] md:ring-1 md:ring-[#A855F7]/50" : "md:border-[#8B5CF6]/35 md:bg-[#1a0e3d]/75"} ${menuOpen ? "z-30" : "z-0"}`}>
       <ProfileCloudEntry href={cloud.href} title={cloud.title} media={cloud.media} authorHandle={authorHandle}
         authorAvatarUrl={authorAvatarUrl} now={now} endedAt={ended ? cloud.endedAt : undefined}
-        remainingSeconds={live ? remainingSeconds : undefined} />
-      <div className="flex items-center justify-end md:order-first md:w-full md:justify-between">
+        remainingSeconds={live ? remainingSeconds : undefined} authorId={cloud.authorId}
+        members={cloud.participantProfiles} onParticipants={() => setParticipantsOpen(true)} scheduled={scheduled} />
+      <div className="absolute right-0 top-0 flex items-center justify-end md:static md:order-first md:w-full md:justify-between">
         <span className="hidden size-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#7C3AED] text-xs font-bold md:flex">
           {authorAvatarUrl ? <img src={authorAvatarUrl} alt="" loading="lazy" decoding="async" className="size-full object-cover" /> : authorHandle.slice(1, 2).toUpperCase()}
         </span>
@@ -240,10 +243,10 @@ function VisitedCloudCard({ cloud, now, authorAvatarUrl, authorHandle, viewerId 
         </div>
       </div>
       <div className="hidden md:block"><CloudMediaPreview media={cloud.media} alt={cloud.title} variant="compact" /></div>
-      {live && <p className="hidden text-center text-xs font-semibold text-[#e9d5ff] md:block">Ao vivo · Encerra em {formatCountdown(remainingSeconds)}</p>}
+      {desktopCloud && live && <p className="hidden text-center text-xs font-semibold text-[#e9d5ff] md:block">Ao vivo · Encerra em {formatCountdown(remainingSeconds)}</p>}
       {scheduled && scheduledAt && (
         <div className="col-span-2 w-full">
-          <p className="text-center text-xs font-semibold text-white/60">Agendada</p>
+          {desktopCloud && <p className="text-center text-xs font-semibold text-white/60">Agendada</p>}
           <ProfileScheduleActions cloudId={cloud.id} scheduledAt={scheduledAt} initiallyReminded={Boolean(viewerId && cloud.participantProfiles?.some((participant) => participant.id === viewerId))} />
         </div>
       )}

@@ -2,6 +2,9 @@
 
 import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
+import { MobileCloudchatCard } from "../components/MobileCloudchatCard";
+import type { CloudParticipant } from "../components/CloudParticipantsSheet";
+import { useDesktopViewport } from "../lib/use-desktop-viewport";
 import { FlameIcon } from "../components/FlameIcon";
 import { SearchModal } from "../components/SearchModal";
 import { MobileAppNav, MobileFeedHeader } from "../components/MobileAppChrome";
@@ -13,7 +16,9 @@ type TrendingCloud = {
   rank: number;
   hypesCount: number;
   membersCount: number;
+  participantProfiles?: CloudParticipant[];
   author?: {
+    id?: string;
     name?: string;
     username?: string;
     avatarUrl?: string | null;
@@ -107,6 +112,7 @@ function RankBadge({ rank }: { rank: number }) {
 }
 
 export default function TrendingPage() {
+  const mobileViewport = useDesktopViewport() === false;
   const [clouds, setClouds] = useState<TrendingCloud[]>([]);
   const [totalActiveClouds, setTotalActiveClouds] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -261,6 +267,15 @@ export default function TrendingPage() {
           ) : (
             <div className="flex flex-col gap-3">
               {clouds.map((cloud) => {
+                if (mobileViewport && cloud.author && (cloud.author.id || cloud.author.username)) return (
+                  <article key={cloud.id} className="border-b border-white/20 py-4">
+                    <MobileCloudchatCard title={cloud.title}
+                      host={{ id: cloud.author.id || cloud.author.username!, name: cloud.author.name || cloud.author.username || "Anfitrião", username: cloud.author.username ?? "", avatarUrl: cloud.author.avatarUrl ?? null }}
+                      href={`/cloud/${encodeURIComponent(cloud.id)}?join=1`}
+                      count={cloud.membersCount} detail={`${cloud.hypesCount} hypes`}
+                      options={<span className="text-sm text-violet-300">#${cloud.rank}</span>} />
+                  </article>
+                );
                 return (
                   <div
                     key={cloud.id}

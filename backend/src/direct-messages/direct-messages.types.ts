@@ -64,6 +64,7 @@ export type DirectConversationPayload = {
   unreadCount: number;
   createdAt: string;
   updatedAt: string;
+  archived?: boolean;
   blockedByPeer: boolean;
   blockedByMe: boolean;
   participant: DirectConversationParticipantPayload;

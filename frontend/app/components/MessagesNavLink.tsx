@@ -1,18 +1,32 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useSessionUser } from "./session-user";
 
-type Conversation = { id: string; unreadCount: number };
-type ConversationsResponse = { conversations?: Conversation[] };
+const unreadRequests = new Map<string, Promise<number | null>>();
+
+function fetchUnreadContacts(userId: string) {
+  const pending = unreadRequests.get(userId);
+  if (pending) return pending;
+  const request = fetch("/api/direct-messages/unread", { credentials: "include", cache: "no-store" })
+    .then(async (response) => {
+      if (!response.ok) return null;
+      const result = await response.json() as { unreadContacts?: number };
+      return typeof result.unreadContacts === "number" ? result.unreadContacts : null;
+    })
+    .catch(() => null)
+    .finally(() => unreadRequests.delete(userId));
+  unreadRequests.set(userId, request);
+  return request;
+}
 
 export function MessagesNavLink({
   active = false,
   iconOnly = false,
   compact = false,
   href = "/messages",
-  text = "Messages",
+  text = "Mensagens",
 }: {
   active?: boolean;
   iconOnly?: boolean;
@@ -23,38 +37,33 @@ export function MessagesNavLink({
   const [unreadContacts, setUnreadContacts] = useState(0);
   const { user, status } = useSessionUser();
 
-  const loadUnreadContacts = useCallback(async () => {
-    try {
-      const response = await fetch("/api/direct-messages/conversations", { credentials: "include" });
-      if (!response.ok) return;
-
-      const payload = (await response.json()) as ConversationsResponse;
-      const conversations = Array.isArray(payload.conversations) ? payload.conversations : [];
-      setUnreadContacts(new Set(
-        conversations
-          .filter((conversation) => conversation.unreadCount > 0)
-          .map((conversation) => conversation.id),
-      ).size);
-    } catch {
-      // A navegação continua utilizável mesmo se as conversas não puderem ser carregadas.
-    }
-  }, []);
-
+  const userId = user?.id;
+  const isGuest = user?.isGuest;
   useEffect(() => {
-    if (status !== "authenticated" || !user || user.isGuest) return;
-    void loadUnreadContacts();
-    const refresh = () => void loadUnreadContacts();
+    if (status !== "authenticated" || !userId || isGuest) {
+      setUnreadContacts(0);
+      return;
+    }
+    let active = true;
+    const refresh = () => {
+      void fetchUnreadContacts(userId).then((count) => {
+        if (active && count !== null) setUnreadContacts(count);
+      });
+    };
+    const initial = window.setTimeout(refresh, 250);
     window.addEventListener("focus", refresh);
     window.addEventListener("direct-message-received", refresh);
     window.addEventListener("direct-message-read", refresh);
     const intervalId = window.setInterval(refresh, 10_000);
     return () => {
+      active = false;
+      window.clearTimeout(initial);
       window.removeEventListener("focus", refresh);
       window.removeEventListener("direct-message-received", refresh);
       window.removeEventListener("direct-message-read", refresh);
       window.clearInterval(intervalId);
     };
-  }, [loadUnreadContacts, status, user]);
+  }, [status, userId, isGuest]);
 
   const resolvedHref = status === "anonymous" || user?.isGuest
     ? `/login?returnTo=${encodeURIComponent(href)}`
@@ -69,6 +78,7 @@ export function MessagesNavLink({
   return (
     <Link
       href={resolvedHref}
+      prefetch={false}
       aria-label={label}
       title={text}
       className={`flex flex-col items-center ${compact ? "gap-1" : "gap-2"} transition hover:text-[#A855F7] ${active ? "text-[#A855F7]" : "text-white"}`}

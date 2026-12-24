@@ -27,7 +27,6 @@ import { CreateCloudModal } from "./components/CreateCloudModal";
 import { ArchivedCloudchatFeed } from "./components/ArchivedCloudchatFeed";
 import { MobileProfileLink } from "./components/MobileProfileLink";
 import { MobileCloudchatCard, type CloudFeedPreview } from "./components/MobileCloudchatCard";
-import { CloudchatRowContent } from "./components/CloudchatRowContent";
 import { recordedAudioBlob } from "./lib/recorded-audio";
 
 const CloudChat = dynamic(() => import("./cloud/[id]/CloudChat"), {
@@ -59,7 +58,7 @@ import {
   TrashIcon,
 } from "./components/ui-icons";
 import { CloudParticipantsSheet } from "./components/CloudParticipantsSheet";
-import { SearchModal } from "./components/SearchModal";
+import { HomeSearch } from "./components/HomeSearch";
 import { CloudReportModal } from "./components/CloudReportModal";
 import { InviteCloudsButton } from "./components/InviteCloudsButton";
 import { DesktopScheduledCloudActions } from "./components/DesktopScheduledCloudActions";
@@ -2189,7 +2188,7 @@ function LegacySearchModal({
                     onClick={() => {
                       saveSearch(query);
                       const params = new URLSearchParams({
-                        title: cloud.title,
+                        title: cloud.title.slice(0, 160),
                         duration: cloud.duration,
                         createdAt: cloud.createdAt.toISOString(),
                         participants: String(cloud.liveParticipants ?? 1),
@@ -2890,7 +2889,6 @@ function CloudchatList({
   const sessionUser = useSessionUser();
   const currentUser = sessionUser.user;
   const connectionIds = useConnectionIds(currentUser?.id);
-  const titleTapRef = useRef<{ cloudId: string; at: number } | null>(null);
   const feedRef = useRef<HTMLDivElement | null>(null);
   const syncPosition = useFeedPosition({
     cloudIds: clouds.map((cloud) => cloud.id),
@@ -2901,7 +2899,6 @@ function CloudchatList({
     navigationTargetRef,
   });
   const cloudRefs = useRef<Record<string, HTMLElement | null>>({});
-  const [premiereId, setPremiereId] = useState<string | null>(null);
   const [remindedIds, setRemindedIds] = useState<Set<string>>(new Set());
   const [queueCloud, setQueueCloud] = useState<Cloud | null>(null);
   const [optionsCloudId, setOptionsCloudId] = useState<string | null>(null);
@@ -3041,7 +3038,7 @@ function CloudchatList({
                   onClick={(event) => event.stopPropagation()}
                   className={desktop ? "desktop-cloudchat-menu" : "absolute right-0 top-8 z-30 w-48 overflow-hidden rounded-xl border border-white/10 bg-[#15161C] py-1 shadow-2xl"}
                 >
-                      {(desktop || !isScheduled) && cloud.media && (
+                      {cloud.media && (
                         <button type="button" className="w-full px-4 py-2.5 text-left text-[13px] text-white/80 hover:bg-white/5"
                           onClick={() => { dismissOptions(); setMediaTarget(cloud); }}>Ver mídia</button>
                       )}
@@ -3126,7 +3123,7 @@ function CloudchatList({
             ref={(element) => {
               cloudRefs.current[cloud.id] = element;
             }}
-            className={desktop ? "desktop-cloudchat-card" : isScheduled ? "relative flex min-w-0 items-start gap-1 border-b border-white/15 py-3" : "relative min-w-0 border-b border-white/20 py-4"}
+            className={desktop ? "desktop-cloudchat-card" : "relative min-w-0 border-b border-white/20 py-4"}
           >
             {shareTarget?.id === cloud.id && (
               <ShareModal
@@ -3154,7 +3151,7 @@ function CloudchatList({
               />}
               onParticipants={() => setParticipantsCloudId(cloud.id)}
               onEnter={() => onEnter(cloud)}
-            /> : !isScheduled ? <MobileCloudchatCard
+            /> : <MobileCloudchatCard
               title={cloud.title}
               host={{
                 id: cloud.authorId ?? profile.handle,
@@ -3164,190 +3161,19 @@ function CloudchatList({
               }}
               members={cloud.participantProfiles ?? []}
               count={cloud.liveParticipants}
-              countdown={formatCountdown(remaining)}
-              previews={cloud.visibility === "public" ? cloud.feedPreview : undefined}
+              status={isScheduled ? "Agendada" : "Ao vivo"}
+              countdown={isScheduled ? undefined : formatCountdown(remaining)}
+              detail={isScheduled ? premiereLabel : undefined}
+              previews={!isScheduled && cloud.visibility === "public" ? cloud.feedPreview : undefined}
               options={options}
               onParticipants={() => setParticipantsCloudId(cloud.id)}
-              onEnter={() => onEnter(cloud)}
-            /> : <>
-            <button type="button" aria-label={`${cloud.title} @${profile.handle}, ${isScheduled ? "agendada" : formatCountdown(remaining) + " restantes"}`} onClick={() => isScheduled ? void activateReminder() : onEnter(cloud)} className="flex min-h-12 w-full items-center gap-3 py-1 text-left">
-              <CloudchatRowContent
-                title={cloud.title}
-                author={{ id: cloud.authorId ?? cloud.id, displayName: profile.name, username: profile.handle, avatarUrl: profile.avatar }}
-                imageUrl={cloud.media?.kind === "IMAGE" ? cloud.media.url : undefined}
-                detail={isScheduled ? "Agendada" : formatCountdown(remaining)}
-              />
-            </button>
-            <details className="relative shrink-0 self-center">
-              <summary className="grid size-7 cursor-pointer list-none place-items-center text-white/60" aria-label={"Detalhes de " + cloud.title}>⋯</summary>
-              <div className="absolute right-0 z-30 w-[min(85vw,25rem)] rounded-2xl border border-white/15 bg-[#141019]">
-            <div className="flex items-center justify-between gap-2 px-4 pb-2.5 pt-4">
-              <Link
-                href={`/users/${encodeURIComponent(cloud.authorId ?? profile.handle)}`}
-                aria-label={`Ver perfil de ${profile.name}`}
-                className="flex min-w-0 flex-1 items-center gap-2.5"
-              >
-                <UserAvatar
-                  user={{
-                    id: cloud.authorId ?? profile.handle,
-                    username: profile.handle,
-                    displayName: profile.name,
-                    avatarUrl: profile.avatar,
-                  }}
-                  size={40}
-                />
-                <div className="min-w-0">
-                  <p className="truncate text-[15px] font-semibold leading-[1.25] text-white">
-                    {profile.name}
-                  </p>
-                  <p className="mt-0.5 truncate text-[12px] leading-[1.25] text-white/55">
-                    @{profile.handle}
-                  </p>
-                </div>
-              </Link>
-              <button
-                type="button"
-                onClick={() => setParticipantsCloudId(cloud.id)}
-                className="flex shrink-0 items-center gap-2 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-[#C084FC]"
-                aria-label={`Ver ${cloud.participantProfiles?.length ?? 0} participantes da Cloud`}
-              >
-                <div className="flex -space-x-2">
-                  {(cloud.participantProfiles ?? [])
-                    .filter((participant) => participant.id !== cloud.authorId)
-                    .slice(0, 4)
-                    .map((participant) =>
-                      participant.avatarUrl ? (
-                        <img
-                          key={participant.id}
-                          src={participant.avatarUrl}
-                          alt={participant.name}
-                          className="h-7 w-7 rounded-full border-2 border-[#100625] object-cover"
-                          referrerPolicy="no-referrer"
-                        />
-                      ) : (
-                        <span
-                          key={participant.id}
-                          title={participant.name}
-                          className="flex h-7 w-7 items-center justify-center rounded-full border-2 border-[#100625] bg-[#7C3AED] text-[9px] font-bold"
-                        >
-                          {participant.name.slice(0, 1)}
-                        </span>
-                      ),
-                    )}
-                  {(cloud.participantProfiles ?? []).filter(
-                    (participant) => participant.id !== cloud.authorId,
-                  ).length > 4 && (
-                    <span className="flex h-7 w-7 items-center justify-center rounded-full border-2 border-[#100625] bg-[#32106f] text-[9px] font-bold text-white">
-                      +
-                      {(cloud.participantProfiles ?? []).filter(
-                        (participant) => participant.id !== cloud.authorId,
-                      ).length - 4}
-                    </span>
-                  )}
-                </div>
-              </button>
-              {options}
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                if (isScheduled) return;
-
-                const now = Date.now();
-                const previousTap = titleTapRef.current;
-                if (
-                  previousTap?.cloudId === cloud.id &&
-                  now - previousTap.at < 300
-                ) {
-                  titleTapRef.current = null;
-                  onEnter(cloud);
-                  return;
-                }
-
-                titleTapRef.current = { cloudId: cloud.id, at: now };
-              }}
-              className="w-full px-4 pb-3.5 pt-1 text-left touch-pan-y select-none"
-              style={{ touchAction: "pan-y" }}
-              aria-label={
-                isScheduled
-                  ? `Cloud agendada ${cloud.title}. A estreia ainda não começou.`
-                  : `Detalhes da Cloud ${cloud.title}. Toque duas vezes para entrar.`
-              }
-            >
-              <span
-                lang="pt-BR"
-                className="cloud-feed-title block break-words hyphens-auto font-display text-[20px] font-bold leading-[1.3] tracking-tight text-white"
-              >
-                {cloud.title}
-              </span>
-            </button>
-            <CloudMediaPreview
-              media={cloud.media}
-              alt={cloud.title}
-              variant="mobile-feed"
-            />
-            <div className="flex items-center justify-between gap-3 border-t border-white/[0.07] px-4 py-3">
-              <div className="min-w-0 flex-1">
-                {!isScheduled ? (
-                  <ConnectedParticipants
-                    participants={cloud.participantProfiles ?? []}
-                    ids={connectionIds}
-                  />
-                ) : (
-                  <div className="flex items-center gap-2">
-                    <div className="relative">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setPremiereId((current) =>
-                            current === cloud.id ? null : cloud.id,
-                          )
-                        }
-                        aria-label="Ver data de estreia"
-                        className="rounded-full bg-[#9333EA]/20 p-2 text-[#D8B4FE]"
-                      >
-                        <CalendarIcon s={16} />
-                      </button>
-                      {premiereId === cloud.id && (
-                        <span className="absolute bottom-11 left-0 z-20 w-52 rounded-xl border border-[#A855F7]/40 bg-[#171325] px-3 py-2 text-xs leading-relaxed text-white shadow-xl">
-                          {premiereLabel}
-                        </span>
-                      )}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={activateReminder}
-                      aria-label="Avisar-me na estreia"
-                      className={`rounded-full p-2 ${remindedIds.has(cloud.id) ? "bg-[#9333EA] text-white" : "bg-[#9333EA]/20 text-[#D8B4FE]"}`}
-                    >
-                      <BellIcon s={16} />
-                    </button>
-                  </div>
-                )}
-              </div>
-              <div className="flex shrink-0 items-center gap-2">
-                <span
-                  className="rounded-full bg-white/[0.07] px-3 py-1.5 text-[13px] font-bold tabular-nums text-white"
-                  aria-label={`${formatCountdown(remaining)} restantes`}
-                >
-                  {isScheduled
-                    ? formatCountdown(parseDurationSeconds(cloud.duration))
-                    : formatCountdown(remaining)}
-                </span>
-                {!isScheduled && (
-                  <button
-                    type="button"
-                    onClick={() => onEnter(cloud)}
-                    className="rounded-full bg-[#9333EA] px-4 py-1.5 text-[13px] font-semibold text-white transition hover:bg-[#A855F7]"
-                  >
-                    Entrar
-                  </button>
-                )}
-              </div>
-            </div>
-              </div>
-            </details>
-            </>}
+              onEnter={isScheduled ? undefined : () => onEnter(cloud)}
+              extra={isScheduled && (
+                <button type="button" disabled={remindedIds.has(cloud.id)} onClick={() => void activateReminder()} className="rounded-full bg-violet-700 px-3 py-2 text-sm font-semibold disabled:opacity-60">
+                  {remindedIds.has(cloud.id) ? "Aviso ativado" : "Avisar-me na estreia"}
+                </button>
+              )}
+            />}
           </article>
         );
       })}
@@ -3464,10 +3290,10 @@ function PageContent() {
   const trendingQuery = searchParams.get("q")?.toLowerCase().trim() ?? null;
   const requestedCloudId = searchParams.get("cloud");
   const searchRequested = searchParams.get("search") === "1";
-  useEffect(() => { if (searchRequested) setModal("search"); }, [searchRequested]);
   const mobilePreview = searchParams.get("mobilePreview") === "1";
   const desktopViewport = useDesktopViewport();
   const desktop = desktopViewport === true && !mobilePreview;
+  useEffect(() => { if (searchRequested) setModal("search"); }, [searchRequested]);
   const initialScope =
     searchParams.get("scope") === "following" ? "following" : "for-you";
   const initialCacheKey = cloudFeedCacheKey(user?.id, initialScope);
@@ -3622,7 +3448,7 @@ function PageContent() {
   const enterConversation = (cloud: Cloud) => {
     navigationTargetRef.current = cloud.id;
     const params = new URLSearchParams({
-      title: cloud.title,
+      title: cloud.title.slice(0, 160),
       duration: cloud.duration,
       createdAt: cloud.createdAt.toISOString(),
       participants: String(cloud.liveParticipants ?? 1),
@@ -3995,7 +3821,6 @@ function PageContent() {
       {...mobileFeedTabSwipe}
     >
       {/* ── Modals ── */}
-      {modal === "search" && <SearchModal onClose={closeModal} desktopFeed={desktop} />}
       {modal === "create" && createInitialMode === "cloud" && (
         <CreateCloudModal onClose={closeModal} onPublish={publishCloud}
           initialDescription={originSparkId ? new URL("/sparks?" + new URLSearchParams({ spark: originSparkId }), window.location.origin).href : undefined} />
@@ -4105,14 +3930,11 @@ function PageContent() {
       </header>
 
       <div className={`shrink-0 bg-black px-4 pb-3 pt-[max(.75rem,env(safe-area-inset-top))] ${mobilePreview ? "" : "md:px-0 md:pt-[18px]"} ${desktop ? "desktop-cloudchat-header" : ""}`}>
-        <div className="flex items-center gap-3">
-          <img src="/logo_clouds.png" alt="Clouds Community" className={`size-9 object-contain ${mobilePreview ? "" : "md:hidden"}`} />
-          <button type="button" onClick={() => setModal("search")} className={`flex min-h-10 min-w-0 flex-1 items-center rounded-full bg-white/10 px-4 py-2 text-left text-white/80 ${desktop ? "justify-between" : "flex-row-reverse justify-end gap-2"}`}><span className="truncate">Pesquisar por…</span><SearchIcon s={20} /></button>
-          <MobileProfileLink force={mobilePreview} />
-        </div>
+        <HomeSearch open={modal === "search"} onOpen={() => setModal("search")} onClose={closeModal}
+          profile={<MobileProfileLink force />} />
         <div className="my-3 flex items-center justify-between">
           <h1 className={`font-bold tracking-tight ${desktop ? "text-[27px]" : "text-[clamp(1.75rem,7.5vw,2.125rem)]"}`}>Cloudchats</h1>
-          <button type="button" onClick={requestCreate} aria-label="Criar Cloudchat" className={desktop ? "grid size-11 shrink-0 place-items-center rounded-lg transition hover:bg-white/10" : "fixed bottom-[calc(4.25rem+env(safe-area-inset-bottom))] right-[max(1rem,env(safe-area-inset-right))] z-40 grid size-12 place-items-center rounded-full bg-violet-700 text-white shadow-lg hover:bg-violet-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-300"}>
+          <button type="button" onClick={requestCreate} aria-label="Criar Cloudchat" className={desktop ? "grid size-11 shrink-0 place-items-center rounded-lg transition hover:bg-white/10" : "fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] right-[max(1rem,env(safe-area-inset-right))] z-40 grid size-12 place-items-center rounded-full bg-violet-700 text-white shadow-lg hover:bg-violet-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-300"}>
             <Image src="/cloud-plus-compact.png" alt="" width={32} height={32} className="object-contain" />
           </button>
         </div>
